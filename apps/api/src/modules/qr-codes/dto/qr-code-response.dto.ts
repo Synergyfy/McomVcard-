@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
-import { QrCode, QrDestinationType, QR_PUBLIC_BASE_URL } from '../entities/qr-code.entity'
+import { QrCode, QrDestinationType, qrPublicUrl } from '../entities/qr-code.entity'
 
 export class QrCodeResponseDto {
   @ApiProperty({ description: 'QR code ID', example: 'e1e0e8d4-6f1a-4c4e-9b1d-2c3d4e5f6a7b' })
@@ -34,7 +34,7 @@ export class QrCodeResponseDto {
     dto.destination_type = qr.destinationType
     dto.destination = qr.destination
     dto.is_active = qr.isActive
-    dto.url = `${QR_PUBLIC_BASE_URL}/${qr.id}`
+    dto.url = qrPublicUrl(qr.id)
     dto.created_at = qr.createdAt instanceof Date ? qr.createdAt.toISOString() : qr.createdAt
     dto.updated_at = qr.updatedAt instanceof Date ? qr.updatedAt.toISOString() : qr.updatedAt
 

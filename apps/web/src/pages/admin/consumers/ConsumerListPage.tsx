@@ -30,9 +30,11 @@ export default function ConsumerListPage() {
   useEffect(() => {
     let cancelled = false
     setLoading(true)
-    adminService.getUsers()
-      .then((res) => {
-        if (!cancelled) setConsumers(res.data ?? [])
+    adminService.getConsumers()
+      .then((list) => {
+        // Central's CUSTOMER role is authoritative. Keep the defensive filter
+        // in case a stale role ever slips through the server-side filter.
+        if (!cancelled) setConsumers(list.filter((u) => !u.roles || u.roles.includes('CUSTOMER')))
       })
       .catch(() => { if (!cancelled) setError(true) })
       .finally(() => { if (!cancelled) setLoading(false) })
@@ -167,7 +169,7 @@ export default function ConsumerListPage() {
         </div>
         <p className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">We couldn't load consumers.</p>
         <div className="flex gap-2">
-          <button onClick={() => { setError(false); setLoading(true); adminService.getUsers().then((res) => setConsumers(res.data ?? [])).catch(() => setError(true)).finally(() => setLoading(false)) }} className="px-4 py-2 rounded-lg bg-orange-500 text-white text-sm font-medium hover:bg-orange-600">Try Again</button>
+          <button onClick={() => { setError(false); setLoading(true); adminService.getConsumers().then((list) => setConsumers(list.filter((u) => !u.roles || u.roles.includes('CUSTOMER')))).catch(() => setError(true)).finally(() => setLoading(false)) }} className="px-4 py-2 rounded-lg bg-orange-500 text-white text-sm font-medium hover:bg-orange-600">Try Again</button>
           <button onClick={() => toast.success('Opening system status')} className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-600 text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">Check System Status</button>
         </div>
       </div>

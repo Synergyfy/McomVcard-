@@ -8,6 +8,8 @@ import { PlansModule } from '../plans/plans.module'
 import { McomModule } from '../mcom/mcom.module'
 import { MailModule } from '../mail/mail.module'
 import { Card } from '../cards/entities/card.entity'
+import { CardSection } from '../cards/entities/card-section.entity'
+import { CardCentreControl } from '../cards/entities/card-centre-control.entity'
 import { Template } from '../cards/entities/template.entity'
 import { ChildCard } from '../child-cards/entities/child-card.entity'
 import { Membership } from '../memberships/entities/membership.entity'
@@ -39,6 +41,8 @@ import { ConsumerService } from './consumer.service'
     MailModule,
     TypeOrmModule.forFeature([
       Card,
+      CardSection,
+      CardCentreControl,
       Template,
       ChildCard,
       Membership,

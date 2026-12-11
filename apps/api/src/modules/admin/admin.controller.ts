@@ -1,4 +1,4 @@
-import { Controller, Get, UseGuards } from '@nestjs/common'
+import { Controller, Get, Query, UseGuards } from '@nestjs/common'
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiOkResponse, ApiExtraModels } from '@nestjs/swagger'
 import { InjectRepository } from '@nestjs/typeorm'
 import { MoreThanOrEqual, Repository } from 'typeorm'
@@ -15,6 +15,16 @@ import { Membership } from '../memberships/entities/membership.entity'
 import { ActivityLog } from '../activity/entities/activity-log.entity'
 
 type TrendRow = { day: string; count: string }
+type DateRange = 'today' | '7d' | '30d' | '90d'
+type Granularity = 'hour' | 'day' | 'week'
+type TrendBucket = { key: string; label: string }
+
+const DATE_RANGES: Record<DateRange, { days: number; granularity: Granularity }> = {
+  today: { days: 1, granularity: 'hour' },
+  '7d': { days: 7, granularity: 'day' },
+  '30d': { days: 30, granularity: 'day' },
+  '90d': { days: 90, granularity: 'week' },
+}
 
 @ApiTags('admin')
 @ApiExtraModels(ApiResponse)
@@ -43,16 +53,22 @@ export class AdminController {
   @Get('dashboard')
   @ApiOperation({
     summary: 'Admin dashboard stats',
-    description: 'Live aggregate counts, recent registrations/activity and 7-day trends. Cached in Redis for 30 seconds.',
+    description: 'Live aggregate counts, recent registrations/activity and trend charts for the requested range (today, 7d, 30d, 90d). Cached in Redis for 30 seconds.',
   })
   @ApiOkResponse({ description: 'Dashboard stats' })
-  async getDashboard() {
-    const stats = await this.cache.getOrSet('admin:dashboard', 30, () => this.buildDashboard())
+  async getDashboard(@Query('range') range?: string) {
+    const dateRange = this.normalizeRange(range)
+    const stats = await this.cache.getOrSet(`admin:dashboard:${dateRange}`, 30, () => this.buildDashboard(dateRange))
     return ApiResponse.success(stats, 'Dashboard stats retrieved', 200)
   }
 
-  private async buildDashboard() {
-    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+  private normalizeRange(range?: string): DateRange {
+    const value = (range ?? '').toLowerCase()
+    return value === 'today' || value === '30d' || value === '90d' || value === '7d' ? value : '7d'
+  }
+
+  private async buildDashboard(range: DateRange) {
+    const { since, granularity, buckets } = this.rangeWindow(range)
     const cardTypes = {
       businessVcard: CardType.BUSINESS_VCARD,
       businessCard: CardType.BUSINESS_CARD,
@@ -62,11 +78,12 @@ export class AdminController {
 
     const [
       totalUsers,
+      totalConsumers,
       totalBusinesses,
       totalCards,
       totalTemplates,
       activeMemberships,
-      newUsers,
+      newConsumers,
       newBusinesses,
       bizVcards,
       bizCards,
@@ -82,12 +99,13 @@ export class AdminController {
       pendingConCards,
     ] = await Promise.all([
       this.userRepo.count(),
+      this.consumerQuery().getCount(),
       this.businessRepo.count(),
       this.cardRepo.count(),
       this.templateRepo.count(),
       this.membershipRepo.count({ where: { status: 'active' } }),
-      this.userRepo.count({ where: { createdAt: MoreThanOrEqual(sevenDaysAgo) } }),
-      this.businessRepo.count({ where: { createdAt: MoreThanOrEqual(sevenDaysAgo) } }),
+      this.consumerQuery().andWhere('u.createdAt >= :since', { since }).getCount(),
+      this.businessRepo.count({ where: { createdAt: MoreThanOrEqual(since) } }),
       this.cardRepo.count({ where: { type: cardTypes.businessVcard } }),
       this.cardRepo.count({ where: { type: cardTypes.businessCard } }),
       this.cardRepo.count({ where: { type: cardTypes.consumerVcard } }),
@@ -102,15 +120,19 @@ export class AdminController {
       this.cardRepo.count({ where: { type: cardTypes.consumerCard, status: 'pending' } }),
     ])
 
-    const [recentUsers, recentBusinesses, recentActivity, registrationTrend, cardTrend] = await Promise.all([
+    const [recentUsers, recentConsumers, recentBusinesses, recentActivity, registrationTrend, cardTrend] = await Promise.all([
       this.userRepo.find({ order: { createdAt: 'DESC' }, take: 5, select: ['id', 'firstName', 'lastName', 'email', 'createdAt'] }),
+      this.consumerQuery()
+        .select(['u.id', 'u.firstName', 'u.lastName', 'u.email', 'u.createdAt', 'u.status', 'u.mcomMembershipLevel'])
+        .orderBy('u.createdAt', 'DESC')
+        .take(5)
+        .getMany(),
       this.businessRepo.find({ order: { createdAt: 'DESC' }, take: 5, select: ['id', 'name', 'slug', 'createdAt'] }),
       this.activityRepo.find({ order: { createdAt: 'DESC' }, take: 12, relations: { business: true, user: true } }),
-      this.registrationTrend(sevenDaysAgo),
-      this.cardTrend(sevenDaysAgo),
+      this.registrationTrend(since, granularity),
+      this.cardTrend(since, granularity),
     ])
 
-    const dayLabels = this.lastSevenDays()
     const userTrendByDay = this.indexTrend(registrationTrend.users)
     const businessTrendByDay = this.indexTrend(registrationTrend.businesses)
     const cardTrendByDay = this.indexCardTrend(cardTrend)
@@ -131,7 +153,7 @@ export class AdminController {
       total_cards: totalCards,
       total_templates: totalTemplates,
       businesses: totalBusinesses,
-      consumers: totalUsers,
+      consumers: totalConsumers,
       totalVCards: bizVcards + conVcards,
       totalCards: bizCards + conCards,
       activeVCards: activeBizVcards + activeConVcards,
@@ -140,23 +162,23 @@ export class AdminController {
       pendingCards: pendingBizCards + pendingConCards,
       activeMemberships,
       newBusinesses,
-      newConsumers: newUsers,
+      newConsumers,
       businessVCards: { total: bizVcards, active: activeBizVcards, pending: pendingBizVcards },
       consumerVCards: { total: conVcards, active: activeConVcards, pending: pendingConVcards },
       businessCards: { total: bizCards, active: activeBizCards, pending: pendingBizCards },
       consumerCards: { total: conCards, active: activeConCards, pending: pendingConCards },
       additionalEntitlements: { available: 0, allocated: 0, active: 0, pending: 0 },
-      regTrend: dayLabels.map((day) => ({
-        period: day.label,
-        businesses: businessTrendByDay.get(day.key) ?? 0,
-        consumers: userTrendByDay.get(day.key) ?? 0,
+      regTrend: buckets.map((bucket) => ({
+        period: bucket.label,
+        businesses: businessTrendByDay.get(bucket.key) ?? 0,
+        consumers: userTrendByDay.get(bucket.key) ?? 0,
       })),
-      cardGrowth: dayLabels.map((day) => ({
-        period: day.label,
-        bizVcards: cardTrendByDay.get(`${day.key}:${cardTypes.businessVcard}`) ?? 0,
-        bizCards: cardTrendByDay.get(`${day.key}:${cardTypes.businessCard}`) ?? 0,
-        conVcards: cardTrendByDay.get(`${day.key}:${cardTypes.consumerVcard}`) ?? 0,
-        conCards: cardTrendByDay.get(`${day.key}:${cardTypes.consumerCard}`) ?? 0,
+      cardGrowth: buckets.map((bucket) => ({
+        period: bucket.label,
+        bizVcards: cardTrendByDay.get(`${bucket.key}:${cardTypes.businessVcard}`) ?? 0,
+        bizCards: cardTrendByDay.get(`${bucket.key}:${cardTypes.businessCard}`) ?? 0,
+        conVcards: cardTrendByDay.get(`${bucket.key}:${cardTypes.consumerVcard}`) ?? 0,
+        conCards: cardTrendByDay.get(`${bucket.key}:${cardTypes.consumerCard}`) ?? 0,
       })),
       recent_users: recentUsers.map((u) => ({
         id: u.id,
@@ -165,7 +187,7 @@ export class AdminController {
         created_at: u.createdAt,
       })),
       recent_businesses: recentBusinesses.map((b) => ({ id: b.id, name: b.name, slug: b.slug, created_at: b.createdAt })),
-      recentConsumers: recentUsers.map((u) => ({
+      recentConsumers: recentConsumers.map((u) => ({
         id: u.id,
         name: [u.firstName, u.lastName].filter(Boolean).join(' ') || u.email,
         membership: u.mcomMembershipLevel ?? '—',
@@ -188,36 +210,65 @@ export class AdminController {
     }
   }
 
-  private async registrationTrend(since: Date) {
+  /**
+   * Query builder scoped to Central CUSTOMER accounts — the only identity that
+   * represents a consumer.
+   *
+   * Central's synthetic profile type is the source of truth when present; the
+   * local CUSTOMER role is the fallback for accounts with no Central snapshot
+   * yet. This excludes business, staff, admin and every other Central role,
+   * even when a stale local role has not been reconciled.
+   */
+  private consumerQuery(alias = 'u') {
+    return this.userRepo.createQueryBuilder(alias).where(
+      `(
+        UPPER(${alias}.mcomProfileType) = 'CUSTOMER'
+        OR (
+          NULLIF(TRIM(${alias}.mcomProfileType), '') IS NULL
+          AND EXISTS (
+            SELECT 1 FROM user_roles ur_consumer
+            INNER JOIN roles r_consumer ON r_consumer.id = ur_consumer.role_id
+            WHERE ur_consumer.user_id = ${alias}.id AND UPPER(r_consumer.name) = 'CUSTOMER'
+          )
+        )
+      )`,
+    )
+  }
+
+  private async registrationTrend(since: Date, granularity: Granularity) {
     const [users, businesses] = await Promise.all([
-      this.userRepo
-        .createQueryBuilder('u')
-        .select("to_char(date_trunc('day', u.createdAt), 'YYYY-MM-DD')", 'day')
+      this.consumerQuery()
+        .select(this.trendKey('u.createdAt', granularity), 'day')
         .addSelect('COUNT(*)', 'count')
-        .where('u.createdAt >= :since', { since })
-        .groupBy("date_trunc('day', u.createdAt)")
+        .andWhere('u.createdAt >= :since', { since })
+        .groupBy(`date_trunc('${granularity}', u.createdAt)`)
         .getRawMany<TrendRow>(),
       this.businessRepo
         .createQueryBuilder('b')
-        .select("to_char(date_trunc('day', b.createdAt), 'YYYY-MM-DD')", 'day')
+        .select(this.trendKey('b.createdAt', granularity), 'day')
         .addSelect('COUNT(*)', 'count')
         .where('b.createdAt >= :since', { since })
-        .groupBy("date_trunc('day', b.createdAt)")
+        .groupBy(`date_trunc('${granularity}', b.createdAt)`)
         .getRawMany<TrendRow>(),
     ])
     return { users, businesses }
   }
 
-  private async cardTrend(since: Date) {
+  private async cardTrend(since: Date, granularity: Granularity) {
     return this.cardRepo
       .createQueryBuilder('c')
-      .select("to_char(date_trunc('day', c.createdAt), 'YYYY-MM-DD')", 'day')
+      .select(this.trendKey('c.createdAt', granularity), 'day')
       .addSelect('c.type', 'type')
       .addSelect('COUNT(*)', 'count')
       .where('c.createdAt >= :since', { since })
-      .groupBy("date_trunc('day', c.createdAt)")
+      .groupBy(`date_trunc('${granularity}', c.createdAt)`)
       .addGroupBy('c.type')
       .getRawMany<TrendRow & { type: string }>()
+  }
+
+  private trendKey(column: string, granularity: Granularity): string {
+    const format = granularity === 'hour' ? 'YYYY-MM-DD HH24' : 'YYYY-MM-DD'
+    return `to_char(date_trunc('${granularity}', ${column}), '${format}')`
   }
 
   private indexTrend(rows: TrendRow[]): Map<string, number> {
@@ -228,14 +279,65 @@ export class AdminController {
     return new Map(rows.map((row) => [`${row.day}:${row.type}`, Number(row.count)]))
   }
 
-  private lastSevenDays(): Array<{ key: string; label: string }> {
-    return Array.from({ length: 7 }, (_, index) => {
-      const date = new Date()
-      date.setHours(0, 0, 0, 0)
-      date.setDate(date.getDate() - (6 - index))
-      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-      const label = date.toLocaleDateString('en-GB', { weekday: 'short' })
-      return { key, label }
+  private rangeWindow(range: DateRange): { since: Date; granularity: Granularity; buckets: TrendBucket[] } {
+    const { days, granularity } = DATE_RANGES[range]
+    const now = new Date()
+
+    if (granularity === 'hour') {
+      const start = new Date(now)
+      start.setHours(0, 0, 0, 0)
+      const buckets = Array.from({ length: 24 }, (_, hour) => {
+        const date = new Date(start)
+        date.setHours(hour)
+        return {
+          key: this.formatKey(date, 'hour'),
+          label: hour % 3 === 0 ? `${String(hour).padStart(2, '0')}:00` : '',
+        }
+      })
+      return { since: start, granularity, buckets }
+    }
+
+    if (granularity === 'week') {
+      const start = new Date(now)
+      start.setHours(0, 0, 0, 0)
+      const mondayOffset = (start.getDay() + 6) % 7
+      const weeks = Math.ceil(days / 7)
+      start.setDate(start.getDate() - mondayOffset - (weeks - 1) * 7)
+      const buckets = Array.from({ length: weeks }, (_, index) => {
+        const date = new Date(start)
+        date.setDate(date.getDate() + index * 7)
+        return {
+          key: this.formatKey(date, 'day'),
+          label: date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
+        }
+      })
+      return { since: start, granularity, buckets }
+    }
+
+    const start = new Date(now)
+    start.setHours(0, 0, 0, 0)
+    start.setDate(start.getDate() - (days - 1))
+    const buckets = Array.from({ length: days }, (_, index) => {
+      const date = new Date(start)
+      date.setDate(date.getDate() + index)
+      const sparse = days > 14 && index % 5 !== 0
+      return {
+        key: this.formatKey(date, 'day'),
+        label: sparse
+          ? ''
+          : days > 14
+            ? date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+            : date.toLocaleDateString('en-GB', { weekday: 'short' }),
+      }
     })
+    return { since: start, granularity, buckets }
+  }
+
+  private formatKey(date: Date, granularity: Granularity): string {
+    const year = date.getFullYear()
+    const month = String(date.getMonth() + 1).padStart(2, '0')
+    const day = String(date.getDate()).padStart(2, '0')
+    if (granularity === 'hour') return `${year}-${month}-${day} ${String(date.getHours()).padStart(2, '0')}`
+    return `${year}-${month}-${day}`
   }
 }

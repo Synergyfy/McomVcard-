@@ -4,6 +4,7 @@ import { Helmet } from 'react-helmet-async'
 import { participatingBusinessService } from '../../services/participatingBusinesses'
 import type { ParticipatingBusiness } from '../../services/participatingBusinesses'
 import type { PlanLevel } from '../../services/membershipPricingStore'
+import { publicCardUrl } from '../../services/publicUrls'
 
 const MEMBERSHIP_BADGE: Record<PlanLevel, string> = {
     Bronze: 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300',
@@ -219,10 +220,10 @@ export default function BusinessPublicProfilePage() {
                                             <span className="px-3 py-1 rounded-full bg-white/20 text-[10px] font-bold uppercase tracking-wide">Consumer VCard</span>
                                         </div>
                                         <div className="flex items-center gap-3 mb-6">
-                                            <PseudoQR value={inviteCardId} />
+                                            <PseudoQR value={publicCardUrl(inviteCardId)} />
                                             <div className="text-left">
                                                 <p className="text-[10px] uppercase tracking-wider text-white/70">Access link</p>
-                                                <p className="text-xs font-semibold break-all">mcomvcard.link/{inviteCardId.toLowerCase()}</p>
+                                                <p className="text-xs font-semibold break-all">{publicCardUrl(inviteCardId)}</p>
                                                 <p className="text-[10px] text-white/70 mt-1">Scan or open to claim your card</p>
                                             </div>
                                         </div>

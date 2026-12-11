@@ -4,8 +4,9 @@ import { Link, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
   getCardTemplate, loadCardTemplatesByType, archiveCardTemplate, deleteCardTemplate,
-  type StoredCardTemplate, type CardFaces,
+  importServerCardTemplates, type StoredCardTemplate, type CardFaces,
 } from '../../../services/cardTemplateStore'
+import { adminService } from '../../../services/admin'
 import { TemplateActivityModal, TemplateVersionsModal } from '../../../components/admin/TemplateAuditModals'
 import { CardPreviewModal, buildMockFaces } from '../../../components/admin/CardPreview'
 
@@ -92,8 +93,22 @@ export default function ConsumerCardTemplatesPage() {
   const all: CardRow[] = stored.map(toRow)
 
   useEffect(() => {
-    const timer = setTimeout(() => setLoading(false), 600)
-    return () => clearTimeout(timer)
+    let cancelled = false
+    const timer = setTimeout(() => { if (!cancelled) setLoading(false) }, 600)
+
+    adminService.getTemplates({ limit: 100 })
+      .then((res) => {
+        if (cancelled) return
+        const imported = importServerCardTemplates((res?.data ?? []) as never[], 'consumer')
+        if (imported > 0) setStored(loadCardTemplatesByType('consumer'))
+      })
+      .catch(() => {})
+      .finally(() => {
+        clearTimeout(timer)
+        if (!cancelled) setLoading(false)
+      })
+
+    return () => { cancelled = true; clearTimeout(timer) }
   }, [])
 
   const filtered = all.filter(t => {

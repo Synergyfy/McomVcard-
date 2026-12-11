@@ -7,6 +7,7 @@ import { businessService, type Business, type BusinessPermissions, type QrCodeIt
 import { useCapabilities } from '../../hooks/useCapabilities'
 import { loadMembershipPricing } from '../../services/membershipPricingStore'
 import { getQrScanRules, type QrScanRule, type QrScanRuleOption } from '../../services/membershipEnforcement'
+import { publicCardUrl } from '../../services/publicUrls'
 
 function limitText(o: QrScanRuleOption, seasonName: string): string {
   if (o.id === 'Unlimited') return 'No limit on scanning'
@@ -51,7 +52,7 @@ export default function BusinessQRCodePage() {
 
   const primaryCard = useMemo(() => cards.find((c) => c.status === 'active') ?? cards[0] ?? null, [cards])
   const primaryQr = qrCodes.find((q) => q.is_active) ?? qrCodes[0] ?? null
-  const QR_VALUE = primaryQr?.url || (primaryCard ? `${window.location.origin}/c/${primaryCard.url_slug || primaryCard.slug}?src=qr` : '')
+  const QR_VALUE = primaryQr?.url || (primaryCard ? `${publicCardUrl(primaryCard.url_slug || primaryCard.slug)}?src=qr` : '')
   const QR_DESTINATION = primaryCard ? `${primaryCard.name || primaryCard.slug} — Business VCard` : 'Create a card to generate a QR code'
 
   useEffect(() => {

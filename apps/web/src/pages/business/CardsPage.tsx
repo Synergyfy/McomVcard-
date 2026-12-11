@@ -6,38 +6,12 @@ import BottomSheet from '../../components/business/primitives/BottomSheet'
 import QRCodeBlock from '../../components/business/primitives/QRCodeBlock'
 import { LayoutFaceContent } from '../../components/admin/CardPreview'
 import type { CardFaces } from '../../services/cardTemplateStore'
-import type { CardSectionState } from '../../services/cardTemplateStore'
-import { BIZ_CARD_SECTIONS } from '../../services/businessCardEditorStore'
-import { businessService, type Business, type VCard, type VCardSection, type Template, type BusinessPermissions } from '../../services/businessApi'
+import { businessService, type Business, type VCard, type Template, type BusinessPermissions } from '../../services/businessApi'
 import { useCapabilities } from '../../hooks/useCapabilities'
-
-/* ── Map API card sections onto the preview renderer's state shape ── */
-
-function faceOf(schemaId: string): 'front' | 'back' {
-    return BIZ_CARD_SECTIONS.find(d => d.id === schemaId)?.face ?? 'front'
-}
-
-export function apiSectionsToFaces(sections: VCardSection[]): CardFaces {
-    const toState = (s: VCardSection): CardSectionState => {
-        const raw = (s.content ?? {}) as Record<string, unknown>
-        const values = ((raw.values ?? raw) as Record<string, string>) || {}
-        const items = ((raw.items ?? {}) as Record<string, Record<string, string>[]>) || {}
-        return {
-            uid: s.id,
-            face: faceOf(s.schema_id),
-            schemaId: s.schema_id,
-            name: s.name,
-            enabled: s.enabled,
-            values,
-            items,
-            blocks: [],
-        }
-    }
-    return {
-        front: sections.filter(s => faceOf(s.schema_id) === 'front').map(toState),
-        back: sections.filter(s => faceOf(s.schema_id) === 'back').map(toState),
-    }
-}
+import { apiSectionsToFaces } from '../../services/vcardSectionMapping'
+import { publicCardUrl } from '../../services/publicUrls'
+import PrintArea from '../../components/print/PrintArea'
+import CardPrintSheet from '../../components/print/CardPrintSheet'
 
 function formatDate(value: string | null): string {
     if (!value) return '—'
@@ -74,7 +48,14 @@ export default function BusinessCardsPage() {
                 if (cancelled) return
                 const bizCards = myCards.filter(c => c.type === 'BUSINESS_CARD')
                 setCards(bizCards)
-                setTemplates(tpl)
+                const tierRank: Record<string, number> = { bronze: 0, silver: 1, gold: 2, platinum: 3 }
+                const rank = (value?: string | null) => tierRank[String(value || '').toLowerCase().replace(/\s+(pro\+?|pro)$/i, '')] ?? 0
+                const businessRank = rank(perms?.plan_level)
+                setTemplates(tpl.filter((template) =>
+                    template.is_business
+                    && (template.kind ?? 'vcard') === 'card'
+                    && (!template.required_membership_level || rank(template.required_membership_level) <= businessRank),
+                ))
                 setPermissions(perms)
                 setActiveCardId(prev => (prev && bizCards.some(c => c.id === prev)) ? prev : (bizCards[0]?.id ?? null))
             } catch {
@@ -164,7 +145,7 @@ export default function BusinessCardsPage() {
         }
     }
 
-    const qrValue = activeCard ? `${window.location.origin}/c/${activeCard.url_slug || activeCard.slug}?src=qr` : ''
+    const qrValue = activeCard ? `${publicCardUrl(activeCard.url_slug || activeCard.slug)}?src=qr` : ''
 
     return (
         <div className="space-y-6 animate-fadeIn">
@@ -242,6 +223,7 @@ export default function BusinessCardsPage() {
                     onUseTemplate={() => setShowTemplates(true)}
                     onShowQR={() => setShowQR(true)}
                     onDuplicate={duplicateActiveCard}
+                    onPrint={() => window.print()}
                     atLimit={atCardLimit}
                     can={can}
                 />
@@ -328,6 +310,17 @@ export default function BusinessCardsPage() {
                     Browse templates
                 </button>
             </div>
+
+            <PrintArea>
+                {activeCard && (
+                    <CardPrintSheet
+                        title={activeCard.name || 'Business Card'}
+                        businessName={business?.name}
+                        faces={activeFaces}
+                        qrValue={qrValue}
+                    />
+                )}
+            </PrintArea>
         </div>
     )
 }
@@ -366,24 +359,44 @@ function FlipCard({ faces, widthClass = 'w-[300px] sm:w-[340px]', flipHint = tru
 
 /* ── Business Card preview + actions ─────────────────────────────── */
 
-function BusinessCardSection({ card, faces, onUseTemplate, onShowQR, onDuplicate, atLimit, can }: {
+function BusinessCardSection({ card, faces, onUseTemplate, onShowQR, onDuplicate, onPrint, atLimit, can }: {
     card: VCard | undefined
     faces: CardFaces
     onUseTemplate: () => void
     onShowQR: () => void
     onDuplicate: () => void
+    onPrint: () => void
     atLimit: boolean
     can: (key: string) => boolean
 }) {
     const navigate = useNavigate()
     const isActive = card?.status === 'active'
 
+    const share = async () => {
+        if (!card) return
+        const url = publicCardUrl(card.url_slug || card.slug)
+        businessService.trackCardEvent(card.url_slug || card.slug, 'share')
+        if (navigator.share) {
+            try {
+                await navigator.share({ title: card.name || 'Business Card', url })
+                return
+            } catch {
+                /* fall through to copy */
+            }
+        }
+        try {
+            await navigator.clipboard?.writeText(url)
+            toast.success('Card link copied')
+        } catch {
+            toast.error('Could not copy the card link')
+        }
+    }
+
     const actions = [
         { label: 'Use Template', icon: 'M5 13l4 4L19 7', onClick: onUseTemplate, primary: true },
         { label: 'Replace Template', icon: 'M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15', onClick: onUseTemplate },
-        { label: 'Share', icon: 'M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z', onClick: () => { if (card) businessService.trackCardEvent(card.url_slug || card.slug, 'share'); navigate('/b/vcards') } },
-        { label: 'Download', icon: 'M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4', onClick: () => toast.success('Business Card downloaded as PNG') },
-        { label: 'Print', icon: 'M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z', onClick: () => toast.success('Print sheet opened') },
+        { label: 'Share', icon: 'M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z', onClick: share },
+        { label: 'Print', icon: 'M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z', onClick: onPrint },
         { label: 'Duplicate', icon: 'M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z', onClick: onDuplicate },
         { label: 'QR Code', icon: 'M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h.01M5 20H4m0-4h.01M6 4h.01M8 4h.01M4 8h.01M20 8h.01M20 4h.01M20 12h.01', onClick: onShowQR },
         { label: 'Customize', icon: 'M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z', onClick: () => card && navigate(`/b/cards/${card.id}/edit`) },

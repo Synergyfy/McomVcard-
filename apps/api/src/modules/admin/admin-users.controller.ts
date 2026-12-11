@@ -191,7 +191,7 @@ export class AdminUsersController {
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
   @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN)' })
   async listUsers(@Query() query: AdminPaginatedQueryDto) {
-    const { page = 1, limit = 20, search, status, sort = 'created_at', order = 'DESC' } = query
+    const { page = 1, limit = 20, search, status, role, sort = 'created_at', order = 'DESC' } = query
     const sortMap: Record<string, string> = { created_at: 'u.createdAt', updated_at: 'u.updatedAt', name: 'u.name', id: 'u.id', email: 'u.email', status: 'u.status' }
     const sortField = sortMap[sort] || 'u.createdAt'
 
@@ -208,6 +208,41 @@ export class AdminUsersController {
 
     if (status) {
       qb.andWhere('u.status = :status', { status })
+    }
+
+    // Role is the authoritative discriminator for dashboard identity (set from
+    // Central Hub during SSO). A CUSTOMER filter must never leak business,
+    // staff or admin accounts into the consumer list.
+    if (role) {
+      const roleName = role.trim().toUpperCase()
+
+      if (roleName === 'CUSTOMER') {
+        // Central's profile type wins when present; the local CUSTOMER role is
+        // only the fallback for accounts with no Central profile snapshot yet.
+        // This keeps the list correct even before a changed role is re-synced.
+        qb.andWhere(
+          `(
+            UPPER(u.mcomProfileType) = 'CUSTOMER'
+            OR (
+              NULLIF(TRIM(u.mcomProfileType), '') IS NULL
+              AND EXISTS (
+                SELECT 1 FROM user_roles ur_filter
+                INNER JOIN roles r_filter ON r_filter.id = ur_filter.role_id
+                WHERE ur_filter.user_id = u.id AND UPPER(r_filter.name) = 'CUSTOMER'
+              )
+            )
+          )`,
+        )
+      } else {
+        qb.andWhere(
+          `EXISTS (
+            SELECT 1 FROM user_roles ur_filter
+            INNER JOIN roles r_filter ON r_filter.id = ur_filter.role_id
+            WHERE ur_filter.user_id = u.id AND UPPER(r_filter.name) = :role
+          )`,
+          { role: roleName },
+        )
+      }
     }
 
     const total = await qb.getCount()

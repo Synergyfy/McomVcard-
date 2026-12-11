@@ -160,6 +160,8 @@ export interface User {
   access?: McomAccessDecision | null
   /** Canonical Central Hub Solution role (BUSINESS | CUSTOMER | AGENT | ...) */
   role?: string | null
+  /** Local dashboard roles returned by the admin API (e.g. CUSTOMER, ADMIN) */
+  roles?: string[]
   /** Central profile discriminator — tells which role profile is populated */
   profile_type?: string | null
   is_affiliate?: boolean

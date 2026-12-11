@@ -1,15 +1,15 @@
 import { useState, useEffect } from 'react'
 import { useParams, Link, useSearchParams, useNavigate } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
-import api from '../../services/api'
 import type { ConsumerProfile } from '../../services/consumer'
 import { cardProtectionService } from '../../services/cardProtection'
 import type { CardProtectionState } from '../../services/cardProtection'
 import SharedCardView from '../../components/public/SharedCardView'
+import PublicBusinessCardView from '../../components/public/PublicBusinessCardView'
 import ConsumerWelcomeGate from '../../components/consumer/ConsumerWelcomeGate'
 import { useAuth } from '../../contexts/AuthContext'
 import { consumerService } from '../../services/consumer'
-import { businessService } from '../../services/businessApi'
+import { businessService, type VCard } from '../../services/businessApi'
 
 function mapCardToProfile(card: Record<string, any>): ConsumerProfile {
     const profile = card.profile || {}
@@ -81,18 +81,22 @@ export default function SharedCardPage() {
     const { isAuthenticated, user } = useAuth()
     const [protection, setProtection] = useState<CardProtectionState | null>(null)
     const [profile, setProfile] = useState<ConsumerProfile | null>(null)
+    const [card, setCard] = useState<VCard | null>(null)
 
     const isClaim = searchParams.get('claim') === '1'
     const business = searchParams.get('business') || undefined
 
     useEffect(() => {
         if (!cardId) return
-        api.get(`/cards/by-slug/${cardId}`)
-            .then((res) => {
-                const card = (res.data.data || res.data) as Record<string, any>
-                setProfile(card ? mapCardToProfile(card) : null)
+        businessService.getPublicVCardResolved(cardId)
+            .then((resolved) => {
+                setCard(resolved)
+                setProfile(resolved ? mapCardToProfile(resolved as unknown as Record<string, any>) : null)
             })
-            .catch(() => setProfile(null))
+            .catch(() => {
+                setCard(null)
+                setProfile(null)
+            })
     }, [cardId])
 
     const businessName = business || profile?.primaryIssuingBusiness
@@ -165,8 +169,10 @@ export default function SharedCardPage() {
                 </div>
             </header>
 
-            <main className="max-w-md lg:max-w-2xl mx-auto px-4 py-6 pb-16">
-                {!profile ? (
+            <main className="mx-auto max-w-md px-4 py-6 pb-16 lg:max-w-3xl">
+                {card && (card.type === 'BUSINESS_VCARD' || card.type === 'BUSINESS_CARD') ? (
+                    <PublicBusinessCardView card={card} />
+                ) : !profile ? (
                     <div className="text-center py-16">
                         <div className="w-16 h-16 mx-auto rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center mb-4">
                             <svg className="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">

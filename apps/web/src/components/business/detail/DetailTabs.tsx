@@ -5,6 +5,7 @@ import TabBar, { type TabDef } from '../primitives/TabBar'
 import Badge from '../primitives/Badge'
 import QRCodeBlock from '../primitives/QRCodeBlock'
 import EmptyState from '../states/EmptyState'
+import { publicCardUrl } from '../../../services/publicUrls'
 
 /* ── Tab definitions (shared by VCard & Card) ────────────────────── */
 
@@ -171,7 +172,7 @@ function Field({ label, value, editable, locked }: { label: string; value: strin
 }
 
 function ShareTab({ item, isVCard }: { item: AssignedVCard | AssignedCard; isVCard: boolean }) {
-    const shareUrl = isVCard && 'urlSlug' in item ? `https://mcomvcard.app/${item.urlSlug}` : `https://mcomvcard.app/card/${item.id}`
+    const shareUrl = publicCardUrl(isVCard && 'urlSlug' in item ? item.urlSlug : String(item.id))
     const channels = [
         { label: 'WhatsApp', icon: 'M3 5.5A2.5 2.5 0 015.5 3h13A2.5 2.5 0 0121 5.5v9a2.5 2.5 0 01-2.5 2.5H9l-4 4v-4H5.5A2.5 2.5 0 013 14.5v-9z' },
         { label: 'Email', icon: 'M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z' },
@@ -308,7 +309,7 @@ function PasswordAccessTab({ isVCard }: { isVCard: boolean }) {
 }
 
 function QRTab({ item, isVCard }: { item: AssignedVCard | AssignedCard; isVCard: boolean }) {
-    const qrValue = isVCard && 'urlSlug' in item ? `https://mcomvcard.app/${item.urlSlug}` : `https://mcomvcard.app/card/${item.id}`
+    const qrValue = publicCardUrl(isVCard && 'urlSlug' in item ? item.urlSlug : String(item.id))
     return (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <QRCodeBlock value={qrValue} title={`${item.name} QR`} subtitle="Scan to open this card" />

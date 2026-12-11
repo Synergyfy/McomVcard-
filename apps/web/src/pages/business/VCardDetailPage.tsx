@@ -5,12 +5,16 @@ import toast from 'react-hot-toast'
 import Badge from '../../components/business/primitives/Badge'
 import ErrorState from '../../components/business/states/ErrorState'
 import ScrollingVCard, { type ScrollingVCardHandle } from '../../components/common/ScrollingVCard'
-import { BIZ_SECTIONS, buildBusinessCentres, getVCardEditorContent, getVCardProtection, clearVCardProtection, getBusinessCentreControls } from '../../services/businessVCardEditorStore'
+import { BIZ_SECTIONS, buildBusinessCentres, getVCardProtection, clearVCardProtection, getBusinessCentreControls } from '../../services/businessVCardEditorStore'
 import ShareExchangeRedeemPanel from './vcard/ShareExchangeRedeemPanel'
 import { useCapabilities } from '../../hooks/useCapabilities'
 import BottomSheet from '../../components/business/primitives/BottomSheet'
 import QRCodeBlock from '../../components/business/primitives/QRCodeBlock'
 import { businessService, type VCard as ApiVCard, type VCardSection as ApiSection } from '../../services/businessApi'
+import { apiCentreControlsToConfigs, apiSectionsToBizStates } from '../../services/vcardSectionMapping'
+import { publicCardUrl } from '../../services/publicUrls'
+import PrintArea from '../../components/print/PrintArea'
+import VCardPrintSheet from '../../components/print/VCardPrintSheet'
 
 const SECTION_ICONS = new Map(BIZ_SECTIONS.map(s => [s.id, s.icon]))
 
@@ -61,7 +65,12 @@ export default function VCardDetailPage() {
                 const card = await businessService.getVCard(id)
                 if (cancelled || !card) return
                 setApiCard(card)
-                const secs = await businessService.getVCardSections(card.id)
+                /* Prefer the backend-personalised payload — placeholders in
+                   template content are already resolved per card owner. */
+                const resolved = await businessService.getVCardResolved(card.id)
+                const secs = resolved?.sections?.length
+                    ? resolved.sections
+                    : await businessService.getVCardSections(card.id)
                 if (!cancelled) setApiSections(secs)
             } catch {
                 // API unavailable
@@ -95,8 +104,13 @@ export default function VCardDetailPage() {
         : []
 
     const cardId = apiCard?.id ?? id ?? ''
-    const sections = getVCardEditorContent(Number(id) || 0)
+    const sections = apiSections.length > 0
+        ? apiSectionsToBizStates(apiSections, { publicUrl: publicCardUrl(vcard?.urlSlug || apiCard?.slug || cardId) })
+        : []
     const centreControls = getBusinessCentreControls(Number(id) || 0)
+    const centres = apiCard?.centre_controls?.length
+        ? apiCentreControlsToConfigs(apiCard.centre_controls)
+        : buildBusinessCentres(sections, centreControls)
     const protection = getVCardProtection(Number(id) || 0)
 
     const centre = params.get('centre')
@@ -140,7 +154,7 @@ export default function VCardDetailPage() {
         )
     }
 
-    const storefrontUrl = `https://mcomvcard.app/${vcard.urlSlug}`
+    const storefrontUrl = publicCardUrl(vcard.urlSlug || apiCard?.slug || cardId)
 
     const copyLink = () => {
         try { navigator.clipboard?.writeText(storefrontUrl) } catch { /* ignore */ }
@@ -156,7 +170,20 @@ export default function VCardDetailPage() {
         }
     }
 
-    const publishVCard = () => toast.success('VCard published — your update is now live')
+    const publishVCard = async () => {
+        const target = apiCard?.id || id
+        if (!target) {
+            toast.error('Could not publish this VCard')
+            return
+        }
+        const updated = await businessService.updateCard(target, { status: 'active' })
+        if (!updated) {
+            toast.error('Could not publish this VCard')
+            return
+        }
+        setApiCard(updated)
+        toast.success('VCard published — your update is now live')
+    }
 
     const resetProtection = () => {
         if (!confirmingReset) {
@@ -214,6 +241,7 @@ export default function VCardDetailPage() {
                         {can('customQrCodes') && <button onClick={() => setQrOpen(true)} className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">QR Code</button>}
                         {can('share') && <button onClick={shareVCard} className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">Share</button>}
                         {can('share') && <button onClick={copyLink} className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">Copy VCard Link</button>}
+                        <button onClick={() => window.print()} className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">Print</button>
                         <Link to="/b/vcards" className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">Change Template</Link>
                         <button onClick={publishVCard} className="px-3 py-1.5 rounded-lg bg-gray-900 text-white text-xs font-semibold hover:bg-gray-700">Publish / Update</button>
                         {can('content') && <Link to={`/b/vcards/${cardId}/edit`} className="px-3 py-1.5 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600">Edit Content</Link>}
@@ -238,7 +266,7 @@ export default function VCardDetailPage() {
                         </div>
                     </div>
                     <div className="flex items-start justify-center bg-gradient-to-b from-gray-100 to-gray-200 dark:from-gray-800 dark:to-gray-900 rounded-xl py-8">
-                        <ScrollingVCard ref={scrollRef} sections={sections} centres={buildBusinessCentres(sections, centreControls)} protection={getVCardProtection(vcard.id)} heightClass="h-[62vh]" widthClass="w-[280px] sm:w-[320px]" onStateChange={setScrollActive} />
+                        <ScrollingVCard ref={scrollRef} sections={sections} centres={centres} protection={getVCardProtection(vcard.id)} heightClass="h-[62vh]" widthClass="w-[280px] sm:w-[320px]" onStateChange={setScrollActive} />
                     </div>
                     <div className="flex items-center gap-2 mt-4 text-[10px] text-gray-400">
                         <span className="w-1.5 h-1.5 rounded-full bg-green-500" />
@@ -351,6 +379,7 @@ export default function VCardDetailPage() {
                 <ShareExchangeRedeemPanel
                     vcardId={vcard.id}
                     sections={sections}
+                    centres={centres}
                     enabledCentres={[
                         ...(can('share') ? (['share'] as const) : []),
                         ...(can('exchange') ? (['exchange'] as const) : []),
@@ -364,6 +393,16 @@ export default function VCardDetailPage() {
             <BottomSheet open={qrOpen} onClose={() => setQrOpen(false)} title="VCard QR Code">
                 <QRCodeBlock value={storefrontUrl} title={vcard.name} subtitle="Scan to open your live VCard on any device" />
             </BottomSheet>
+
+            <PrintArea>
+                <VCardPrintSheet
+                    title={apiCard?.business?.name || vcard.name}
+                    subtitle={apiCard?.business?.name ? vcard.name : undefined}
+                    sections={sections}
+                    centres={centres}
+                    qrValue={storefrontUrl}
+                />
+            </PrintArea>
         </div>
     )
 }

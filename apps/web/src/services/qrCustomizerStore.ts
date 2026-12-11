@@ -94,6 +94,7 @@ export interface BuilderDraft {
     items: Record<string, Record<string, string>[]>
     blocks: Array<{ id: number; type: string; values: Record<string, string>; options: string[]; formats: string[] }>
     fontSize?: number
+    order?: string[]
   }>
   centres?: BuilderDraftCentre[]
 }

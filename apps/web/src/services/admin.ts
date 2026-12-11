@@ -9,8 +9,8 @@ import type {
 
 export const adminService = {
   // Dashboard
-  async getStats(): Promise<AdminStats> {
-    const res = await api.get('/admin/dashboard')
+  async getStats(range?: string): Promise<AdminStats> {
+    const res = await api.get('/admin/dashboard', { params: range ? { range } : undefined })
     return res.data
   },
 
@@ -18,6 +18,33 @@ export const adminService = {
   async getUsers(params?: Record<string, any>): Promise<{ data: User[]; total: number }> {
     const res = await api.get('/admin/users', { params })
     return res.data
+  },
+
+  /**
+   * Consumers only — users holding the Central-issued CUSTOMER role.
+   *
+   * Central Hub is the source of truth for identity, so business, staff and
+   * admin accounts must never appear here even if their local profile is stale.
+   * Pages through the API so the full consumer set is returned (the list view
+   * does its own client-side filtering/pagination).
+   */
+  async getConsumers(): Promise<User[]> {
+    const limit = 100
+    const all: User[] = []
+    let page = 1
+    let totalPages = 1
+
+    do {
+      const res = await api.get('/admin/users', { params: { role: 'CUSTOMER', page, limit } })
+      const payload = res.data as { data?: User[]; meta?: { totalPages?: number } }
+      const batch = payload.data ?? []
+      all.push(...batch)
+      totalPages = payload.meta?.totalPages ?? 1
+      page += 1
+      if (batch.length === 0) break
+    } while (page <= totalPages)
+
+    return all
   },
 
   async getUser(id: string): Promise<User> {

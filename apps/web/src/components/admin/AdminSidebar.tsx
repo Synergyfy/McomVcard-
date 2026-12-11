@@ -16,18 +16,14 @@ const navGroups: NavGroup[] = [
     label: 'Management',
     items: [
       {
+        to: '/admin/businesses',
         label: 'Businesses',
         icon: 'M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4',
-        sub: [
-          { to: '/admin/businesses', label: 'Business List' },
-        ],
       },
       {
+        to: '/admin/consumers',
         label: 'Consumers',
         icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z',
-        sub: [
-          { to: '/admin/consumers', label: 'Consumer List' },
-        ],
       },
       {
         label: 'VCard Management',
@@ -159,7 +155,7 @@ export default function AdminSidebar() {
   }
 
   return (
-    <aside className={`bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white flex flex-col shrink-0 h-screen sticky top-0 overflow-y-auto transition-all duration-300 ${collapsed ? 'w-[72px]' : 'w-64'}`}>
+    <aside className={`bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white flex flex-col shrink-0 h-screen sticky top-0 overflow-hidden transition-all duration-300 ${collapsed ? 'w-[72px]' : 'w-64'}`}>
       {/* Brand */}
       <div className={`px-4 py-4 border-b border-gray-200 dark:border-gray-800 flex items-center ${collapsed ? 'justify-center' : 'justify-between'} gap-2`}>
         {!collapsed && (
@@ -192,7 +188,7 @@ export default function AdminSidebar() {
                 {group.label}
               </p>
             )}
-            <div className="space-y-1">
+            <div className="flex flex-col gap-1">
               {group.items.map((item) => {
                 if (item.sub) {
                   const expanded = openMenu === item.label
@@ -221,7 +217,7 @@ export default function AdminSidebar() {
                         )}
                       </button>
                       {!collapsed && expanded && (
-                        <div className="mt-1 space-y-0.5">
+                        <div className="mt-1 flex flex-col gap-0.5">
                           {item.sub.map((sub) => (
                             <NavLink
                               key={sub.to + sub.label}

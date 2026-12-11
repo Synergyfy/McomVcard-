@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import toast from 'react-hot-toast'
 import ScrollingVCard from '../../components/common/ScrollingVCard'
-import { loadUserTemplates, getUserTemplate, type StoredTemplate } from '../../services/vcardTemplateStore'
+import { vcardTemplateApi, type RemoteVCardTemplate } from '../../services/vcardTemplateApi'
 
 const SEASON_COLORS: Record<string, string> = {
   Spring: 'bg-emerald-50 text-emerald-600',
@@ -12,26 +12,32 @@ const SEASON_COLORS: Record<string, string> = {
   Winter: 'bg-sky-50 text-sky-600',
 }
 
-function resolveTemplate(param?: string): StoredTemplate | undefined {
-  if (!param) return undefined
-  const id = Number(param)
-  if (Number.isFinite(id) && id > 0) {
-    const byId = getUserTemplate(id)
-    if (byId) return byId
-  }
-  return loadUserTemplates().find(t => t.templateId === param)
-}
-
 export default function PublicTemplatePage() {
   const { templateId } = useParams()
   const [copied, setCopied] = useState(false)
-  const stored = resolveTemplate(templateId)
+  const [stored, setStored] = useState<RemoteVCardTemplate | null>(null)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    let cancelled = false
+    if (!templateId) {
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    vcardTemplateApi.getPublicByCode(templateId)
+      .then(template => { if (!cancelled) setStored(template) })
+      .catch(() => { if (!cancelled) setStored(null) })
+      .finally(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
+  }, [templateId])
 
   const shareUrl = typeof window !== 'undefined' ? window.location.href : `/${templateId ?? ''}`
-  const sections = stored?.builder?.sections ?? []
-  const seasons = stored?.builder?.seasons ?? []
-  const uses = stored?.builder?.templateUses ?? []
-  const typeLabel = stored?.targetType === 'consumer' ? 'Consumer VCard' : 'Business VCard'
+  const builder = stored?.content
+  const sections = builder?.sections ?? []
+  const seasons = builder?.seasons ?? []
+  const uses = builder?.templateUses ?? []
+  const typeLabel = stored?.is_business ? 'Business VCard' : 'Consumer VCard'
 
   const copyLink = () => {
     try { navigator.clipboard?.writeText(shareUrl) } catch { /* ignore */ }
@@ -46,7 +52,12 @@ export default function PublicTemplatePage() {
         <title>{stored ? `${stored.name} — Public VCard Template` : 'Template Preview'} - MCOM VCard</title>
       </Helmet>
 
-      {!stored || sections.length === 0 ? (
+      {loading ? (
+        <div className="py-20 text-center">
+          <div className="w-8 h-8 border-4 border-orange-500 border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-xs text-gray-400 mt-3">Loading template…</p>
+        </div>
+      ) : !stored || sections.length === 0 ? (
         <div className="max-w-md w-full text-center space-y-4">
           <div className="w-16 h-16 mx-auto rounded-2xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
             <svg className="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>
@@ -68,7 +79,7 @@ export default function PublicTemplatePage() {
                 <div className="flex items-center gap-2 flex-wrap">
                   <h1 className="text-base font-bold text-gray-900 dark:text-white">{stored.name}</h1>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-orange-50 dark:bg-orange-500/10 text-orange-600">{typeLabel}</span>
-                  <span className="text-[10px] font-mono text-gray-400 bg-gray-50 dark:bg-gray-700/50 px-1.5 py-0.5 rounded">{stored.templateId}</span>
+                  <span className="text-[10px] font-mono text-gray-400 bg-gray-50 dark:bg-gray-700/50 px-1.5 py-0.5 rounded">{stored.code || templateId}</span>
                 </div>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                   Live preview of the {typeLabel.toLowerCase()} template — hover to scroll, tap to pause.

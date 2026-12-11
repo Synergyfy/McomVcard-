@@ -58,6 +58,7 @@ import { AffiliatesModule } from '../affiliates/affiliates.module'
 import { CmsModule } from '../cms/cms.module'
 import { FinanceModule } from '../finance/finance.module'
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module'
+import { CardsModule } from '../cards/cards.module'
 
 import { User } from '../users/entities/user.entity'
 import { UserRole } from '../roles/entities/user-role.entity'
@@ -111,6 +112,7 @@ import { Appointment } from '../appointments/entities/appointment.entity'
     NewsletterModule,
     CountriesModule,
     CouponCodesModule,
+    CardsModule,
     TypeOrmModule.forFeature([
       User,
       UserRole,

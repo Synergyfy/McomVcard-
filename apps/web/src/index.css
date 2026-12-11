@@ -348,3 +348,151 @@
 .admin-app .text-xl {
   font-size: 21px;
 }
+/* ================================================================ */
+/*  Printable cards                                                 */
+/*  #print-root is created outside #app by PrintArea.               */
+/* ================================================================ */
+#print-root {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: auto;
+    margin: 8mm;
+  }
+
+  body {
+    background: #fff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  #app {
+    display: none !important;
+  }
+
+  #print-root {
+    display: block !important;
+    color: #111827;
+  }
+
+  .vcard-print-sheet {
+    max-width: 100%;
+  }
+
+  .vcard-print-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    border-bottom: 1px solid #e5e7eb;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+  }
+
+  .vcard-print-header h1 {
+    font-size: 18px;
+    font-weight: 800;
+    margin: 0;
+  }
+
+  .vcard-print-header p {
+    margin: 2px 0 0;
+    font-size: 11px;
+    color: #6b7280;
+  }
+
+  .vcard-print-qr {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    font-size: 8px;
+    color: #6b7280;
+  }
+
+  .vcard-print-body .sticky {
+    position: static !important;
+  }
+
+  .vcard-print-body [class*="overflow"] {
+    overflow: visible !important;
+  }
+
+  .vcard-print-body [class*="h-["] {
+    height: auto !important;
+  }
+
+  .vcard-print-footer {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 14px;
+    padding-top: 10px;
+    border-top: 1px solid #e5e7eb;
+    break-inside: avoid;
+  }
+
+  .vcard-print-footer strong {
+    font-size: 10px;
+  }
+
+  .vcard-print-footer p {
+    margin: 1px 0 0;
+    font-size: 7px;
+    color: #6b7280;
+    word-break: break-all;
+  }
+
+  .card-print-sheet {
+    display: block;
+  }
+
+  .card-print-page {
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .card-print-page:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+
+  .card-print-face {
+    width: 85mm;
+    height: 55mm;
+    overflow: hidden;
+    border-radius: 3mm;
+    break-inside: avoid;
+  }
+
+  .card-print-caption {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 85mm;
+    margin-top: 4mm;
+    padding-top: 3mm;
+    border-top: 1px solid #e5e7eb;
+  }
+
+  .card-print-caption strong {
+    display: block;
+    font-size: 10px;
+  }
+
+  .card-print-caption span {
+    display: block;
+    font-size: 8px;
+    color: #6b7280;
+  }
+
+  .card-print-caption p {
+    margin: 1px 0 0;
+    font-size: 6px;
+    color: #9ca3af;
+    word-break: break-all;
+  }
+}

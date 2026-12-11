@@ -84,10 +84,21 @@ function normalizeDashboard(payload: any): DashboardData {
   }
 }
 
-type DateFilter = 'Today' | '7 Days' | '30 Days' | '90 Days' | 'Custom'
-type OwnerFilter = 'All' | 'Business' | 'Consumer'
-type CardTypeFilter = 'All' | 'VCard' | 'Card'
-type StatusFilter = 'All' | 'Active' | 'Pending' | 'Inactive'
+type DateFilter = 'Today' | '7 Days' | '30 Days' | '90 Days'
+
+const DATE_RANGE_PARAMS: Record<DateFilter, string> = {
+  Today: 'today',
+  '7 Days': '7d',
+  '30 Days': '30d',
+  '90 Days': '90d',
+}
+
+const DATE_RANGE_LABELS: Record<DateFilter, string> = {
+  Today: 'today',
+  '7 Days': 'in the last 7 days',
+  '30 Days': 'in the last 30 days',
+  '90 Days': 'in the last 90 days',
+}
 
 function KpiCard({ title, value, subtitle, icon, color, link, children }: {
   title: string; value: string | number; subtitle?: string; icon?: string; color: string; link?: string; children?: React.ReactNode
@@ -118,19 +129,19 @@ export default function AdminDashboardPage() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [dateFilter, setDateFilter] = useState<DateFilter>('7 Days')
-  const [ownerFilter, setOwnerFilter] = useState<OwnerFilter>('All')
-  const [cardTypeFilter, setCardTypeFilter] = useState<CardTypeFilter>('All')
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('All')
+  const [appliedRange, setAppliedRange] = useState<DateFilter>('7 Days')
+  const [reloadToken, setReloadToken] = useState(0)
 
   useEffect(() => {
     let cancelled = false
     setLoading(true)
-    adminService.getStats()
+    setLoadError('')
+    adminService.getStats(DATE_RANGE_PARAMS[appliedRange])
       .then((payload) => { if (!cancelled) setData(normalizeDashboard(payload)) })
       .catch((err) => { if (!cancelled) { setData(EMPTY_DASHBOARD); setLoadError(err?.response?.data?.message || 'Unable to load dashboard statistics') } })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
-  }, [])
+  }, [appliedRange, reloadToken])
 
   const maxReg = Math.max(1, ...data.regTrend.map((r) => Math.max(r.businesses, r.consumers)))
   const maxGrowth = Math.max(1, ...data.cardGrowth.map((r) => Math.max(r.bizVcards, r.conVcards, r.bizCards, r.conCards)))
@@ -156,39 +167,19 @@ export default function AdminDashboardPage() {
       {loadError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">{loadError}</div>}
       {loading && <div className="flex justify-center py-4"><div className="w-6 h-6 border-2 border-orange-500 border-t-transparent rounded-full animate-spin" /></div>}
 
-      {/* Global Filters */}
+      {/* Date Range Filter */}
       <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
         <div className="flex flex-wrap items-end gap-3">
           <div className="flex flex-col gap-1">
             <label className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">Date Range</label>
             <select value={dateFilter} onChange={(e) => setDateFilter(e.target.value as DateFilter)}
               className="text-sm border border-gray-200 dark:border-gray-700 rounded-lg px-3 py-1.5 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200">
-              {(['Today', '7 Days', '30 Days', '90 Days', 'Custom'] as const).map((d) => <option key={d}>{d}</option>)}
+              {(['Today', '7 Days', '30 Days', '90 Days'] as const).map((d) => <option key={d}>{d}</option>)}
             </select>
           </div>
-          <div className="flex flex-col gap-1">
-            <label className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">Owner Type</label>
-            <select value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value as OwnerFilter)}
-              className="text-sm border border-gray-200 dark:border-gray-700 rounded-lg px-3 py-1.5 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200">
-              {(['All', 'Business', 'Consumer'] as const).map((d) => <option key={d}>{d}</option>)}
-            </select>
-          </div>
-          <div className="flex flex-col gap-1">
-            <label className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">Card Type</label>
-            <select value={cardTypeFilter} onChange={(e) => setCardTypeFilter(e.target.value as CardTypeFilter)}
-              className="text-sm border border-gray-200 dark:border-gray-700 rounded-lg px-3 py-1.5 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200">
-              {(['All', 'VCard', 'Card'] as const).map((d) => <option key={d}>{d}</option>)}
-            </select>
-          </div>
-          <div className="flex flex-col gap-1">
-            <label className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">Status</label>
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-              className="text-sm border border-gray-200 dark:border-gray-700 rounded-lg px-3 py-1.5 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200">
-              {(['All', 'Active', 'Pending', 'Inactive'] as const).map((d) => <option key={d}>{d}</option>)}
-            </select>
-          </div>
-          <button className="px-4 py-1.5 bg-orange-500 text-white text-sm font-medium rounded-lg hover:bg-orange-600 transition-colors">Apply Filters</button>
-          <button onClick={() => { setDateFilter('7 Days'); setOwnerFilter('All'); setCardTypeFilter('All'); setStatusFilter('All') }}
+          <button onClick={() => { setAppliedRange(dateFilter); setReloadToken((value) => value + 1) }} disabled={loading}
+            className="px-4 py-1.5 bg-orange-500 text-white text-sm font-medium rounded-lg hover:bg-orange-600 transition-colors disabled:opacity-60 disabled:cursor-not-allowed">Apply Filters</button>
+          <button onClick={() => { setDateFilter('7 Days'); setAppliedRange('7 Days'); setReloadToken((value) => value + 1) }}
             className="px-4 py-1.5 text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors">Reset</button>
         </div>
       </div>
@@ -197,8 +188,8 @@ export default function AdminDashboardPage() {
       <div>
         <h2 className="text-sm font-semibold text-gray-900 dark:text-white mb-3">Key Metrics</h2>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          <KpiCard title="Total Businesses" value={data.businesses.toLocaleString()} subtitle={`${data.newBusinesses} new in the last 7 days`} icon="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" color="blue" link="/admin/businesses" />
-          <KpiCard title="Total Consumers" value={data.consumers.toLocaleString()} subtitle={`${data.newConsumers} new in the last 7 days`} icon="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" color="green" link="/admin/consumers" />
+          <KpiCard title="Total Businesses" value={data.businesses.toLocaleString()} subtitle={`${data.newBusinesses} new ${DATE_RANGE_LABELS[appliedRange]}`} icon="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" color="blue" link="/admin/businesses" />
+          <KpiCard title="Total Consumers" value={data.consumers.toLocaleString()} subtitle={`${data.newConsumers} new ${DATE_RANGE_LABELS[appliedRange]}`} icon="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" color="green" link="/admin/consumers" />
           <KpiCard title="Total VCards" value={data.totalVCards.toLocaleString()} color="purple" link="/admin/vcards">
             <div className="flex gap-3 mt-1.5 text-xs">
               <span className="text-blue-600 dark:text-blue-400">Biz: {data.businessVCards.total}</span>

@@ -23,6 +23,7 @@ import {
   BIZ_SECTIONS,
   BIZ_SECTION_CENTRES,
   BIZ_CUSTOM_BLOCK_DEFS,
+  personalizeSections,
   type BizSectionState,
   type BizFieldDef,
   type BizCustomBlock,
@@ -34,6 +35,8 @@ import {
 import { ShareCentreControls, ExchangeCentreControls, RedeemCentreControls } from './BusinessCentrePanels'
 import AppointmentSettingsPanel from './AppointmentSettingsPanel'
 import { businessService } from '../../../services/businessApi'
+import { apiSectionsToBizStates } from '../../../services/vcardSectionMapping'
+import { publicCardUrl } from '../../../services/publicUrls'
 import { useCapabilities } from '../../../hooks/useCapabilities'
 
 /* ------------------------------------------------------------------ */
@@ -636,6 +639,7 @@ export default function VCardContentEditorPage() {
   const [apiCardSlug, setApiCardSlug] = useState<string>('')
   const [apiCardId, setApiCardId] = useState<string | null>(null)
   const [sections, setSections] = useState<BizSectionState[]>(() => getVCardEditorContent(vcardId))
+  const [personalization, setPersonalization] = useState<Record<string, string> | undefined>(undefined)
   const [protection, setProtection] = useState<VCardProtection>(() => getVCardProtection(vcardId))
   const [centreControls, setCentreControls] = useState<BusinessCentreControls>(() => getBusinessCentreControls(vcardId))
   const [appointment, setAppointment] = useState<AppointmentSettings>(() => getAppointmentSettings(vcardId))
@@ -660,27 +664,21 @@ export default function VCardContentEditorPage() {
         setApiCardCategory(card.category || '')
         setApiCardSlug(card.url_slug || card.slug)
 
-        const [apiSections, apiControls] = await Promise.all([
-          businessService.getVCardSections(card.id),
+        const [resolved, apiControls] = await Promise.all([
+          businessService.getVCardResolved(card.id),
           businessService.getVCardCentreControls(card.id),
         ])
         if (cancelled) return
+        setPersonalization(resolved?.personalization)
+        const apiSections = resolved?.sections?.length
+          ? resolved.sections
+          : await businessService.getVCardSections(card.id)
+        if (cancelled) return
 
-        // Merge API sections into editor state
+        // The API is the source of truth for a real card. Replace the local
+        // draft entirely so demo defaults can never leak into a published card.
         if (apiSections.length > 0) {
-          setSections(prev => prev.map(s => {
-            const apiSec = apiSections.find(a => a.schema_id === s.schemaId)
-            if (!apiSec) return s
-            return {
-              ...s,
-              name: apiSec.name || s.name,
-              enabled: apiSec.enabled,
-              locked: apiSec.locked,
-              values: apiSec.content && typeof apiSec.content === 'object'
-                ? { ...s.values, ...(apiSec.content as Record<string, string>) }
-                : s.values,
-            }
-          }))
+          setSections(apiSectionsToBizStates(apiSections, { publicUrl: publicCardUrl(card.url_slug || card.slug) }))
         }
 
         // Merge API centre controls
@@ -824,7 +822,12 @@ export default function VCardContentEditorPage() {
             name: s.name,
             locked: s.locked,
             enabled: s.enabled,
-            content: { ...s.values },
+            content: {
+              values: s.values,
+              items: s.items,
+              blocks: s.blocks,
+              order: s.order ?? [],
+            },
           }))),
           businessService.upsertVCardCentreControls(apiCardId, [
             { centre_id: 'share', enabled: true, settings: centreControls.share },
@@ -854,7 +857,12 @@ export default function VCardContentEditorPage() {
             name: s.name,
             locked: s.locked,
             enabled: s.enabled,
-            content: { ...s.values },
+            content: {
+              values: s.values,
+              items: s.items,
+              blocks: s.blocks,
+              order: s.order ?? [],
+            },
           }))),
           businessService.upsertVCardCentreControls(apiCardId, [
             { centre_id: 'share', enabled: true, settings: centreControls.share },
@@ -896,6 +904,10 @@ export default function VCardContentEditorPage() {
   }
 
   const deviceWidth = device === 'phone' ? 'w-[340px]' : device === 'tablet' ? 'w-[560px]' : 'w-full max-w-[700px]'
+  const previewSections = useMemo(
+    () => personalizeSections(sections, personalization),
+    [sections, personalization],
+  )
 
   return (
     <div className="space-y-4">
@@ -1053,8 +1065,8 @@ export default function VCardContentEditorPage() {
             <div className="p-4 flex justify-center bg-gradient-to-b from-gray-50 to-gray-100 dark:from-gray-800 dark:to-gray-900">
               {autoScroll ? (
                 <ScrollingVCard
-                  sections={sections}
-                  centres={buildBusinessCentres(sections, centreControls, appointment)}
+                  sections={previewSections}
+                  centres={buildBusinessCentres(previewSections, centreControls, appointment)}
                   protection={protection}
                   widthClass={device === 'phone' ? 'w-[300px]' : device === 'tablet' ? 'w-[480px]' : 'w-[700px]'}
                   heightClass={device === 'phone' ? 'h-[540px]' : device === 'tablet' ? 'h-[580px]' : 'h-[620px]'}
@@ -1063,8 +1075,8 @@ export default function VCardContentEditorPage() {
                 <div className={`${deviceWidth} rounded-[28px] border-[6px] border-gray-900 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-xl overflow-hidden`}>
                   <div className="h-[560px] overflow-y-auto bg-white dark:bg-gray-900">
                     <VCardPhoneContent
-                      sections={sections as never}
-                      centres={buildBusinessCentres(sections, centreControls, appointment)}
+                      sections={previewSections as never}
+                      centres={buildBusinessCentres(previewSections, centreControls, appointment)}
                       protection={protection}
                       interactive
                       selected={previewSection}

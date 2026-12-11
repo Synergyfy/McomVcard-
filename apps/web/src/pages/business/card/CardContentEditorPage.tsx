@@ -371,25 +371,26 @@ type CardFace = 'front' | 'back'
 
 /* API sections → editor state, merged with the client-side section schema */
 function apiToEditorSections(apiSections: VCardSection[]): BizCardSectionState[] {
-  return BIZ_CARD_SECTIONS.map(def => {
-    const apiSec = apiSections.find(a => a.schema_id === def.id)
-    const raw = (apiSec?.content ?? {}) as Record<string, unknown>
+  return apiSections.map(apiSec => {
+    const def = BIZ_CARD_SECTIONS.find(candidate => candidate.id === apiSec.schema_id)
+    const raw = (apiSec.content ?? {}) as Record<string, unknown>
     const values = (((raw.values ?? raw) as Record<string, string>) || {})
     const items = (((raw.items ?? {}) as Record<string, Record<string, string>[]>) || {})
-    def.fields.forEach(f => {
+    def?.fields.forEach(f => {
       if (f.type === 'list' && f.itemFields && !items[f.key]) items[f.key] = []
     })
     return {
-      uid: `${def.face}-${def.id}`,
-      face: def.face,
-      schemaId: def.id,
-      name: apiSec?.name ?? def.name,
-      enabled: apiSec?.enabled ?? true,
+      uid: apiSec.id,
+      face: (raw.face as 'front' | 'back' | undefined) ?? def?.face ?? 'front',
+      schemaId: apiSec.schema_id,
+      name: apiSec.name ?? def?.name ?? apiSec.schema_id,
+      enabled: apiSec.enabled !== false,
       values,
       items,
-      blocks: [],
-      locked: apiSec?.locked ?? def.locked,
+      blocks: (Array.isArray(raw.blocks) ? raw.blocks : []) as BizCardSectionState['blocks'],
+      locked: apiSec.locked ?? def?.locked ?? false,
       blocksAllowed: false,
+      fontSize: typeof raw.fontSize === 'number' ? raw.fontSize : undefined,
     }
   })
 }

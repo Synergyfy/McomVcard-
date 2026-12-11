@@ -438,6 +438,9 @@ export interface VCard {
   sections: VCardSection[]
   centre_controls: VCardCentreControl[]
   template: Template | null
+  owner?: { id: string; first_name: string | null; last_name: string | null; email: string } | null
+  business?: { id: string; name: string; slug: string; email: string | null; phone: string | null; website: string | null } | null
+  personalization?: Record<string, string>
   created_at: string
   updated_at: string
 }
@@ -454,6 +457,9 @@ export interface Template {
   id: string
   name: string
   slug: string
+  code?: string | null
+  content?: Record<string, unknown> | null
+  kind?: 'vcard' | 'card' | string | null
   path: string | null
   preview_url: string | null
   category: string | null
@@ -467,6 +473,7 @@ export interface Template {
   logo_position: string | null
   bg_style: string | null
   sections: Record<string, boolean> | null
+  required_membership_level?: string | null
   usage: number
   fields: TemplateField[]
 }
@@ -782,6 +789,24 @@ export const businessService = {
   async getVCard(cardId: string): Promise<VCard | null> {
     try {
       const res = await api.get(`/cards/${cardId}`)
+      return res.data.data ?? res.data
+    } catch {
+      return null
+    }
+  },
+
+  async getVCardResolved(cardId: string): Promise<VCard | null> {
+    try {
+      const res = await api.get(`/cards/${cardId}/resolved`)
+      return res.data.data ?? res.data
+    } catch {
+      return null
+    }
+  },
+
+  async getPublicVCardResolved(slug: string): Promise<VCard | null> {
+    try {
+      const res = await api.get(`/cards/public/${encodeURIComponent(slug)}/resolved`)
       return res.data.data ?? res.data
     } catch {
       return null

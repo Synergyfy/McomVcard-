@@ -14,6 +14,8 @@ import ColorPicker from '../../../components/common/ColorPicker'
 import { CountdownSectionBody } from '../../../components/admin/SeasonCountdown'
 import { CoreActivitiesPanel, CORE_ACTIVITIES } from '../../../components/admin/CoreActivities'
 import { loadSectors, loadSeasons } from '../../../services/catalogStore'
+import { vcardTemplateApi } from '../../../services/vcardTemplateApi'
+import type { StoredCardTemplate } from '../../../services/cardTemplateStore'
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -1111,6 +1113,43 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
     }
   }
 
+  /* Persist the short card template to the backend so businesses can receive
+     it from a different browser. The localStorage copy remains the builder's
+     working draft. */
+  const syncCardTemplate = async (stored: StoredCardTemplate) => {
+    const sections = [...stored.builder.faces.front, ...stored.builder.faces.back].map((section) => ({
+      schemaId: section.schemaId,
+      name: section.name,
+      enabled: section.enabled,
+      locked: false,
+      values: section.values,
+      items: section.items,
+      blocks: section.blocks,
+      face: section.face,
+      layout: section.layout,
+      fontSize: section.fontSize,
+      order: Array.isArray((section as { order?: string[] }).order) ? (section as { order?: string[] }).order : undefined,
+    }))
+
+    return vcardTemplateApi.sync({
+      code: stored.templateId,
+      name: stored.name,
+      description: stored.description,
+      category: stored.category,
+      status: stored.status === 'Published' ? 'published' : 'draft',
+      target_type: stored.cardType,
+      kind: 'card',
+      content: {
+        sections,
+        centres: [],
+        cardSize: stored.cardSize,
+        friendsFamily: stored.builder.friendsFamily,
+        sectors: stored.builder.sectors,
+        seasons: stored.builder.seasons,
+      } as never,
+    })
+  }
+
   /* Persist the current draft silently (no navigation) and return its id. */
   const persistDraftSilent = (): number | null => {
     const hadName = Boolean(templateName.trim())
@@ -1120,10 +1159,17 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
     return saved.id
   }
 
-  const saveDraft = () => {
+  const saveDraft = async () => {
     if (!handleValidate()) return
-    upsertCardTemplate(buildStored('Draft'))
-    toast.success('Card template draft saved')
+    const stored = buildStored('Draft')
+    upsertCardTemplate(stored)
+    try {
+      await syncCardTemplate(stored)
+      toast.success('Card template draft saved')
+    } catch {
+      toast.error('Draft saved locally, but could not sync it to the server. Please retry.')
+      return
+    }
     navigate(`/admin/card-management/${cardType}-card-templates`)
   }
 
@@ -1139,9 +1185,16 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
     navigate(`/admin/card-management/qr-customizer?id=${id}`)
   }
 
-  const handlePublish = () => {
+  const handlePublish = async () => {
     if (!handleValidate()) return
-    upsertCardTemplate(buildStored('Published'))
+    const stored = buildStored('Published')
+    upsertCardTemplate(stored)
+    try {
+      await syncCardTemplate(stored)
+    } catch {
+      toast.error('Published locally, but the server sync failed. Please retry before assigning it to businesses.')
+      return
+    }
     toast.success(`${templateName.trim()} published`)
     navigate(`/admin/card-management/${cardType}-card-templates`)
   }

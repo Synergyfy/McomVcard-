@@ -3,6 +3,11 @@ import { Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import { consumerService } from '../../services/consumer'
 import type { ConsumerProfile, ExchangeItem } from '../../services/consumer'
+import { businessService } from '../../services/businessApi'
+import type { BizSectionState } from '../../services/businessVCardEditorStore'
+import { apiCentreControlsToConfigs, apiSectionsToBizStates } from '../../services/vcardSectionMapping'
+import { publicCardUrl } from '../../services/publicUrls'
+import MembershipProgressionModal, { buildLadder, parseMembership } from '../../components/consumer/MembershipProgressionModal'
 import ScrollingVCard from '../../components/common/ScrollingVCard'
 import VCardActions from '../../components/consumer/vcard/VCardActions'
 import VCardActionModal, { type VCardAction } from '../../components/consumer/vcard/VCardActionModal'
@@ -116,6 +121,10 @@ export default function ConsumerMyVCardPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [modalAction, setModalAction] = useState<VCardAction | null>(null)
+  const [progressOpen, setProgressOpen] = useState(false)
+  const [assignedSections, setAssignedSections] = useState<BizSectionState[] | null>(null)
+  const [assignedCentres, setAssignedCentres] = useState<Record<string, CentreConfig> | null>(null)
+  const [assignedChecked, setAssignedChecked] = useState(false)
 
   const loadVCard = () => {
     setLoading(true)
@@ -134,14 +143,46 @@ export default function ConsumerMyVCardPage() {
     loadVCard()
   }, [])
 
+  /* Prefer the Admin-assigned consumer template. The public resolved endpoint
+     is safe here: the consumer is opening their own issued card and the card
+     content is already personalised by the API. */
+  useEffect(() => {
+    const slug = profile?.cardId
+    if (!slug) {
+      setAssignedChecked(true)
+      return
+    }
+    let cancelled = false
+    businessService.getPublicVCardResolved(slug)
+      .then((card) => {
+        if (cancelled || !card || !card.sections?.length) return
+        setAssignedSections(apiSectionsToBizStates(card.sections, { publicUrl: publicCardUrl(slug) }))
+        setAssignedCentres(apiCentreControlsToConfigs(card.centre_controls))
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setAssignedChecked(true)
+      })
+    return () => { cancelled = true }
+  }, [profile?.cardId])
+
   const sections = useMemo(
-    () => (profile ? buildConsumerSections(profile, exchange) : []),
-    [profile, exchange, redeem]
+    () => assignedSections ?? (profile ? buildConsumerSections(profile, exchange) : []),
+    [assignedSections, profile, exchange, redeem]
   )
   const centres = useMemo(
-    () => (profile ? buildConsumerCentres(exchange, redeem, profile) : undefined),
-    [profile, exchange, redeem]
+    () => assignedCentres ?? (profile ? buildConsumerCentres(exchange, redeem, profile) : undefined),
+    [assignedCentres, profile, exchange, redeem]
   )
+
+  const membershipLadder = buildLadder()
+  const parsedMembership = profile ? parseMembership(profile.membership) : { level: 'Bronze', tier: 'Standard' }
+  const currentMembership = `${parsedMembership.level} ${parsedMembership.tier}`
+  const currentMembershipIndex = Math.max(
+    0,
+    membershipLadder.findIndex((entry) => entry.toLowerCase() === currentMembership.toLowerCase()),
+  )
+  const nextMembership = membershipLadder[Math.min(currentMembershipIndex + 1, membershipLadder.length - 1)]
 
   if (loading) {
     return <div className="flex justify-center py-20"><div className="w-8 h-8 border-2 border-accent-500 border-t-transparent rounded-full animate-spin" /></div>
@@ -182,6 +223,12 @@ export default function ConsumerMyVCardPage() {
         </div>
       </div>
 
+      {assignedChecked && !assignedSections && (
+        <div className="mb-4 rounded-2xl border border-amber-100 bg-amber-50 px-4 py-3 text-xs text-amber-700 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
+          Your business has not assigned a custom VCard design yet. You are seeing the default card layout.
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:items-start">
         <div className="flex justify-center">
           <ScrollingVCard sections={sections} centres={centres} heightClass="h-[62vh]" widthClass="w-full max-w-[300px] sm:max-w-[340px]" />
@@ -198,6 +245,35 @@ export default function ConsumerMyVCardPage() {
                     <VCardActions onAction={setModalAction} />
                 </div>
             </div>
+
+          <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm p-5">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h2 className="text-base font-bold text-gray-900 dark:text-white">Membership</h2>
+              <Link to="/c/membership" className="text-[11px] font-semibold text-accent-500 hover:underline">Details</Link>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="rounded-full bg-accent-50 px-2.5 py-1 text-[11px] font-bold text-accent-600 dark:bg-accent-500/10 dark:text-accent-400">
+                {profile.membership}
+              </span>
+              <span className="text-xs text-gray-500 dark:text-gray-400">{profile.membershipStatus}</span>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2.5">
+              <div className="rounded-xl bg-gray-50 p-3 dark:bg-gray-800/60">
+                <p className="text-[10px] font-semibold text-gray-400">Current</p>
+                <p className="mt-0.5 text-sm font-extrabold text-gray-900 dark:text-white">{parsedMembership.level}</p>
+              </div>
+              <div className="rounded-xl bg-gray-50 p-3 dark:bg-gray-800/60">
+                <p className="text-[10px] font-semibold text-gray-400">Next level</p>
+                <p className="mt-0.5 text-sm font-extrabold text-gray-900 dark:text-white">{nextMembership}</p>
+              </div>
+            </div>
+            <button
+              onClick={() => setProgressOpen(true)}
+              className="mt-3 min-h-[42px] w-full rounded-xl border border-accent-200 px-3 py-2 text-xs font-bold text-accent-600 hover:bg-accent-50 dark:border-accent-500/30 dark:text-accent-400 dark:hover:bg-accent-500/10"
+            >
+              View progression
+            </button>
+          </div>
 
           <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm p-5">
             <h2 className="text-base font-bold text-gray-900 dark:text-white mb-3">Wallet at a glance</h2>
@@ -224,6 +300,14 @@ export default function ConsumerMyVCardPage() {
         profile={profile}
         exchange={exchange}
         redeem={redeem}
+      />
+
+      <MembershipProgressionModal
+        open={progressOpen}
+        onClose={() => setProgressOpen(false)}
+        profile={profile}
+        current={currentMembership}
+        target={nextMembership}
       />
     </div>
   )

@@ -11,31 +11,34 @@ import { sectionsToFaces as localSectionsToFaces } from '../../services/business
 import InfoTooltip from '../../components/common/InfoTooltip'
 import { businessService, type VCard, type VCardAccess, type VCardSection } from '../../services/businessApi'
 import { useCapabilities } from '../../hooks/useCapabilities'
+import { publicCardUrl } from '../../services/publicUrls'
 
 /* ------------------------------------------------------------------ */
 /*  API sections → editor section state (for preview + lists)          */
 /* ------------------------------------------------------------------ */
 
-function apiToEditorSections(sections: VCardSection[]): BizCardSectionState[] {
-  return BIZ_CARD_SECTIONS.map(def => {
-    const apiSec = sections.find(a => a.schema_id === def.id)
-    const raw = (apiSec?.content ?? {}) as Record<string, unknown>
-    const values = (((raw.values ?? raw) as Record<string, string>) || {})
+function apiToEditorSections(sections: VCardSection[], publicUrl?: string): BizCardSectionState[] {
+  return sections.map(apiSec => {
+    const def = BIZ_CARD_SECTIONS.find(candidate => candidate.id === apiSec.schema_id)
+    const raw = (apiSec.content ?? {}) as Record<string, unknown>
+    const values = { ...(((raw.values ?? raw) as Record<string, string>) || {}) }
     const items = (((raw.items ?? {}) as Record<string, Record<string, string>[]>) || {})
-    def.fields.forEach(f => {
+    if (apiSec.schema_id === 'qr' && publicUrl) values.url = publicUrl
+    def?.fields.forEach(f => {
       if (f.type === 'list' && f.itemFields && !items[f.key]) items[f.key] = []
     })
     return {
-      uid: `${def.face}-${def.id}`,
-      face: def.face,
-      schemaId: def.id,
-      name: apiSec?.name ?? def.name,
-      enabled: apiSec?.enabled ?? true,
+      uid: apiSec.id,
+      face: (raw.face as 'front' | 'back' | undefined) ?? def?.face ?? 'front',
+      schemaId: apiSec.schema_id,
+      name: apiSec.name ?? def?.name ?? apiSec.schema_id,
+      enabled: apiSec.enabled !== false,
       values,
       items,
-      blocks: [],
-      locked: apiSec?.locked ?? def.locked,
+      blocks: (Array.isArray(raw.blocks) ? raw.blocks : []) as BizCardSectionState['blocks'],
+      locked: apiSec.locked ?? def?.locked ?? false,
       blocksAllowed: false,
+      fontSize: typeof raw.fontSize === 'number' ? raw.fontSize : undefined,
     }
   })
 }
@@ -300,7 +303,10 @@ export default function CardDetailPage() {
     return () => { cancelled = true }
   }, [id])
 
-  const sections = useMemo(() => apiToEditorSections(card?.sections ?? []), [card])
+  const sections = useMemo(
+    () => apiToEditorSections(card?.sections ?? [], publicCardUrl(card?.url_slug || card?.slug || '')),
+    [card],
+  )
   const faces = useMemo(() => localSectionsToFaces(sections), [sections])
 
   const storefrontUrl = card ? `${window.location.origin}/c/${card.url_slug || card.slug}` : ''

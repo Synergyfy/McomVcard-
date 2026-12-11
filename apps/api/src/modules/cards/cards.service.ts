@@ -46,6 +46,7 @@ import {
 import { CardSectionResponseDto } from './dto/card-section-response.dto'
 import { CardCentreControlResponseDto } from './dto/card-centre-control-response.dto'
 import { CardActivityResponseDto } from './dto/card-activity-response.dto'
+import { buildPersonalizationContext, resolvePersonalizationDeep } from './personalization.util'
 
 const CARD_RELATIONS = {
   profile: true,
@@ -55,6 +56,13 @@ const CARD_RELATIONS = {
   sections: true,
   centreControls: true,
   template: { fields: true },
+} as const
+
+/* Relations needed to personalise an issued card. */
+const RESOLVED_CARD_RELATIONS = {
+  ...CARD_RELATIONS,
+  owner: true,
+  business: { locations: true, category: true },
 } as const
 
 @Injectable()
@@ -160,6 +168,51 @@ export class CardsService {
     return card
   }
 
+  /* Resolve {placeholders} using the card owner, business, profile, card
+     metadata and the active season. Used by public/private card endpoints
+     so every issued card shows real recipient data. */
+  private async resolveCardResponse(card: Card, message: string, includeContext = false) {
+    const now = new Date()
+    /* Prefer the season running today, otherwise the next upcoming one. */
+    const season = (await this.seasonsRepo.createQueryBuilder('s')
+      .where('s.starts_at <= :now', { now })
+      .andWhere('s.ends_at >= :now', { now })
+      .orderBy('s.starts_at', 'DESC')
+      .getOne()) ?? (await this.seasonsRepo.createQueryBuilder('s')
+      .where('s.starts_at > :now', { now })
+      .orderBy('s.starts_at', 'ASC')
+      .getOne())
+
+    const context = buildPersonalizationContext(card, season)
+    const dto = CardResponseDto.fromEntity(card)
+    if (includeContext) dto.personalization = context
+    const resolved = resolvePersonalizationDeep(dto, context)
+    return ApiResponse.success(resolved, message, 200)
+  }
+
+  async findResolvedOne(id: string) {
+    const card = await this.cardsRepo.findOne({ where: { id }, relations: { ...RESOLVED_CARD_RELATIONS } })
+    if (!card) throw new NotFoundException('Card not found')
+    return this.resolveCardResponse(card, 'Card retrieved', true)
+  }
+
+  async findResolvedBySlug(slug: string) {
+    const card = await this.cardsRepo.findOne({ where: { slug }, relations: { ...RESOLVED_CARD_RELATIONS } })
+    if (!card) throw new NotFoundException('Card not found')
+    return this.resolveCardResponse(card, 'Card retrieved')
+  }
+
+  async findPublicTemplateByCode(code: string) {
+    const template = await this.templatesRepo.findOne({
+      where: { code },
+      relations: { fields: true },
+    })
+    if (!template || template.status !== 'published') {
+      throw new NotFoundException('Template not found')
+    }
+    return ApiResponse.success(TemplateResponseDto.fromEntity(template), 'Template retrieved', 200)
+  }
+
   async listForOwner(ownerId: string) {
     const cards = await this.cardsRepo.find({ where: { ownerId }, order: { createdAt: 'DESC' } })
     return ApiResponse.success(cards.map(CardResponseDto.fromEntity), 'Cards retrieved', 200)
@@ -203,6 +256,63 @@ export class CardsService {
 
   // --- Template Claiming ---
 
+  /* Materialise the builder payload into card sections. Newly stored
+     templates carry full field values, list items, custom blocks and order;
+     legacy platform templates fall back to their enabled-section map. */
+  private templateSectionRows(template: Template) {
+    const content = template.content as { sections?: Record<string, unknown>[] } | null
+    const builderSections = Array.isArray(content?.sections) ? content.sections : []
+    const rows = builderSections.length
+      ? builderSections
+          .filter(section => section.enabled !== false)
+          .map((section, index) => ({
+            schemaId: String(section.schemaId ?? section.id ?? ''),
+            name: String(section.name ?? section.schemaId ?? section.id ?? 'Section'),
+            locked: Boolean(section.locked),
+            sortOrder: index,
+            content: {
+              values: (section.values as Record<string, unknown>) ?? {},
+              items: (section.items as Record<string, unknown>) ?? {},
+              blocks: Array.isArray(section.blocks) ? section.blocks : [],
+              order: Array.isArray(section.order) ? section.order : [],
+              centre: section.centre ?? null,
+              face: section.face ?? null,
+              layout: section.layout ?? null,
+              fontSize: section.fontSize ?? null,
+            },
+          }))
+      : Object.entries((template.sections ?? {}) as Record<string, boolean>)
+          .filter(([, enabled]) => enabled)
+          .map(([schemaId], index) => ({
+            schemaId,
+            name: schemaId.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
+            locked: false,
+            sortOrder: index,
+            content: { values: {}, items: {}, blocks: [], order: [] },
+          }))
+
+    return rows.filter(row => !!row.schemaId)
+  }
+
+  private templateCentreRows(template: Template) {
+    const content = template.content as { centres?: Record<string, unknown>[] } | null
+    const centres = Array.isArray(content?.centres) ? content.centres : []
+    if (centres.length === 0) {
+      return ['share', 'exchange', 'redeem'].map(centreId => ({
+        centreId,
+        enabled: true,
+        settings: {} as Record<string, unknown>,
+      }))
+    }
+    return centres
+      .filter(centre => !!centre.id)
+      .map(centre => ({
+        centreId: String(centre.id),
+        enabled: centre.enabled !== false,
+        settings: centre,
+      }))
+  }
+
   async claimTemplate(
     ownerId: string,
     businessId: string,
@@ -243,36 +353,32 @@ export class CardsService {
     // Increment template usage
     await this.templatesRepo.increment({ id: templateId }, 'usage', 1)
 
-    // Create default sections from template
-    if (template.sections) {
-      const sectionsObj = template.sections as Record<string, boolean>
-      const sectionEntries = Object.entries(sectionsObj)
-        .filter(([, enabled]) => enabled)
-        .map(([schemaId], index) => ({
+    // Materialise the template builder content onto the new card. Placeholders
+    // remain as tokens and are resolved whenever the card is rendered.
+    const sectionRows = this.templateSectionRows(template)
+    if (sectionRows.length) {
+      await this.sectionsRepo.save(
+        sectionRows.map(row => this.sectionsRepo.create({
           cardId: card.id,
-          schemaId,
-          name: schemaId.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
-          locked: false,
+          schemaId: row.schemaId,
+          name: row.name,
+          locked: row.locked,
           enabled: true,
-          sortOrder: index,
-          content: {} as Record<string, unknown>,
-        }))
-
-      if (sectionEntries.length) {
-        await this.sectionsRepo.save(sectionEntries.map(s => this.sectionsRepo.create(s)))
-      }
+          sortOrder: row.sortOrder,
+          content: row.content,
+        })),
+      )
     }
 
-    // Create default centre controls
-    const defaultCentres = ['share', 'exchange', 'redeem']
+    // Create centre controls from the template's centre configuration.
     await this.centreControlsRepo.save(
-      defaultCentres.map(centreId =>
+      this.templateCentreRows(template).map(centre =>
         this.centreControlsRepo.create({
           cardId: card.id,
-          centreId,
-          enabled: true,
+          centreId: centre.centreId,
+          enabled: centre.enabled,
           editAllowed: true,
-          settings: {},
+          settings: centre.settings,
         }),
       ),
     )
@@ -297,26 +403,30 @@ export class CardsService {
     })
 
     const existing = await this.sectionsRepo.find({ where: { cardId } })
-    const sectionsMap = (template.sections ?? {}) as Record<string, boolean>
-    const enabledIds = Object.entries(sectionsMap).filter(([, on]) => on).map(([schemaId]) => schemaId)
+    const rows = this.templateSectionRows(template)
+    const faceOf = (content: Record<string, unknown> | null | undefined) =>
+      typeof content?.face === 'string' ? content.face : 'front'
+    const enabledKeys = rows.map(row => `${row.schemaId}:${faceOf(row.content as Record<string, unknown>)}`)
 
-    // Enable/upsert every section the template enables — saved content is kept.
-    for (const [index, schemaId] of enabledIds.entries()) {
-      const match = existing.find(s => s.schemaId === schemaId)
+    // Enable/upsert every section the template enables. Content the business
+    // already saved is preserved; only empty sections inherit template content.
+    for (const row of rows) {
+      const rowFace = faceOf(row.content as Record<string, unknown>)
+      const match = existing.find(s => s.schemaId === row.schemaId && faceOf(s.content as Record<string, unknown>) === rowFace)
       if (match) {
-        if (!match.enabled || match.sortOrder !== index) {
-          await this.sectionsRepo.update({ id: match.id }, { enabled: true, sortOrder: index })
-        }
+        const patch: Partial<CardSection> = { enabled: true, sortOrder: row.sortOrder, name: row.name }
+        if (!match.content || Object.keys(match.content).length === 0) patch.content = row.content
+        await this.sectionsRepo.update({ id: match.id }, patch as any)
       } else {
         await this.sectionsRepo.save(
           this.sectionsRepo.create({
             cardId,
-            schemaId,
-            name: schemaId.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
-            locked: false,
+            schemaId: row.schemaId,
+            name: row.name,
+            locked: row.locked,
             enabled: true,
-            sortOrder: index,
-            content: {} as Record<string, unknown>,
+            sortOrder: row.sortOrder,
+            content: row.content,
           }),
         )
       }
@@ -325,24 +435,105 @@ export class CardsService {
     // Sections that are no longer part of the template are disabled, not deleted,
     // so nothing the business typed is silently destroyed.
     for (const sec of existing) {
-      if (!enabledIds.includes(sec.schemaId) && sec.enabled) {
+      const key = `${sec.schemaId}:${faceOf(sec.content as Record<string, unknown>)}`
+      if (!enabledKeys.includes(key) && sec.enabled) {
         await this.sectionsRepo.update({ id: sec.id }, { enabled: false })
       }
     }
 
-    // Ensure the default centre controls exist (same defaults as claiming).
+    // Ensure template centre controls exist and inherit their configuration.
     const controls = await this.centreControlsRepo.find({ where: { cardId } })
     const have = new Set(controls.map(c => c.centreId))
-    const missing = ['share', 'exchange', 'redeem'].filter(c => !have.has(c))
-    if (missing.length) {
-      await this.centreControlsRepo.save(
-        missing.map(centreId =>
-          this.centreControlsRepo.create({ cardId, centreId, enabled: true, editAllowed: true, settings: {} }),
-        ),
-      )
+    const centreRows = this.templateCentreRows(template)
+    for (const centre of centreRows) {
+      if (!have.has(centre.centreId)) {
+        await this.centreControlsRepo.save(
+          this.centreControlsRepo.create({
+            cardId,
+            centreId: centre.centreId,
+            enabled: centre.enabled,
+            editAllowed: true,
+            settings: centre.settings,
+          }),
+        )
+      }
     }
 
     return ApiResponse.success(CardResponseDto.fromEntity(await this.findOne(cardId)), 'Template applied', 200)
+  }
+
+  /**
+   * Push a published template update to every card linked to it.
+   *
+   * Admin-managed structure (name, order, lock state, new fields/items) is
+   * refreshed, while values the business already saved win. This keeps an
+   * Admin design change visible without wiping approved content.
+   */
+  async refreshCardsForTemplate(templateId: string): Promise<{ updated: number }> {
+    const template = await this.templatesRepo.findOne({ where: { id: templateId } })
+    if (!template || template.status !== 'published') return { updated: 0 }
+
+    const cards = await this.cardsRepo.find({ where: { templateId } })
+    if (cards.length === 0) return { updated: 0 }
+
+    const rows = this.templateSectionRows(template)
+    const faceOf = (content: Record<string, unknown> | null | undefined) =>
+      typeof content?.face === 'string' ? content.face : 'front'
+    const enabledKeys = rows.map(row => `${row.schemaId}:${faceOf(row.content as Record<string, unknown>)}`)
+
+    for (const card of cards) {
+      const existing = await this.sectionsRepo.find({ where: { cardId: card.id } })
+
+      for (const row of rows) {
+        const rowFace = faceOf(row.content as Record<string, unknown>)
+        const match = existing.find(s => s.schemaId === row.schemaId && faceOf(s.content as Record<string, unknown>) === rowFace)
+        const templateContent = (row.content ?? {}) as Record<string, unknown>
+        const templateValues = (templateContent.values ?? {}) as Record<string, unknown>
+        const templateItems = (templateContent.items ?? {}) as Record<string, unknown>
+
+        if (match) {
+          const current = (match.content ?? {}) as Record<string, unknown>
+          const currentValues = (current.values ?? current) as Record<string, unknown>
+          const currentItems = (current.items ?? {}) as Record<string, unknown>
+          await this.sectionsRepo.update({ id: match.id }, {
+            name: row.name,
+            locked: row.locked,
+            sortOrder: row.sortOrder,
+            enabled: true,
+            content: {
+              ...templateContent,
+              ...current,
+              values: { ...templateValues, ...currentValues },
+              items: { ...templateItems, ...currentItems },
+              face: rowFace,
+            },
+          } as any)
+        } else {
+          await this.sectionsRepo.save(
+            this.sectionsRepo.create({
+              cardId: card.id,
+              schemaId: row.schemaId,
+              name: row.name,
+              locked: row.locked,
+              enabled: true,
+              sortOrder: row.sortOrder,
+              content: row.content,
+            }),
+          )
+        }
+      }
+
+      for (const section of existing) {
+        const key = `${section.schemaId}:${faceOf(section.content as Record<string, unknown>)}`
+        if (!enabledKeys.includes(key) && section.enabled) {
+          await this.sectionsRepo.update({ id: section.id }, { enabled: false })
+        }
+      }
+
+      await this.cardsRepo.update({ id: card.id }, { lastAdminUpdate: new Date() })
+    }
+
+    return { updated: cards.length }
   }
 
   // --- Duplicate a card ---

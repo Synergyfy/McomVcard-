@@ -16,14 +16,15 @@ const ACCENT: Record<string, { text: string; border: string; bg: string; dot: st
 
 const CENTRE_IDS: BusinessCentreId[] = ['share', 'exchange', 'redeem']
 
-export default function ShareExchangeRedeemPanel({ vcardId, sections, enabledCentres, canEdit = true }: {
+export default function ShareExchangeRedeemPanel({ vcardId, sections, centres: providedCentres, enabledCentres, canEdit = true }: {
   vcardId: number
   sections: BizSectionState[]
+  centres?: Record<string, import('../../../pages/admin/card-management/TemplateBuilderPage').CentreConfig>
   enabledCentres?: BusinessCentreId[]
   canEdit?: boolean
 }) {
   const [open, setOpen] = useState<BusinessCentreId | null>(null)
-  const centres = buildBusinessCentres(sections, getBusinessCentreControls(vcardId))
+  const centres = providedCentres ?? buildBusinessCentres(sections, getBusinessCentreControls(vcardId))
   const visibleCentres = CENTRE_IDS.filter((centre) => !enabledCentres || enabledCentres.includes(centre))
 
   return (

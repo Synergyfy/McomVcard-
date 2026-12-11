@@ -101,6 +101,7 @@ const VM_TemplateBuilder = lazy(() => import('./pages/admin/card-management/Temp
 const VM_QrCustomizer = lazy(() => import('./pages/admin/vcard-management/QrCustomizerPage'))
 const PublicTemplatePage = lazy(() => import('./pages/public/PublicTemplatePage'))
 const SharedCardPage = lazy(() => import('./pages/public/SharedCardPage'))
+const QRResolvePage = lazy(() => import('./pages/public/QRResolvePage'))
 const SharedFamilyCardPage = lazy(() => import('./pages/public/SharedFamilyCardPage'))
 const MembershipPricing = lazy(() => import('./pages/admin/membership/MembershipPricingPage'))
 const MembershipMembershipsHub = lazy(() => import('./pages/admin/membership/MembershipsHubPage'))
@@ -232,6 +233,7 @@ export default function App() {
                   <Route path="/contact" element={<ContactPage />} />
                   <Route path="/t/:templateId" element={<PublicTemplatePage />} />
                   <Route path="/c/:cardId" element={<SharedCardPage />} />
+                  <Route path="/qr/:id" element={<QRResolvePage />} />
                   <Route path="/f/:id" element={<SharedFamilyCardPage />} />
                   <Route path="/membership" element={<PublicPricingPage />} />
                   <Route path="/find-a-business" element={<FindBusinessPage />} />

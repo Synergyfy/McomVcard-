@@ -5,6 +5,8 @@ import { UsersService } from '../users/users.service'
 import { User } from '../users/entities/user.entity'
 import { randomBytes } from 'crypto'
 import { Card, CardAudience, CardProduct, CardType } from '../cards/entities/card.entity'
+import { CardSection } from '../cards/entities/card-section.entity'
+import { CardCentreControl } from '../cards/entities/card-centre-control.entity'
 import { Template } from '../cards/entities/template.entity'
 import { ChildCard } from '../child-cards/entities/child-card.entity'
 import { Membership } from '../memberships/entities/membership.entity'
@@ -72,6 +74,8 @@ export class ConsumerService {
     private readonly cache: CacheService,
     private readonly mail: MailService,
     @InjectRepository(Card) private readonly cardsRepo: Repository<Card>,
+    @InjectRepository(CardSection) private readonly cardSectionsRepo: Repository<CardSection>,
+    @InjectRepository(CardCentreControl) private readonly cardCentreControlsRepo: Repository<CardCentreControl>,
     @InjectRepository(Template) private readonly templatesRepo: Repository<Template>,
     @InjectRepository(ChildCard) private readonly childCardsRepo: Repository<ChildCard>,
     @InjectRepository(Membership) private readonly membershipsRepo: Repository<Membership>,
@@ -330,7 +334,10 @@ export class ConsumerService {
       where: where as never,
       relations: { business: true, template: true },
     })
-    if (existing) return this.mapCard(existing)
+    if (existing) {
+      await this.materializeClaimedContent(existing.id, source?.id ?? null, templateId)
+      return this.mapCard(existing)
+    }
     const card = await this.cardsRepo.save(
       this.cardsRepo.create({
         ownerId: userId,
@@ -348,8 +355,90 @@ export class ConsumerService {
       }),
     )
 
+    await this.materializeClaimedContent(card.id, source?.id ?? null, templateId)
+
     await this.invalidate(userId)
     return this.mapCard(await this.cardsRepo.findOne({ where: { id: card.id }, relations: { business: true, template: true } }) as Card)
+  }
+
+  /**
+   * A consumer card must carry the same section content as the business card
+   * or Admin template it was claimed from. Without this the consumer VCard
+   * falls back to a generic layout and the Admin design is lost.
+   */
+  private async materializeClaimedContent(cardId: string, sourceCardId: string | null, templateId: string | null) {
+    const existing = await this.cardSectionsRepo.count({ where: { cardId } })
+    if (existing > 0) return
+
+    /* Prefer a copy of the business card the consumer just claimed. */
+    if (sourceCardId) {
+      const sourceSections = await this.cardSectionsRepo.find({ where: { cardId: sourceCardId }, order: { sortOrder: 'ASC' } })
+      if (sourceSections.length) {
+        await this.cardSectionsRepo.save(sourceSections.map((section) => this.cardSectionsRepo.create({
+          cardId,
+          schemaId: section.schemaId,
+          name: section.name,
+          locked: section.locked,
+          enabled: section.enabled,
+          sortOrder: section.sortOrder,
+          content: section.content,
+        })))
+        const sourceCentres = await this.cardCentreControlsRepo.find({ where: { cardId: sourceCardId } })
+        if (sourceCentres.length) {
+          await this.cardCentreControlsRepo.save(sourceCentres.map((centre) => this.cardCentreControlsRepo.create({
+            cardId,
+            centreId: centre.centreId,
+            enabled: centre.enabled,
+            editAllowed: false,
+            settings: centre.settings,
+          })))
+        }
+        return
+      }
+    }
+
+    /* Otherwise materialise the Admin template's builder payload. */
+    if (!templateId) return
+    const template = await this.templatesRepo.findOne({ where: { id: templateId } })
+    const content = (template?.content ?? null) as { sections?: Record<string, unknown>[]; centres?: Record<string, unknown>[] } | null
+    const sections = Array.isArray(content?.sections)
+      ? content!.sections.filter((section) => section && section.enabled !== false)
+      : []
+
+    if (sections.length) {
+      await this.cardSectionsRepo.save(sections.map((section, index) => this.cardSectionsRepo.create({
+        cardId,
+        schemaId: String(section.schemaId ?? section.id ?? `section-${index}`),
+        name: String(section.name ?? section.schemaId ?? `Section ${index + 1}`),
+        locked: Boolean(section.locked),
+        enabled: true,
+        sortOrder: index,
+        content: {
+          values: (section.values as Record<string, unknown>) ?? {},
+          items: (section.items as Record<string, unknown>) ?? {},
+          blocks: Array.isArray(section.blocks) ? section.blocks : [],
+          order: Array.isArray(section.order) ? section.order : [],
+          centre: section.centre ?? null,
+          face: section.face ?? null,
+          layout: section.layout ?? null,
+          fontSize: section.fontSize ?? null,
+        },
+      })))
+    }
+
+    const centres = Array.isArray(content?.centres)
+      ? content!.centres.filter((centre) => centre && centre.id)
+      : ['share', 'exchange', 'redeem'].map((id) => ({ id, enabled: true }))
+
+    if (centres.length) {
+      await this.cardCentreControlsRepo.save(centres.map((centre) => this.cardCentreControlsRepo.create({
+        cardId,
+        centreId: String(centre.id),
+        enabled: centre.enabled !== false,
+        editAllowed: false,
+        settings: centre,
+      })))
+    }
   }
 
   async getWallet(userId: string) {

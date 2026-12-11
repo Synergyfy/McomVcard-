@@ -6,34 +6,22 @@ import Badge from '../../components/business/primitives/Badge'
 import EmptyState from '../../components/business/states/EmptyState'
 import ActionDropdown from '../../components/common/ActionDropdown'
 import ScrollingVCard, { type ScrollingVCardHandle } from '../../components/common/ScrollingVCard'
-import { buildBusinessCentres, BIZ_SECTION_CENTRES, type BizSectionState } from '../../services/businessVCardEditorStore'
+import { buildBusinessCentres } from '../../services/businessVCardEditorStore'
 import ClaimTemplateModal from './vcard/ClaimTemplateModal'
 import { businessService, type VCard as ApiVCard, type Template as ApiTemplate, type BusinessPermissions } from '../../services/businessApi'
 import { useCapabilities } from '../../hooks/useCapabilities'
 import type { AssignedVCard } from '../../types/business'
-
-/* Map API card sections onto the BizSectionState shape used by the phone preview */
-function apiSectionsToBizStates(sections: ApiVCard['sections']): BizSectionState[] {
-    return sections.map(s => {
-        const raw = (s.content ?? {}) as Record<string, unknown>
-        const values = (((raw.values ?? raw) as Record<string, string>) || {})
-        const items = (((raw.items ?? {}) as Record<string, Record<string, string>[]>) || {})
-        return {
-            uid: s.id,
-            schemaId: s.schema_id,
-            name: s.name,
-            enabled: s.enabled,
-            values,
-            items,
-            blocks: [],
-            locked: s.locked,
-            blocksAllowed: false,
-            centre: BIZ_SECTION_CENTRES[s.schema_id] ?? 'other',
-        }
-    })
-}
+import { apiCentreControlsToConfigs, apiSectionsToBizStates } from '../../services/vcardSectionMapping'
+import { publicCardUrl } from '../../services/publicUrls'
 
 /* Map API template to the BizVCardTemplate shape used by the template cards */
+const TIER_RANK: Record<string, number> = { bronze: 0, silver: 1, gold: 2, platinum: 3 }
+
+function tierRank(value: string): number {
+    const key = value.trim().toLowerCase().replace(/\s+(pro\+?|pro)$/i, '')
+    return TIER_RANK[key] ?? 0
+}
+
 function apiTemplateToBiz(t: ApiTemplate): BizVCardTemplate {
     return {
         id: t.id,
@@ -42,7 +30,9 @@ function apiTemplateToBiz(t: ApiTemplate): BizVCardTemplate {
         description: t.category ?? t.name,
         category: t.category ?? 'General',
         status: t.status === 'published' ? 'Published' : 'Draft',
-        membershipSupport: ['Gold', 'Silver', 'Bronze', 'Platinum'],
+        membershipSupport: t.required_membership_level
+            ? [t.required_membership_level]
+            : ['Gold', 'Silver', 'Bronze', 'Platinum'],
         features: (t.sections ? Object.keys(t.sections) : []).slice(0, 5),
         version: 1,
         businessesUsing: t.usage ?? 0,
@@ -223,15 +213,14 @@ export default function VCardsPage() {
     const [apiTemplates, setApiTemplates] = useState<BizVCardTemplate[]>([])
     useEffect(() => {
         businessService.listTemplates().then(t => {
-            setApiTemplates(t.filter(t => t.is_business).map(apiTemplateToBiz))
+            setApiTemplates(t.filter(t => t.is_business && (t.kind ?? 'vcard') === 'vcard').map(apiTemplateToBiz))
         }).catch(() => {})
     }, [])
 
     /* ── Templates available to claim from Admin ── */
     const allTemplates = apiTemplates
-    const businessPlanNames = [membershipTier]
     const isEligible = (t: BizVCardTemplate) =>
-        t.membershipSupport.some(m => businessPlanNames.some(b => m.toLowerCase().startsWith(b.toLowerCase())))
+        t.membershipSupport.some((minimumTier) => tierRank(minimumTier) <= tierRank(membershipTier))
     const publishedTemplates = useMemo(() => allTemplates.filter(t => t.status === 'Published'), [allTemplates])
     const availableTemplates = useMemo(() => publishedTemplates.filter(isEligible), [publishedTemplates])
 
@@ -267,7 +256,12 @@ export default function VCardsPage() {
     const previewBizSections = useMemo(() => {
         if (!previewVCard) return []
         const raw = apiCards.find(c => c.id === (previewVCard as { _apiId?: string })._apiId)
-        return apiSectionsToBizStates(raw?.sections ?? [])
+        return apiSectionsToBizStates(raw?.sections ?? [], { publicUrl: publicCardUrl(previewVCard.urlSlug || '') })
+    }, [previewVCard, apiCards])
+    const previewCentres = useMemo(() => {
+        if (!previewVCard) return {}
+        const raw = apiCards.find(c => c.id === (previewVCard as { _apiId?: string })._apiId)
+        return apiCentreControlsToConfigs(raw?.centre_controls ?? [])
     }, [previewVCard, apiCards])
     const atLimit = limit !== null && limit !== Infinity && used >= limit
 
@@ -651,7 +645,7 @@ export default function VCardsPage() {
                             </div>
                         </div>
                         <div className="flex items-start justify-center bg-gradient-to-b from-gray-100 to-gray-200 dark:from-gray-800 dark:to-gray-900 py-8">
-                            <ScrollingVCard ref={scrollRef} sections={previewBizSections} centres={buildBusinessCentres(previewBizSections)} heightClass="h-[62vh]" widthClass="w-[280px] sm:w-[300px]" onStateChange={setScrollActive} />
+                            <ScrollingVCard ref={scrollRef} sections={previewBizSections} centres={previewCentres} heightClass="h-[62vh]" widthClass="w-[280px] sm:w-[300px]" onStateChange={setScrollActive} />
                         </div>
                         <div className="flex items-center justify-between px-5 py-4 border-t border-gray-100 dark:border-gray-700">
                             <span className="text-[10px] text-gray-400">{previewVCard.sections.length} sections · {previewVCard.views.toLocaleString()} views</span>

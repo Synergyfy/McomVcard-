@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, type ReactNode } from 'react'
 import { Helmet } from 'react-helmet-async'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
@@ -6,8 +6,9 @@ import { upsertTemplate, nextTemplateId, nextTemplateNumber, getUserTemplate, ty
 import ScrollingVCard from '../../../components/common/ScrollingVCard'
 import QrCodeSvg from '../../../components/admin/QrCodeSvg'
 import { CountdownSectionBody, SeasonCountdown } from '../../../components/admin/SeasonCountdown'
-import { loadSectors, loadSeasons, type Sector, type Season } from '../../../services/catalogStore'
+import { loadSectors, loadSeasons, seasonStatus, type Sector, type Season } from '../../../services/catalogStore'
 import { DEFAULT_QR_CUSTOMIZATION, setQrCustomization, consumeQrCustomization, saveBuilderDraft, loadBuilderDraft, clearBuilderDraft } from '../../../services/qrCustomizerStore'
+import { vcardTemplateApi } from '../../../services/vcardTemplateApi'
 
 const TEMPLATE_TYPES = [
   { id: 'business' as const, label: 'Business VCard' },
@@ -18,7 +19,7 @@ const TEMPLATE_TYPES = [
 /*  Types                                                              */
 /* ------------------------------------------------------------------ */
 
-type FieldType = 'text' | 'textarea' | 'image' | 'select' | 'toggle' | 'list'
+type FieldType = 'text' | 'textarea' | 'image' | 'select' | 'search' | 'toggle' | 'list'
 
 interface ItemFieldDef {
   key: string
@@ -99,6 +100,9 @@ export interface SectionState {
   blocks: CustomBlock[]
   fontSize?: number
   centre?: string
+  /* Order of fields and custom blocks inside this section. Tokens are
+     `field:<key>`, `block:<id>` or `body` for special editors. */
+  order?: string[]
 }
 
 /* ------------------------------------------------------------------ */
@@ -303,16 +307,57 @@ function mergeCentreConfigs(stored?: { id: string; name: string; enabled: boolea
 /*  Section schema — mirrors the classic vcard1 template anatomy       */
 /* ------------------------------------------------------------------ */
 
+/* ------------------------------------------------------------------ */
+/*  Social platforms — ordered most → least popular. The URL entered   */
+/*  must belong to the selected platform's domains.                    */
+/* ------------------------------------------------------------------ */
+
+const SOCIAL_PLATFORMS: { name: string; domains: string[]; icon?: string }[] = [
+  { name: 'Facebook', domains: ['facebook.com', 'fb.com'], icon: 'M18 2h-3a5 5 0 00-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 011-1h3z' },
+  { name: 'Instagram', domains: ['instagram.com', 'instagr.am'], icon: 'M16 3a5 5 0 015 5v8a5 5 0 01-5 5H8a5 5 0 01-5-5V8a5 5 0 015-5h8zm0 2H8a3 3 0 00-3 3v8a3 3 0 003 3h8a3 3 0 003-3V8a3 3 0 00-3-3zM12 8.5a3.5 3.5 0 110 7 3.5 3.5 0 010-7zm0 2a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm4.5-3.25a.75.75 0 110 1.5.75.75 0 010-1.5z' },
+  { name: 'WhatsApp', domains: ['wa.me', 'whatsapp.com'], icon: 'M12 2a10 10 0 00-8.66 15L2 22l5.16-1.35A10 10 0 1012 2zm5.5 14.14c-.23.65-1.35 1.24-1.86 1.28-.5.05-1.13.23-3.8-.79-3.2-1.26-5.22-4.5-5.38-4.7-.16-.21-1.28-1.7-1.28-3.25 0-1.55.81-2.31 1.1-2.63.29-.32.63-.4.84-.4h.6c.19 0 .45-.03.69.53.25.57.84 2.06.91 2.21.08.16.13.34.03.55-.1.21-.15.34-.3.53-.15.18-.31.41-.44.55-.15.15-.3.31-.13.6.17.29.75 1.24 1.61 2 .1.1.19.15.29.23.04.04.09.08.13.11.1.1.15.15.25.13.1-.02.44-.18 1-.6.44-.34.75-.52.85-.74.11-.21.13-.37.19-.6.06-.23.03-.44-.02-.6-.05-.16-.69-.16-1.42-.86-.55-.53-.98-.9-1.09-1.06-.12-.16-.13-.32.02-.52.11-.17.2-.32.3-.47.16-.25.36-.58.48-.83.12-.25.04-.4-.02-.5-.06-.1-.5-1.2-.68-1.64-.18-.43-.36-.37-.5-.38h-.42c-.12 0-.33.05-.5.24-.17.19-.65.63-.65 1.55 0 .92.67 1.8.76 1.93.09.13 1.32 2.02 3.2 2.83.45.19.8.3 1.07.39.45.14.86.12 1.18.07.36-.05 1.1-.45 1.26-.88.16-.43.16-.8.11-.88-.05-.08-.18-.13-.38-.23z' },
+  { name: 'YouTube', domains: ['youtube.com', 'youtu.be'], icon: 'M21.58 7.19c-.23-.86-.91-1.54-1.77-1.77C18.25 5 12 5 12 5s-6.25 0-7.81.42c-.86.23-1.54.91-1.77 1.77C2 8.75 2 12 2 12s0 3.25.42 4.81c.23.86.91 1.54 1.77 1.77C5.75 19 12 19 12 19s6.25 0 7.81-.42c.86-.23 1.54-.91 1.77-1.77C22 15.25 22 12 22 12s0-3.25-.42-4.81zM10 15V9l5 3-5 3z' },
+  { name: 'TikTok', domains: ['tiktok.com'], icon: 'M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z' },
+  { name: 'LinkedIn', domains: ['linkedin.com', 'lnkd.in'], icon: 'M19 0h-14c-2.76 0-5 2.24-5 5v14c0 2.76 2.24 5 5 5h14c2.76 0 5-2.24 5-5v-14c0-2.76-2.24-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.27c-.96 0-1.74-.78-1.74-1.74s.78-1.74 1.74-1.74 1.74.78 1.74 1.74-.78 1.74-1.74 1.74zm13.5 12.27h-3v-5.6c0-1.34-.03-3.07-1.87-3.07-1.87 0-2.16 1.46-2.16 2.97v5.7h-3v-11h2.88v1.5h.04c.4-.76 1.38-1.56 2.84-1.56 3.04 0 3.6 2 3.6 4.6v6.46z' },
+  { name: 'Twitter / X', domains: ['x.com', 'twitter.com'], icon: 'M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z' },
+  { name: 'Telegram', domains: ['t.me', 'telegram.me', 'telegram.org'], icon: 'M11.944 0A12 12 0 000 12a12 12 0 0012 12 12 12 0 0012-12A12 12 0 0012 0a12 12 0 00-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 01.171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z' },
+  { name: 'Pinterest', domains: ['pinterest.com', 'pin.it'], icon: 'M12.017 0C5.396 0 .029 5.367.029 11.987c0 5.079 3.158 9.417 7.618 11.162-.105-.949-.199-2.403.041-3.439.219-.937 1.406-5.957 1.406-5.957s-.359-.72-.359-1.781c0-1.663.967-2.911 2.168-2.911 1.024 0 1.518.769 1.518 1.688 0 1.029-.653 2.567-.992 3.992-.285 1.193.6 2.165 1.775 2.165 2.128 0 3.768-2.245 3.768-5.487 0-2.861-2.063-4.869-5.008-4.869-3.41 0-5.409 2.562-5.409 5.199 0 1.033.394 2.143.889 2.741.099.12.112.225.085.345-.09.375-.293 1.199-.334 1.363-.053.225-.172.271-.401.165-1.495-.69-2.433-2.878-2.433-4.646 0-3.776 2.748-7.252 7.92-7.252 4.158 0 7.392 2.967 7.392 6.923 0 4.135-2.607 7.462-6.233 7.462-1.214 0-2.354-.629-2.758-1.379l-.749 2.848c-.269 1.045-1.004 2.352-1.498 3.146 1.123.345 2.306.535 3.55.535 6.607 0 11.985-5.365 11.985-11.987C23.97 5.39 18.592.026 11.985.026L12.017 0z' },
+  { name: 'Snapchat', domains: ['snapchat.com'], icon: 'M12.206.793c.99 0 4.347.276 5.93 3.821.529 1.193.403 3.219.299 4.847l-.003.06c-.012.18-.022.345-.03.51.075.045.203.09.401.09.3-.016.659-.12 1.033-.301.165-.088.344-.104.464-.104.182 0 .359.029.509.09.45.149.734.479.734.838.015.449-.39.839-1.213 1.168-.089.029-.209.075-.344.119-.45.135-1.139.36-1.333.81-.09.224-.061.524.12.868l.015.015c.06.136 1.526 3.475 4.791 4.014.255.044.435.27.42.509 0 .075-.015.149-.045.225-.24.569-1.273.988-3.146 1.271-.059.091-.12.375-.164.57-.029.179-.074.36-.134.553-.076.271-.27.405-.555.405h-.03c-.135 0-.313-.031-.538-.074-.36-.075-.765-.135-1.273-.135-.3 0-.599.015-.913.074-.6.104-1.123.464-1.723.884-.853.599-1.826 1.288-3.294 1.288-.06 0-.119-.015-.18-.015h-.149c-1.468 0-2.427-.675-3.279-1.288-.599-.42-1.107-.779-1.707-.884-.314-.045-.629-.074-.928-.074-.54 0-.958.089-1.272.149-.211.043-.391.074-.54.074-.374 0-.523-.224-.583-.42-.061-.192-.09-.389-.135-.567-.046-.181-.105-.494-.166-.57-1.918-.222-2.95-.642-3.189-1.226-.031-.063-.052-.15-.055-.225-.015-.243.165-.465.42-.509 3.264-.54 4.73-3.879 4.791-4.02l.016-.029c.18-.345.224-.645.119-.869-.195-.434-.884-.658-1.332-.809-.121-.029-.24-.074-.346-.119-1.107-.435-1.257-.93-1.197-1.273.09-.479.674-.793 1.168-.793.146 0 .27.029.383.074.42.194.789.3 1.104.3.234 0 .384-.06.465-.105l-.046-.569c-.098-1.626-.225-3.651.307-4.837C7.392 1.077 10.739.807 11.727.807l.419-.015h.06z' },
+  { name: 'Threads', domains: ['threads.net', 'threads.com'], icon: 'M12.186 24h-.007c-3.581-.024-6.334-1.205-8.184-3.509C2.35 18.44 1.5 15.586 1.472 12.01v-.017c.03-3.579.879-6.43 2.525-8.482C5.845 1.205 8.6.024 12.18 0h.014c2.746.02 5.043.725 6.826 2.098 1.677 1.29 2.858 3.13 3.509 5.467l-2.04.569c-1.104-3.96-3.898-5.984-8.304-6.015-2.91.022-5.11.936-6.54 2.717C4.307 6.504 3.616 8.914 3.589 12c.027 3.086.718 5.496 2.057 7.164 1.43 1.783 3.631 2.698 6.54 2.717 2.623-.02 4.358-.631 5.8-2.045 1.647-1.613 1.618-3.593 1.09-4.798-.31-.71-.873-1.3-1.634-1.75-.192 1.352-.622 2.446-1.284 3.272-.886 1.102-2.14 1.704-3.73 1.79-1.202.065-2.361-.218-3.259-.801-1.063-.689-1.685-1.74-1.752-2.964-.065-1.19.408-2.285 1.33-3.082.88-.76 2.119-1.207 3.583-1.291a13.853 13.853 0 0 1 3.02.142c-.126-.742-.375-1.332-.75-1.757-.513-.586-1.308-.883-2.359-.89h-.029c-.844 0-1.992.232-2.721 1.32L7.734 7.847c.98-1.454 2.568-2.256 4.478-2.256h.044c3.194.02 5.097 1.975 5.287 5.388.108.046.216.094.321.142 1.49.7 2.58 1.761 3.154 3.07.797 1.82.871 4.79-1.548 7.158-1.85 1.81-4.094 2.628-7.277 2.65Zm1.003-11.69c-.242 0-.487.007-.739.021-1.836.103-2.98.946-2.916 2.143.067 1.256 1.452 1.839 2.784 1.767 1.224-.065 2.818-.543 3.086-3.71a10.5 10.5 0 0 0-2.215-.221z' },
+  { name: 'Reddit', domains: ['reddit.com', 'redd.it'], icon: 'M12 0C5.373 0 0 5.373 0 12c0 3.314 1.343 6.314 3.515 8.485l-2.286 2.286C.775 23.225 1.097 24 1.738 24H12c6.627 0 12-5.373 12-12S18.627 0 12 0Zm4.388 3.199c1.104 0 1.999.895 1.999 1.999 0 1.105-.895 2-1.999 2-.946 0-1.739-.657-1.947-1.539v.002c-1.147.162-2.032 1.15-2.032 2.341v.007c1.776.067 3.4.567 4.686 1.363.473-.363 1.064-.58 1.707-.58 1.547 0 2.802 1.254 2.802 2.802 0 1.117-.655 2.081-1.601 2.531-.088 3.256-3.637 5.876-7.997 5.876-4.361 0-7.905-2.617-7.998-5.87-.954-.447-1.614-1.415-1.614-2.538 0-1.548 1.255-2.802 2.803-2.802.645 0 1.239.218 1.712.585 1.275-.79 2.881-1.291 4.64-1.365v-.01c0-1.663 1.263-3.034 2.88-3.207.188-.911.993-1.595 1.959-1.595Zm-8.085 8.376c-.784 0-1.459.78-1.506 1.797-.047 1.016.64 1.429 1.426 1.429.786 0 1.371-.369 1.418-1.385.047-1.017-.553-1.841-1.338-1.841Zm7.406 0c-.786 0-1.385.824-1.338 1.841.047 1.017.634 1.385 1.418 1.385.785 0 1.473-.413 1.426-1.429-.046-1.017-.721-1.797-1.506-1.797Zm-3.703 4.013c-.974 0-1.907.048-2.77.135-.147.015-.241.168-.183.305.483 1.154 1.622 1.964 2.953 1.964 1.33 0 2.47-.81 2.953-1.964.057-.137-.037-.29-.184-.305-.863-.087-1.795-.135-2.769-.135Z' },
+  { name: 'Discord', domains: ['discord.gg', 'discord.com'], icon: 'M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z' },
+  { name: 'WeChat', domains: ['wechat.com', 'weixin.qq.com'], icon: 'M8.691 2.188C3.891 2.188 0 5.476 0 9.53c0 2.212 1.17 4.203 3.002 5.55a.59.59 0 0 1 .213.665l-.39 1.48c-.019.07-.048.141-.048.213 0 .163.13.295.29.295a.326.326 0 0 0 .167-.054l1.903-1.114a.864.864 0 0 1 .717-.098 10.16 10.16 0 0 0 2.837.403c.276 0 .543-.027.811-.05-.857-2.578.157-4.972 1.932-6.446 1.703-1.415 3.882-1.98 5.853-1.838-.576-3.583-4.196-6.348-8.596-6.348zM5.785 5.991c.642 0 1.162.529 1.162 1.18a1.17 1.17 0 0 1-1.162 1.178A1.17 1.17 0 0 1 4.623 7.17c0-.651.52-1.18 1.162-1.18zm5.813 0c.642 0 1.162.529 1.162 1.18a1.17 1.17 0 0 1-1.162 1.178 1.17 1.17 0 0 1-1.162-1.178c0-.651.52-1.18 1.162-1.18zm5.34 2.867c-1.797-.052-3.746.512-5.28 1.786-1.72 1.428-2.687 3.72-1.78 6.22.942 2.453 3.666 4.229 6.884 4.229.826 0 1.622-.12 2.361-.336a.722.722 0 0 1 .598.082l1.584.926a.272.272 0 0 0 .14.047c.134 0 .24-.111.24-.247 0-.06-.023-.12-.038-.177l-.327-1.233a.582.582 0 0 1-.023-.156.49.49 0 0 1 .201-.398C23.024 18.48 24 16.82 24 14.98c0-3.21-2.931-5.837-6.656-6.088V8.89c-.135-.01-.27-.027-.407-.03zm-2.53 3.274c.535 0 .969.44.969.982a.976.976 0 0 1-.969.983.976.976 0 0 1-.969-.983c0-.542.434-.982.97-.982zm4.844 0c.535 0 .969.44.969.982a.976.976 0 0 1-.969.983.976.976 0 0 1-.969-.983c0-.542.434-.982.969-.982z' },
+  { name: 'Messenger', domains: ['m.me', 'messenger.com'], icon: 'M.001 11.639C.001 4.949 5.241 0 12.001 0S24 4.95 24 11.639c0 6.689-5.24 11.638-12 11.638-1.21 0-2.38-.16-3.47-.46a.96.96 0 00-.64.05l-2.39 1.05a.96.96 0 01-1.35-.85l-.07-2.14a.97.97 0 00-.32-.68A11.39 11.389 0 01.002 11.64zm8.32-2.19l-3.52 5.6c-.35.53.32 1.139.82.75l3.79-2.87c.26-.2.6-.2.87 0l2.8 2.1c.84.63 2.04.4 2.6-.48l3.52-5.6c.35-.53-.32-1.13-.82-.75l-3.79 2.87c-.25.2-.6.2-.86 0l-2.8-2.1a1.8 1.8 0 00-2.61.48z' },
+  { name: 'Other', domains: [] },
+]
+
+const SOCIAL_PLATFORM_NAMES = SOCIAL_PLATFORMS.map(p => p.name)
+const SOCIAL_ICONS: Record<string, string | undefined> = Object.fromEntries(SOCIAL_PLATFORMS.map(p => [p.name, p.icon]))
+
+function socialUrlError(platform: string, rawUrl: string): string {
+  const url = rawUrl.trim()
+  if (!url) return ''
+  const meta = SOCIAL_PLATFORMS.find(p => p.name === platform)
+  if (!meta || meta.domains.length === 0) return ''
+  let host = ''
+  try {
+    host = new URL(/^https?:\/\//i.test(url) ? url : `https://${url}`).hostname.toLowerCase().replace(/^www\./, '')
+  } catch {
+    return 'Enter a valid URL.'
+  }
+  const matches = meta.domains.some(domain => host === domain || host.endsWith(`.${domain}`))
+  return matches ? '' : `This doesn’t look like a ${platform} URL.`
+}
+
 export const SECTIONS: SectionDef[] = [
   {
     id: 'countdown',
     name: 'Season Countdown',
     icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z',
-    desc: 'Live countdown to the end of an active season — shown above the banner',
+    desc: 'Live countdown to an upcoming season — shown above the banner',
     fields: [
       { key: 'seasonIds', label: 'Seasons', type: 'text', optional: true },
-      { key: 'label', label: 'Label', type: 'text', placeholder: 'Season ends in', optional: true },
-      { key: 'color', label: 'Accent color', type: 'text', placeholder: '#F97316', optional: true },
+      { key: 'label', label: 'Label', type: 'text', placeholder: 'Season starts in', optional: true },
     ],
   },
   {
@@ -331,9 +376,9 @@ export const SECTIONS: SectionDef[] = [
     desc: 'Avatar, name, designation and short description',
     fields: [
       { key: 'avatar', label: 'Profile picture', type: 'image', placeholder: 'https://example.com/avatar.jpg' },
-      { key: 'name', label: 'Full name', type: 'text', placeholder: 'John Smith' },
-      { key: 'designation', label: 'Designation / title', type: 'text', placeholder: 'Owner' },
-      { key: 'description', label: 'Short description', type: 'textarea', placeholder: 'Welcome to my business…' },
+      { key: 'name', label: 'Name', type: 'text', placeholder: '{fullname} or a fixed name' },
+      { key: 'designation', label: 'Designation / title', type: 'text', placeholder: '{designation} or type anything' },
+      { key: 'description', label: 'Short description', type: 'textarea', placeholder: 'Welcome to my {business_name}…' },
     ],
   },
   {
@@ -348,7 +393,7 @@ export const SECTIONS: SectionDef[] = [
         type: 'list',
         itemLabel: 'Social link',
         itemFields: [
-          { key: 'platform', label: 'Platform', type: 'select', options: ['Facebook', 'Instagram', 'LinkedIn', 'WhatsApp', 'Twitter / X', 'YouTube', 'TikTok', 'Telegram', 'Other'] },
+          { key: 'platform', label: 'Platform', type: 'search', options: SOCIAL_PLATFORM_NAMES },
           { key: 'url', label: 'Profile URL', type: 'text', placeholder: 'https://facebook.com/username' },
         ],
       },
@@ -887,21 +932,86 @@ export const SECTION_CENTRES: Record<string, CentreId> = {
 
 const UPLOAD_FORMATS = ['PDF', 'Image', 'Video', 'Audio', 'Document', 'Spreadsheet', 'Archive', 'Other']
 
-/* How the template will be used — drives category. */
-const TEMPLATE_USES = [
-  'General purpose',
-  'Restaurant & Café',
-  'Retail & Shop',
-  'Technology & IT',
-  'Health & Beauty',
-  'Fitness & Gym',
-  'Hotel & Hospitality',
-  'Real Estate',
-  'Professional Services',
-  'Education & Coaching',
-  'Charity & NGO',
-  'Events & Entertainment',
+/* ------------------------------------------------------------------ */
+/*  Personalisation placeholders                                       */
+/*  Admins can drop these into profile fields. When cards are issued   */
+/*  they are replaced with each recipient's own details. The preview   */
+/*  below uses sample values so the layout stays realistic.            */
+/* ------------------------------------------------------------------ */
+
+const PROFILE_NAME_PLACEHOLDERS = ['{fullname}', '{first_name}', '{last_name}', '{name_prefix}', '{designation}', '{email}', '{phone}']
+const DESIGNATION_PLACEHOLDERS = ['{designation}', '{fullname}', '{first_name}', '{last_name}', '{business_name}', '{department}', '{email}', '{phone}']
+const DESCRIPTION_PLACEHOLDERS = [
+  '{fullname}', '{first_name}', '{last_name}', '{designation}', '{business_name}', '{business_address}',
+  '{business_phone}', '{business_email}', '{website}', '{sector}', '{season}', '{card_url}',
 ]
+
+const PLACEHOLDER_SAMPLES: Record<string, string> = {
+  fullname: 'John Smith',
+  first_name: 'John',
+  last_name: 'Smith',
+  name_prefix: 'Mr',
+  designation: 'Owner',
+  department: 'Sales',
+  email: 'john.smith@example.com',
+  phone: '+1 234 567 890',
+  business_name: 'MCOM Studio',
+  business_address: '123 Main Street, New York',
+  business_phone: '+1 234 567 890',
+  business_email: 'hello@mcom.example',
+  website: 'mcom.example',
+  sector: 'Retail & Shop',
+  season: 'Holiday Season 2026',
+  card_url: 'vcard.mcom/b/this-card',
+}
+
+function fillPlaceholders(text?: string): string {
+  if (!text) return ''
+  return text.replace(/\{(\w+)\}/g, (match, key: string) => PLACEHOLDER_SAMPLES[key] ?? match)
+}
+
+/* ------------------------------------------------------------------ */
+/*  Section content order                                              */
+/*  Fields and custom blocks share one order list per section, so a    */
+/*  block can sit before Name, Short description can move above        */
+/*  Designation, and so on.                                            */
+/* ------------------------------------------------------------------ */
+
+const SECTION_BODY_TOKEN = 'body'
+
+function fieldToken(key: string): string {
+  return `field:${key}`
+}
+
+function blockToken(id: number): string {
+  return `block:${id}`
+}
+
+function defaultSectionOrder(def: SectionDef, section: SectionState): string[] {
+  const specialBody = def.id === 'qr' || def.id === 'countdown'
+  return [
+    ...(specialBody ? [SECTION_BODY_TOKEN] : []),
+    ...(specialBody ? [] : def.fields.map(f => fieldToken(f.key))),
+    ...section.blocks.map(b => blockToken(b.id)),
+  ]
+}
+
+function resolveSectionOrder(def: SectionDef, section: SectionState): string[] {
+  const expected = defaultSectionOrder(def, section)
+  const valid = new Set(expected)
+  const existing = (section.order ?? []).filter(token => valid.has(token))
+  const missing = expected.filter(token => !existing.includes(token))
+  return [...existing, ...missing]
+}
+
+function remapSectionOrder(order: string[], idMap: Map<number, number>): string[] {
+  return order.map(token => {
+    if (!token.startsWith('block:')) return token
+    const id = Number(token.slice(6))
+    const next = idMap.get(id)
+    return next != null ? blockToken(next) : token
+  })
+}
 
 /* ------------------------------------------------------------------ */
 /*  Builder wizard — everything for a template lives in one place.     */
@@ -931,7 +1041,7 @@ const WIZARD_STEPS: WizardStepDef[] = [
       'Sections are grouped into three core centres — Share, Exchange and Redeem — so customers clearly know what the card does.',
       'Use the “Move to” dropdown on any section to reassign it to a different centre, and reorder sections within a centre with the arrows.',
       'Turn sections on or off with the toggle and edit any field directly — text, images, lists and more.',
-      'Inside a section, use Custom Content to stack blocks like text under an image or a button below a paragraph.',
+      'Use Custom Content to add blocks, then use the up/down carets on each field or block to place content — for example before Name or after the profile picture.',
       'The live preview updates as you type.',
     ],
     icon: 'M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z',
@@ -1025,8 +1135,8 @@ const DEFAULT_ITEMS: Record<string, Record<string, string>[]> = {
 
 const DEFAULT_VALUES: Record<string, Record<string, string>> = {
   banner: { image: '' },
-  profile: { avatar: '', name: 'John Smith', designation: 'Owner', description: 'Welcome to my business!' },
-  countdown: { label: 'Season ends in', color: '#F97316' },
+  profile: { avatar: '', name: '{fullname}', designation: '{designation}', description: 'Welcome to my {business_name}!' },
+  countdown: { label: 'Season starts in' },
   appointment: { heading: 'Make an Appointment', button: 'Request Appointment' },
   qr: { qrMode: 'Generate by System', heading: 'Scan my QR Code', qrType: 'Open this VCard', qrDestination: 'https://vcard.mcom/b/this-card', qrPosition: 'Right', qrSize: 'Medium', qrDynamic: 'true', qrImage: '', qrColor: '#111827', qrBgColor: '#ffffff', qrLogo: '', qrStyle: 'square' },
   contactForm: { heading: 'Contact Us', button: 'Send Message' },
@@ -1052,11 +1162,20 @@ function buildInitialState(): SectionState[] {
       }
     })
     /* Season countdown sits above the banner by default and counts down to
-       whichever season is currently active. */
+       the next upcoming season. Running and ended seasons are never used. */
     if (section.id === 'countdown' && !values.seasonIds) {
-      values.seasonIds = loadSeasons().map(s => s.id).join(',')
+      values.seasonIds = loadSeasons()
+        .filter(s => seasonStatus(s) === 'upcoming')
+        .map(s => s.id)
+        .join(',')
     }
-    return { uid: section.id, schemaId: section.id, name: section.name, enabled: true, values, items, blocks: [], centre: SECTION_CENTRES[section.id] ?? 'other' }
+    /* Share Centre options are opt-in — the admin reveals them with the
+       plus menu before they appear in the builder or on the card. */
+    const enabled = (SECTION_CENTRES[section.id] ?? 'other') !== 'share'
+    const order = section.id === 'qr' || section.id === 'countdown'
+      ? [SECTION_BODY_TOKEN]
+      : section.fields.map(f => fieldToken(f.key))
+    return { uid: section.id, schemaId: section.id, name: section.name, enabled, values, items, blocks: [], centre: SECTION_CENTRES[section.id] ?? 'other', order }
   })
 }
 
@@ -1072,12 +1191,43 @@ function Toggle({ on, onClick }: { on: boolean; onClick: () => void }) {
   )
 }
 
-function ImageUploadField({ label, value, onChange, placeholder, className }: {
+function ReorderControls({ onUp, onDown, canUp, canDown }: {
+  onUp: () => void
+  onDown: () => void
+  canUp: boolean
+  canDown: boolean
+}) {
+  return (
+    <span className="flex items-center gap-0.5 shrink-0">
+      <button
+        type="button"
+        onClick={onUp}
+        disabled={!canUp}
+        title="Move up"
+        className="w-5 h-5 rounded flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-orange-500 disabled:opacity-30 disabled:pointer-events-none"
+      >
+        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 15l7-7 7 7" /></svg>
+      </button>
+      <button
+        type="button"
+        onClick={onDown}
+        disabled={!canDown}
+        title="Move down"
+        className="w-5 h-5 rounded flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-orange-500 disabled:opacity-30 disabled:pointer-events-none"
+      >
+        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 9l-7 7-7-7" /></svg>
+      </button>
+    </span>
+  )
+}
+
+function ImageUploadField({ label, value, onChange, placeholder, className, controls }: {
   label: string
   value: string
   onChange: (v: string) => void
   placeholder?: string
   className?: string
+  controls?: ReactNode
 }) {
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -1097,7 +1247,10 @@ function ImageUploadField({ label, value, onChange, placeholder, className }: {
 
   return (
     <div className={className}>
-      <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">{label}</label>
+      <div className="flex items-center justify-between gap-1 mb-1">
+        <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400">{label}</label>
+        {controls}
+      </div>
       <div className="flex items-center gap-2">
         <input type="text" value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} className={`${cls} flex-1 min-w-0`} />
         <button type="button" onClick={() => fileRef.current?.click()} title="Upload from file manager"
@@ -1120,27 +1273,257 @@ function ImageUploadField({ label, value, onChange, placeholder, className }: {
   )
 }
 
-function FieldInput({ label, value, onChange, type, placeholder }: {
+function FieldInput({ label, value, onChange, type, placeholder, controls }: {
   label: string
   value: string
   onChange: (v: string) => void
   type: FieldType
   placeholder?: string
+  controls?: ReactNode
 }) {
   const cls = 'w-full border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40 focus:border-orange-400'
 
   if (type === 'image') {
-    return <ImageUploadField label={label} value={value} onChange={onChange} placeholder={placeholder} />
+    return <ImageUploadField label={label} value={value} onChange={onChange} placeholder={placeholder} controls={controls} />
   }
 
   return (
     <div>
-      <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">{label}</label>
+      <div className="flex items-center justify-between gap-1 mb-1">
+        <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400">{label}</label>
+        {controls}
+      </div>
       {type === 'textarea' ? (
         <textarea rows={2} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} className={`${cls} resize-none`} />
       ) : (
         <input type="text" value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} className={cls} />
       )}
+    </div>
+  )
+}
+
+/* Searchable dropdown used for social platforms. Options keep the
+   popularity order they are declared in; typing filters them. */
+function SearchableSelect({ value, options, onChange, placeholder = 'Select…', showSocialIcon = false }: {
+  value: string
+  options: string[]
+  onChange: (v: string) => void
+  placeholder?: string
+  showSocialIcon?: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const onDoc = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('mousedown', onDoc)
+    return () => document.removeEventListener('mousedown', onDoc)
+  }, [])
+
+  const filtered = options.filter(o => o.toLowerCase().includes(query.trim().toLowerCase()))
+  const selectedIcon = SOCIAL_ICONS[value]
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => { setOpen(o => !o); setQuery('') }}
+        className="w-full flex items-center gap-1.5 border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-[10px] bg-white dark:bg-gray-700 text-left text-gray-900 dark:text-white hover:border-orange-300"
+      >
+        {showSocialIcon && value && (
+          <span className="w-4 h-4 rounded-full bg-orange-500 text-white flex items-center justify-center shrink-0">
+            {selectedIcon ? (
+              <svg className="w-2.5 h-2.5" fill="currentColor" viewBox="0 0 24 24"><path d={selectedIcon} /></svg>
+            ) : (
+              <span className="text-[7px] font-bold">{value.charAt(0)}</span>
+            )}
+          </span>
+        )}
+        <span className={`flex-1 truncate ${value ? '' : 'text-gray-400'}`}>{value || placeholder}</span>
+        <svg className={`w-3 h-3 text-gray-400 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+      </button>
+      {open && (
+        <div className="absolute z-40 mt-1 w-full rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 shadow-xl p-1.5">
+          <input
+            autoFocus
+            type="text"
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+            placeholder="Search platforms…"
+            className="w-full mb-1.5 border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-[10px] bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
+          />
+          <div className="max-h-44 overflow-y-auto space-y-0.5">
+            {filtered.map(o => {
+              const icon = SOCIAL_ICONS[o]
+              const on = o === value
+              return (
+                <button
+                  key={o}
+                  type="button"
+                  onClick={() => { onChange(o); setOpen(false); setQuery('') }}
+                  className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-[10px] text-left transition-colors ${on ? 'bg-orange-50 dark:bg-orange-500/10 text-orange-600' : 'text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700'}`}
+                >
+                  {showSocialIcon && (
+                    <span className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${on ? 'bg-orange-500 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300'}`}>
+                      {icon ? (
+                        <svg className="w-2.5 h-2.5" fill="currentColor" viewBox="0 0 24 24"><path d={icon} /></svg>
+                      ) : (
+                        <span className="text-[7px] font-bold">{o.charAt(0)}</span>
+                      )}
+                    </span>
+                  )}
+                  <span className="flex-1 truncate">{o}</span>
+                  {on && <svg className="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>}
+                </button>
+              )
+            })}
+            {filtered.length === 0 && <p className="px-2 py-2 text-[10px] text-gray-400">No platforms match “{query}”.</p>}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/* Build the editable DOM for a placeholder field. Placeholders are
+   rendered as non-editable chips so the admin can only type before or
+   after them — the token itself stays intact. */
+function paintTokenField(el: HTMLDivElement, value: string) {
+  el.innerHTML = ''
+  const parts = value.split(/(\{\w+\})/g)
+  for (const part of parts) {
+    if (!part) continue
+    if (/^\{\w+\}$/.test(part)) {
+      const chip = document.createElement('span')
+      chip.dataset.token = part
+      chip.contentEditable = 'false'
+      chip.textContent = part
+      chip.title = 'Placeholder — filled in for each recipient'
+      chip.className = 'inline-flex items-center rounded-md border border-orange-200 bg-orange-50 px-1 py-0.5 mx-0.5 font-mono text-[9px] font-semibold text-orange-600 dark:border-orange-500/40 dark:bg-orange-500/10 dark:text-orange-300'
+      el.appendChild(chip)
+    } else {
+      const lines = part.split('\n')
+      lines.forEach((line, i) => {
+        if (i > 0) el.appendChild(document.createElement('br'))
+        if (line) el.appendChild(document.createTextNode(line))
+      })
+    }
+  }
+}
+
+function readTokenField(el: HTMLDivElement): string {
+  return el.innerText.replace(/\u00a0/g, ' ').replace(/\u200b/g, '').replace(/\n+$/g, '')
+}
+
+function PlaceholderField({ label, value, onChange, tokens, placeholder, hint, multiline = false, controls }: {
+  label: string
+  value: string
+  onChange: (v: string) => void
+  tokens: string[]
+  placeholder?: string
+  hint?: string
+  multiline?: boolean
+  controls?: ReactNode
+}) {
+  const ref = useRef<HTMLDivElement | null>(null)
+  const focused = useRef(false)
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el || focused.current) return
+    if (readTokenField(el) !== value) paintTokenField(el, value)
+  }, [value])
+
+  const insert = (token: string) => {
+    const el = ref.current
+    if (!el) return
+    el.focus()
+    const selection = window.getSelection()
+    let range: Range
+    if (selection && selection.rangeCount > 0 && el.contains(selection.anchorNode)) {
+      range = selection.getRangeAt(0)
+    } else {
+      range = document.createRange()
+      range.selectNodeContents(el)
+      range.collapse(false)
+    }
+    range.deleteContents()
+
+    const chip = document.createElement('span')
+    chip.dataset.token = token
+    chip.contentEditable = 'false'
+    chip.textContent = token
+    chip.title = 'Placeholder — filled in for each recipient'
+    chip.className = 'inline-flex items-center rounded-md border border-orange-200 bg-orange-50 px-1 py-0.5 mx-0.5 font-mono text-[9px] font-semibold text-orange-600 dark:border-orange-500/40 dark:bg-orange-500/10 dark:text-orange-300'
+
+    const space = document.createTextNode(' ')
+    range.insertNode(chip)
+    chip.after(space)
+
+    const caret = document.createRange()
+    caret.setStartAfter(space)
+    caret.collapse(true)
+    selection?.removeAllRanges()
+    selection?.addRange(caret)
+    onChange(readTokenField(el))
+  }
+
+  const cls = 'w-full border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40 focus:border-orange-400 whitespace-pre-wrap break-words empty:before:content-[attr(data-placeholder)] empty:before:text-gray-400 empty:before:pointer-events-none'
+
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-1 mb-1">
+        <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400">{label}</label>
+        {controls}
+      </div>
+      <div
+        ref={ref}
+        contentEditable
+        suppressContentEditableWarning
+        role="textbox"
+        aria-multiline={multiline}
+        data-placeholder={placeholder}
+        spellCheck={false}
+        onFocus={() => { focused.current = true }}
+        onBlur={() => {
+          focused.current = false
+          const el = ref.current
+          if (!el) return
+          const next = readTokenField(el)
+          onChange(next)
+          paintTokenField(el, next)
+        }}
+        onInput={() => {
+          const el = ref.current
+          if (el) onChange(readTokenField(el))
+        }}
+        onPaste={e => {
+          e.preventDefault()
+          const text = e.clipboardData.getData('text/plain')
+          document.execCommand('insertText', false, text)
+        }}
+        onKeyDown={e => {
+          if (!multiline && e.key === 'Enter') e.preventDefault()
+        }}
+        className={`${multiline ? 'min-h-[68px]' : 'min-h-[34px]'} cursor-text ${cls}`}
+      />
+      <div className="flex flex-wrap gap-1 mt-1.5">
+        {tokens.map(token => (
+          <button
+            key={token}
+            type="button"
+            onClick={() => insert(token)}
+            title={`Insert ${token}`}
+            className="px-1.5 py-0.5 rounded-md border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700/50 text-[9px] font-mono text-gray-600 dark:text-gray-300 hover:border-orange-300 hover:text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-500/10"
+          >
+            {token}
+          </button>
+        ))}
+      </div>
+      {hint && <p className="text-[8px] text-gray-400 mt-1">{hint}</p>}
     </div>
   )
 }
@@ -1397,58 +1780,6 @@ function bumpVersion(v: string): string {
 /*  Wizard stepper + step help popup                                   */
 /* ------------------------------------------------------------------ */
 
-function MultiSelect({ options, value, onChange, width = 'w-52' }: {
-  options: string[]
-  value: string[]
-  onChange: (v: string[]) => void
-  width?: string
-}) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const onDoc = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', onDoc)
-    return () => document.removeEventListener('mousedown', onDoc)
-  }, [])
-
-  const toggle = (o: string) => onChange(value.includes(o) ? value.filter(x => x !== o) : [...value, o])
-
-  const display = value.length === 0
-    ? 'None selected'
-    : value.length === options.length
-      ? `All (${value.length})`
-      : `${value.length} selected`
-
-  return (
-    <div ref={ref} className="relative">
-      <button type="button" onClick={() => setOpen(o => !o)}
-        className={`flex items-center justify-between gap-2 ${width} border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white hover:border-orange-300`}>
-        <span className="truncate">{display}</span>
-        <svg className={`w-3 h-3 text-gray-400 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
-      </button>
-      {open && (
-        <div className="absolute z-30 mt-1 max-h-64 overflow-y-auto rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 shadow-xl p-1.5" style={{ width }}>
-          {options.map(o => {
-            const on = value.includes(o)
-            return (
-              <button type="button" key={o} onClick={() => toggle(o)}
-                className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11px] hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200">
-                <span className="truncate">{o}</span>
-                <span className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${on ? 'bg-orange-500 border-orange-500' : 'border-gray-300 dark:border-gray-600'}`}>
-                  {on && <svg className="w-2.5 h-2.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>}
-                </span>
-              </button>
-            )
-          })}
-        </div>
-      )}
-    </div>
-  )
-}
-
 /* Colour-chip multi-select for admin-managed catalogues (Sectors /       */
 /* Seasons). Displays item names, stores item ids.                        */
 function CatalogMultiSelect({ items, value, onChange, width = 'w-52' }: {
@@ -1472,9 +1803,11 @@ function CatalogMultiSelect({ items, value, onChange, width = 'w-52' }: {
 
   const display = value.length === 0
     ? 'None selected'
-    : items.length > 0 && value.length === items.length
-      ? `All (${value.length})`
-      : `${value.length} selected`
+    : value.length === 1
+      ? (items.find(i => i.id === value[0])?.name ?? '1 selected')
+      : items.length > 0 && value.length === items.length
+        ? `All (${value.length})`
+        : `${value.length} selected`
 
   return (
     <div ref={ref} className="relative">
@@ -1554,9 +1887,17 @@ function WizardStepper({ active, onSelect, onHelp }: {
           return (
             <div key={step.id} className="flex items-center gap-1 flex-shrink-0">
               {i > 0 && <div className={`w-6 h-0.5 mx-0.5 rounded ${i <= idx ? 'bg-orange-400' : 'bg-gray-200 dark:bg-gray-700'}`} />}
-              <button
+              <div
+                role="button"
+                tabIndex={0}
                 onClick={() => onSelect(step.id)}
-                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg transition-colors ${isActive ? 'bg-orange-500 text-white shadow-sm' : 'hover:bg-gray-50 dark:hover:bg-gray-700'}`}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    onSelect(step.id)
+                  }
+                }}
+                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer ${isActive ? 'bg-orange-500 text-white shadow-sm' : 'hover:bg-gray-50 dark:hover:bg-gray-700'}`}
               >
                 <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${isActive ? 'bg-white/25 text-white' : done ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-600' : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400'}`}>
                   {done ? (
@@ -1573,7 +1914,7 @@ function WizardStepper({ active, onSelect, onHelp }: {
                 >
                   <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                 </button>
-              </button>
+              </div>
             </div>
           )
         })}
@@ -1628,7 +1969,9 @@ export default function TemplateBuilderPage() {
     searchParams.get('type') === 'consumer' ? 'consumer' : 'business'
   )
   const [templateUses, setTemplateUses] = useState<string[]>(['General purpose'])
-  const [seasons, setSeasons] = useState<string[]>([])
+  const [seasons, setSeasons] = useState<string[]>(() =>
+    loadSeasons().filter(s => seasonStatus(s) === 'upcoming').map(s => s.id)
+  )
   const [sectors, setSectors] = useState<string[]>([])
 
   const [catalogSectors, setCatalogSectors] = useState<Sector[]>([])
@@ -1653,6 +1996,7 @@ export default function TemplateBuilderPage() {
   const [renamingCentre, setRenamingCentre] = useState<{ id: string; value: string } | null>(null)
   const [centrePasswordEditor, setCentrePasswordEditor] = useState<string | null>(null)
   const [centreContentEditor, setCentreContentEditor] = useState<string | null>(null)
+  const [shareOptionsOpen, setShareOptionsOpen] = useState(false)
 
   /* Wizard */
   const validSteps = ['content', 'preview', 'assignment']
@@ -1662,6 +2006,23 @@ export default function TemplateBuilderPage() {
 
   /* QR section — values live on the QR section in the Content step */
   const qrSection = sections.find(s => s.schemaId === 'qr')
+
+  /* Keep the template-level season selection and the countdown section in
+     sync — whichever control the admin uses, the preview follows. */
+  const countdownSeasonIds = sections.find(s => s.schemaId === 'countdown')?.values.seasonIds ?? ''
+  useEffect(() => {
+    const next = countdownSeasonIds.split(',').map(id => id.trim()).filter(Boolean)
+    setSeasons(prev => (prev.join(',') === next.join(',') ? prev : next))
+  }, [countdownSeasonIds])
+
+  const updateTemplateSeasons = (next: string[]) => {
+    setSeasons(next)
+    setSections(prev => prev.map(s => (
+      s.schemaId === 'countdown'
+        ? { ...s, values: { ...s.values, seasonIds: next.join(',') } }
+        : s
+    )))
+  }
 
   /* Preview step */
   const [previewDevice, setPreviewDevice] = useState<'phone' | 'tablet' | 'desktop'>('phone')
@@ -1732,20 +2093,29 @@ export default function TemplateBuilderPage() {
         if (st.sectors && st.sectors.length > 0) setSectors(st.sectors)
         setLayoutPreset(st.layoutPreset)
         if (st.centres) setCentreConfigs(mergeCentreConfigs(st.centres))
-        setSections(st.sections.map(s => ({
-          ...s,
-          uid: dupParam ? `${s.schemaId}-${Date.now()}-${s.uid}` : s.uid,
-          name: dupParam ? `${s.name} (copy)` : s.name,
-          items: Object.fromEntries(Object.entries(s.items).map(([k, v]) => [k, v.map(it => ({ ...it }))])),
-          blocks: s.blocks.map(b => ({
-            ...b,
-            type: b.type as CustomBlockType,
-            id: dupParam ? Date.now() + Math.floor(Math.random() * 1000) : b.id,
-            values: { ...b.values },
-            options: [...b.options],
-            formats: [...b.formats],
-          })),
-        })))
+        setSections(st.sections.map(s => {
+          const blockIdMap = new Map<number, number>()
+          const blocks = s.blocks.map(b => {
+            const nextId = dupParam ? Date.now() + Math.floor(Math.random() * 1000) : b.id
+            blockIdMap.set(b.id, nextId)
+            return {
+              ...b,
+              type: b.type as CustomBlockType,
+              id: nextId,
+              values: { ...b.values },
+              options: [...b.options],
+              formats: [...b.formats],
+            }
+          })
+          return {
+            ...s,
+            uid: dupParam ? `${s.schemaId}-${Date.now()}-${s.uid}` : s.uid,
+            name: dupParam ? `${s.name} (copy)` : s.name,
+            items: Object.fromEntries(Object.entries(s.items).map(([k, v]) => [k, v.map(it => ({ ...it }))])),
+            blocks,
+            order: dupParam && s.order ? remapSectionOrder(s.order, blockIdMap) : s.order,
+          }
+        }))
         setExpanded(null)
         if (!dupParam) setEditingId(id)
       } else if (!dupParam) {
@@ -1810,6 +2180,7 @@ export default function TemplateBuilderPage() {
         items: s.items,
         blocks: s.blocks.map(b => ({ id: b.id, type: b.type, values: b.values, options: b.options, formats: b.formats })),
         fontSize: s.fontSize,
+        order: s.order,
       })),
       centres: Object.values(centreConfigs),
     })
@@ -1840,6 +2211,10 @@ export default function TemplateBuilderPage() {
     if (!field?.itemFields) return
     const empty: Record<string, string> = {}
     field.itemFields.forEach(ifd => { empty[ifd.key] = '' })
+    if (sec?.schemaId === 'social' && listKey === 'links') {
+      const used = new Set((sec.items.links ?? []).map(it => it.platform))
+      empty.platform = SOCIAL_PLATFORM_NAMES.find(p => p !== 'Other' && !used.has(p)) ?? 'Other'
+    }
     setSections(prev => prev.map(s => {
       if (s.uid !== uid) return s
       const items = [...(s.items[listKey] ?? []), empty]
@@ -1869,12 +2244,24 @@ export default function TemplateBuilderPage() {
   }
 
   const moveSection = (index: number, dir: -1 | 1) => {
-    const target = index + dir
-    if (target < 0 || target >= sections.length) return
     setSections(prev => {
+      const current = prev[index]
+      if (!current) return prev
+      const centre = current.centre ?? 'other'
       /* Reorder only within the same centre — moving a section to another
          centre is handled by the "Move to" dropdown on each section. */
-      if ((prev[index].centre ?? 'other') !== (prev[target].centre ?? 'other')) return prev
+      let target = index + dir
+      while (target >= 0 && target < prev.length) {
+        if ((prev[target].centre ?? 'other') !== centre) return prev
+        /* Hidden Share Centre options are skipped so the arrows still move
+           visibly between the options the admin can actually see. */
+        if (centre === 'share' && !prev[target].enabled) {
+          target += dir
+          continue
+        }
+        break
+      }
+      if (target < 0 || target >= prev.length) return prev
       const next = [...prev]
       const [s] = next.splice(index, 1)
       next.splice(target, 0, s)
@@ -1884,6 +2271,19 @@ export default function TemplateBuilderPage() {
 
   const duplicateSection = (index: number) => {
     const src = sections[index]
+    const srcDef = SECTIONS.find(d => d.id === src.schemaId)
+    const blockIdMap = new Map<number, number>()
+    const blocks = src.blocks.map(b => {
+      const id = Date.now() + Math.floor(Math.random() * 1000)
+      blockIdMap.set(b.id, id)
+      return {
+        ...b,
+        id,
+        values: { ...b.values },
+        options: [...b.options],
+        formats: [...b.formats],
+      }
+    })
     const copy: SectionState = {
       uid: `${src.schemaId}-${Date.now()}`,
       schemaId: src.schemaId,
@@ -1892,13 +2292,8 @@ export default function TemplateBuilderPage() {
       centre: src.centre,
       values: { ...src.values },
       items: Object.fromEntries(Object.entries(src.items).map(([k, v]) => [k, v.map(it => ({ ...it }))])),
-      blocks: src.blocks.map(b => ({
-        ...b,
-        id: Date.now() + Math.floor(Math.random() * 1000),
-        values: { ...b.values },
-        options: [...b.options],
-        formats: [...b.formats],
-      })),
+      blocks,
+      order: srcDef ? remapSectionOrder(resolveSectionOrder(srcDef, src), blockIdMap) : src.order,
     }
     setSections(prev => {
       const next = [...prev]
@@ -1945,9 +2340,31 @@ export default function TemplateBuilderPage() {
   /* ---------------- Custom block handlers ---------------- */
 
   const addCustomBlock = (uid: string, type: CustomBlockType) => {
-    const block = buildCustomBlock(type)
-    setSections(prev => prev.map(s => (s.uid === uid ? { ...s, blocks: [...s.blocks, block] } : s)))
+    const block: CustomBlock = buildCustomBlock(type)
+    setSections(prev => prev.map(s => {
+      if (s.uid !== uid) return s
+      const def = SECTIONS.find(d => d.id === s.schemaId)
+      const order = def ? resolveSectionOrder(def, s) : (s.order ?? [])
+      return { ...s, blocks: [...s.blocks, block], order: [...order, blockToken(block.id)] }
+    }))
     toast.success(`${CUSTOM_BLOCK_DEFS.find(d => d.type === type)?.name} added`)
+  }
+
+  /* Move any field or custom block up / down inside its section. */
+  const moveSectionContent = (uid: string, token: string, dir: -1 | 1) => {
+    setSections(prev => prev.map(s => {
+      if (s.uid !== uid) return s
+      const def = SECTIONS.find(d => d.id === s.schemaId)
+      if (!def) return s
+      const order = resolveSectionOrder(def, s)
+      const index = order.indexOf(token)
+      const target = index + dir
+      if (index < 0 || target < 0 || target >= order.length) return s
+      const next = [...order]
+      const [item] = next.splice(index, 1)
+      next.splice(target, 0, item)
+      return { ...s, order: next }
+    }))
   }
 
   const updateCustomBlock = (uid: string, blockId: number, patch: Partial<CustomBlock>) => {
@@ -1959,20 +2376,19 @@ export default function TemplateBuilderPage() {
   }
 
   const moveCustomBlock = (uid: string, blockId: number, dir: -1 | 1) => {
-    setSections(prev => prev.map(s => {
-      if (s.uid !== uid) return s
-      const blocks = [...s.blocks]
-      const index = blocks.findIndex(b => b.id === blockId)
-      const target = index + dir
-      if (index < 0 || target < 0 || target >= blocks.length) return s
-      const [b] = blocks.splice(index, 1)
-      blocks.splice(target, 0, b)
-      return { ...s, blocks }
-    }))
+    moveSectionContent(uid, blockToken(blockId), dir)
   }
 
   const removeCustomBlock = (uid: string, blockId: number) => {
-    setSections(prev => prev.map(s => (s.uid === uid ? { ...s, blocks: s.blocks.filter(b => b.id !== blockId) } : s)))
+    setSections(prev => prev.map(s => (
+      s.uid === uid
+        ? {
+            ...s,
+            blocks: s.blocks.filter(b => b.id !== blockId),
+            order: (s.order ?? []).filter(token => token !== blockToken(blockId)),
+          }
+        : s
+    )))
   }
 
   const handleValidate = () => {
@@ -1984,6 +2400,12 @@ export default function TemplateBuilderPage() {
       return def?.fields.some(f => f.type !== 'list' && !f.optional && !section.values[f.key])
     })
     if (missing) { toast.error('Some required fields are empty'); return }
+    const socialSection = enabled.find(s => s.schemaId === 'social')
+    const badSocial = (socialSection?.items.links ?? []).find(link => !!socialUrlError(link.platform ?? '', link.url ?? ''))
+    if (badSocial) {
+      toast.error(`${badSocial.url || 'Social link'} doesn’t match ${badSocial.platform || 'the selected platform'}`)
+      return
+    }
     toast.success('Template looks good — validation passed')
   }
 
@@ -2021,18 +2443,44 @@ export default function TemplateBuilderPage() {
     }
   }
 
-  const saveDraft = () => {
+  const syncTemplateToBackend = async (stored: StoredTemplate) => {
+    return vcardTemplateApi.sync({
+      code: stored.templateId,
+      name: stored.name,
+      description: stored.description,
+      category: stored.category,
+      status: stored.status === 'Published' ? 'published' : 'draft',
+      target_type: stored.targetType,
+      content: stored.builder,
+    })
+  }
+
+  const saveDraft = async () => {
     if (!templateName.trim()) { toast.error('Enter a template name first'); return }
-    const saved = upsertTemplate(buildStoredTemplate('Draft'))
+    const stored = buildStoredTemplate('Draft')
+    try {
+      await syncTemplateToBackend(stored)
+    } catch {
+      toast.error('Could not save the draft to the backend. Please try again.')
+      return
+    }
+    const saved = upsertTemplate(stored)
     setEditingId(saved.id)
     toast.success('Draft saved')
   }
 
-  const handlePublish = () => {
+  const handlePublish = async () => {
     if (!templateName.trim()) { toast.error('Enter a template name first'); return }
     const enabled = sections.filter(s => s.enabled)
     if (enabled.length === 0) { toast.error('Enable at least one section'); return }
-    upsertTemplate(buildStoredTemplate('Published'))
+    const stored = buildStoredTemplate('Published')
+    try {
+      await syncTemplateToBackend(stored)
+    } catch {
+      toast.error('Could not publish to the backend. Please try again.')
+      return
+    }
+    upsertTemplate(stored)
     toast.success(`${templateType === 'consumer' ? 'Consumer' : 'Business'} VCard template published`)
     navigate(templateType === 'consumer'
       ? '/admin/vcard-management/consumer-vcard-templates'
@@ -2070,12 +2518,13 @@ export default function TemplateBuilderPage() {
               className="w-64 border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400" />
           </div>
           <div>
-            <label className="block text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-1">Used for</label>
-            <MultiSelect options={TEMPLATE_USES} value={templateUses} onChange={setTemplateUses} width="w-52" />
-          </div>
-          <div>
             <label className="block text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-1">Season</label>
-            <CatalogMultiSelect items={catalogSeasons} value={seasons} onChange={setSeasons} width="w-52" />
+            <CatalogMultiSelect
+              items={catalogSeasons.filter(s => seasonStatus(s) === 'upcoming')}
+              value={seasons}
+              onChange={updateTemplateSeasons}
+              width="w-52"
+            />
           </div>
           <div>
             <label className="block text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-1">Sector</label>
@@ -2110,7 +2559,7 @@ export default function TemplateBuilderPage() {
           <svg className="w-4 h-4 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
         </div>
         <p className="text-[11px] text-orange-700 dark:text-orange-300">
-          <span className="font-semibold">Share · Exchange · Redeem.</span> Sections are grouped into three core centres so your card clearly serves sharing, exchanging and redeeming. Use the <span className="font-semibold">Move to</span> dropdown on any section to place it in another centre, arrange sections within a centre with the arrows, and edit any content directly. Inside any section use <span className="font-semibold">Custom Content</span> to stack blocks — upload an image with text below it, text with a button under it, form questions with options, file uploads and more.
+          <span className="font-semibold">Share · Exchange · Redeem.</span> Sections are grouped into three core centres so your card clearly serves sharing, exchanging and redeeming. Use the <span className="font-semibold">Move to</span> dropdown on any section to place it in another centre, arrange sections within a centre with the arrows, and edit any content directly. Use <span className="font-semibold">Custom Content</span> to add blocks, then use the <span className="font-semibold">up/down carets</span> on each field or block to place content — before Name, after the profile picture, or before Social Links. In the Share Centre, press the <span className="font-semibold">+</span> button to add and customise each option.
         </p>
       </div>
 
@@ -2130,6 +2579,9 @@ export default function TemplateBuilderPage() {
               const group = sections
                 .map((s, idx) => ({ s, idx }))
                 .filter(({ s }) => (s.centre ?? 'other') === centre.id)
+              /* Share Centre options are opt-in: only enabled ones appear in
+                 the builder. The plus menu reveals the full option list. */
+              const visibleGroup = centre.id === 'share' ? group.filter(({ s }) => s.enabled) : group
               const cc = centreConfigs[centre.id]
               const hasCentreContent = !!cc && (cc.contentMode === 'webhook' ? !!cc.webhookUrl : cc.contentMode === 'link' ? !!(cc.description || cc.linkUrl) : cc.contentMode === 'integration' ? !!cc.integrationEnabled || !!cc.integrationPlatform : (cc.items?.length ?? 0) > 0)
               if (group.length === 0 && !hasCentreContent) return null
@@ -2174,7 +2626,7 @@ export default function TemplateBuilderPage() {
                       </div>
                       <p className="text-[9px] text-gray-400 dark:text-gray-500 leading-snug truncate">{centre.desc}</p>
                     </div>
-                    <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded-full shrink-0 ${accent.bg} ${accent.text}`}>{group.length}</span>
+                    <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded-full shrink-0 ${accent.bg} ${accent.text}`}>{visibleGroup.length}</span>
                     <div className="flex items-center gap-0.5 shrink-0" title="Centre title size on card">
                       <button onClick={() => setCentreFontSize(centre.id, Math.max(50, (centreConfigs[centre.id]?.fontSize ?? 170) - 10))} title="Decrease title size"
                         className="w-5 h-5 rounded flex items-center justify-center text-gray-400 hover:bg-white/40 dark:hover:bg-gray-700/40 hover:text-orange-500">
@@ -2190,6 +2642,15 @@ export default function TemplateBuilderPage() {
                       <svg className="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 5h16M4 12h16M4 19h10" /></svg>
                       <Toggle on={centreConfigs[centre.id]?.showTitle ?? false} onClick={() => updateCentreConfig(centre.id, { showTitle: !(centreConfigs[centre.id]?.showTitle ?? false) })} />
                     </div>
+                    {centre.id === 'share' && (
+                      <button
+                        onClick={() => setShareOptionsOpen(o => !o)}
+                        title="Add Share Center options"
+                        className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-colors ${shareOptionsOpen ? 'bg-orange-500 text-white' : 'bg-white/80 dark:bg-gray-700 text-blue-600 dark:text-blue-300 hover:bg-white'}`}
+                      >
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" /></svg>
+                      </button>
+                    )}
                     <button onClick={() => setCentrePasswordEditor(centrePasswordEditor === centre.id ? null : centre.id)} title="Password protect this centre"
                       className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 ${centreConfigs[centre.id]?.password ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-600' : 'text-gray-400 hover:bg-white/40 dark:hover:bg-gray-700/40 hover:text-orange-500'}`}>
                       <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
@@ -2200,6 +2661,52 @@ export default function TemplateBuilderPage() {
                     </button>
                     <Toggle on={centreConfigs[centre.id]?.enabled ?? true} onClick={() => updateCentreConfig(centre.id, { enabled: !(centreConfigs[centre.id]?.enabled ?? true) })} />
                   </div>
+
+                  {/* Share Center option picker — opt in to each option before
+                      it appears below and on the card. */}
+                  {centre.id === 'share' && shareOptionsOpen && (
+                    <div className="border-t border-blue-200/70 dark:border-blue-500/20 px-3 py-2.5 bg-white/70 dark:bg-gray-800/70">
+                      <div className="flex items-center justify-between mb-2">
+                        <div>
+                          <p className="text-[10px] font-semibold text-gray-700 dark:text-gray-200">Share Center options</p>
+                          <p className="text-[8px] text-gray-400">Turn an option on to add it below — then customise it.</p>
+                        </div>
+                        <button onClick={() => setShareOptionsOpen(false)} className="text-[9px] font-semibold text-orange-500 hover:text-orange-600">Done</button>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                        {group.map(({ s }) => {
+                          const optDef = SECTIONS.find(d => d.id === s.schemaId)
+                          if (!optDef) return null
+                          const turningOn = !s.enabled
+                          return (
+                            <div key={s.uid} className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 ${s.enabled ? 'border-blue-300 dark:border-blue-500/40 bg-blue-50/60 dark:bg-blue-500/10' : 'border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800'}`}>
+                              <div className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 ${s.enabled ? 'bg-blue-500 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-400'}`}>
+                                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={optDef.icon} /></svg>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  updateSection(s.uid, { enabled: turningOn })
+                                  if (turningOn) setExpanded(s.uid)
+                                }}
+                                className="flex-1 min-w-0 text-left"
+                              >
+                                <span className="block text-[10px] font-semibold text-gray-700 dark:text-gray-200 truncate">{s.name}</span>
+                                <span className="block text-[8px] text-gray-400 truncate">{optDef.desc}</span>
+                              </button>
+                              <Toggle
+                                on={s.enabled}
+                                onClick={() => {
+                                  updateSection(s.uid, { enabled: turningOn })
+                                  if (turningOn) setExpanded(s.uid)
+                                }}
+                              />
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
                   {/* Centre password editor */}
                   {centrePasswordEditor === centre.id && (
                     <div className="px-3 pb-2.5 space-y-1.5">
@@ -2328,7 +2835,13 @@ export default function TemplateBuilderPage() {
 
                   {/* Centre sections */}
                   <div className="p-2.5 space-y-2">
-                    {!collapsedCentres[centre.id] && group.map(({ s, idx }, groupIndex) => {
+                    {!collapsedCentres[centre.id] && centre.id === 'share' && visibleGroup.length === 0 && (
+                      <div className="rounded-xl border border-dashed border-blue-200 dark:border-blue-500/30 px-3 py-4 text-center">
+                        <p className="text-[10px] font-semibold text-gray-600 dark:text-gray-300">No Share Center options yet</p>
+                        <p className="text-[9px] text-gray-400 mt-0.5">Click the + button above to add social icons, contact cards, a QR code, appointments and more.</p>
+                      </div>
+                    )}
+                    {!collapsedCentres[centre.id] && visibleGroup.map(({ s, idx }, groupIndex) => {
                       const section = s
                       const index = idx
                       const def = SECTIONS.find(d => d.id === section.schemaId)!
@@ -2369,7 +2882,7 @@ export default function TemplateBuilderPage() {
                                 className="w-6 h-6 rounded-md flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-orange-500 disabled:opacity-30 disabled:pointer-events-none">
                                 <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" /></svg>
                               </button>
-                              <button onClick={() => moveSection(index, 1)} disabled={groupIndex === group.length - 1} title="Move down"
+                              <button onClick={() => moveSection(index, 1)} disabled={groupIndex === visibleGroup.length - 1} title="Move down"
                                 className="w-6 h-6 rounded-md flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-orange-500 disabled:opacity-30 disabled:pointer-events-none">
                                 <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
                               </button>
@@ -2400,7 +2913,21 @@ export default function TemplateBuilderPage() {
                               ) : section.schemaId === 'countdown' ? (
                                 <CountdownSectionBody values={section.values} setValue={(k, v) => updateValue(section.uid, k, v)} />
                               ) : (
-                                def.fields.map(field => {
+                                resolveSectionOrder(def, section)
+                                  .filter(token => token.startsWith('field:'))
+                                  .map(token => ({ token, field: def.fields.find(f => fieldToken(f.key) === token) }))
+                                  .filter((entry): entry is { token: string; field: FieldDef } => Boolean(entry.field))
+                                  .map(({ token, field }) => {
+                                  const contentOrder = resolveSectionOrder(def, section)
+                                  const orderIndex = contentOrder.indexOf(token)
+                                  const controls = (
+                                    <ReorderControls
+                                      onUp={() => moveSectionContent(section.uid, token, -1)}
+                                      onDown={() => moveSectionContent(section.uid, token, 1)}
+                                      canUp={orderIndex > 0}
+                                      canDown={orderIndex >= 0 && orderIndex < contentOrder.length - 1}
+                                    />
+                                  )
                                   if (field.type === 'list' && field.itemFields) {
                                     const itemFields = field.itemFields
                                     const items = section.items[field.key] ?? []
@@ -2409,6 +2936,7 @@ export default function TemplateBuilderPage() {
                                         <div className="flex items-center justify-between mb-1.5">
                                           <label className="text-[10px] font-medium text-gray-500 dark:text-gray-400">{field.label}</label>
                                           <div className="flex items-center gap-1.5">
+                                            {controls}
                                             {field.key === 'images' && (
                                               <button onClick={() => startMultiUpload(section.uid, field.key)} title="Pick multiple images from file manager"
                                                 className="text-[9px] font-semibold px-2 py-1 rounded-md bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 hover:bg-emerald-100 flex items-center gap-1">
@@ -2444,24 +2972,44 @@ export default function TemplateBuilderPage() {
                                                 </div>
                                               </div>
                                               <div className="grid grid-cols-2 gap-2">
-                                                {itemFields.map(ifd => (
-                                                  <div key={ifd.key} className={ifd.type === 'textarea' || ifd.type === 'image' ? 'col-span-2' : ''}>
-                                                    {ifd.type === 'toggle' ? (
-                                                      <div className="flex items-center justify-between bg-gray-50 dark:bg-gray-700/50 rounded-lg px-3 py-2">
-                                                        <span className="text-[10px] font-medium text-gray-500 dark:text-gray-400">{ifd.label}</span>
-                                                        <Toggle on={item[ifd.key] === 'true'} onClick={() => updateItem(section.uid, field.key, itemIndex, ifd.key, item[ifd.key] === 'true' ? '' : 'true')} />
-                                                      </div>
-                                                    ) : (
-                                                      <FieldInput
-                                                        label={ifd.label}
-                                                        type={ifd.type === 'select' ? 'text' : ifd.type}
-                                                        value={item[ifd.key] ?? ''}
-                                                        placeholder={ifd.placeholder}
-                                                        onChange={v => updateItem(section.uid, field.key, itemIndex, ifd.key, v)}
-                                                      />
-                                                    )}
-                                                  </div>
-                                                ))}
+                                                {itemFields.map(ifd => {
+                                                  const isSocial = section.schemaId === 'social' && field.key === 'links'
+                                                  const urlError = isSocial && ifd.key === 'url'
+                                                    ? socialUrlError(item.platform ?? '', item.url ?? '')
+                                                    : ''
+                                                  return (
+                                                    <div key={ifd.key} className={ifd.type === 'textarea' || ifd.type === 'image' ? 'col-span-2' : ''}>
+                                                      {ifd.type === 'toggle' ? (
+                                                        <div className="flex items-center justify-between bg-gray-50 dark:bg-gray-700/50 rounded-lg px-3 py-2">
+                                                          <span className="text-[10px] font-medium text-gray-500 dark:text-gray-400">{ifd.label}</span>
+                                                          <Toggle on={item[ifd.key] === 'true'} onClick={() => updateItem(section.uid, field.key, itemIndex, ifd.key, item[ifd.key] === 'true' ? '' : 'true')} />
+                                                        </div>
+                                                      ) : isSocial && ifd.key === 'platform' ? (
+                                                        <div>
+                                                          <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">{ifd.label}</label>
+                                                          <SearchableSelect
+                                                            value={item.platform ?? ''}
+                                                            options={ifd.options ?? SOCIAL_PLATFORM_NAMES}
+                                                            onChange={v => updateItem(section.uid, field.key, itemIndex, ifd.key, v)}
+                                                            placeholder="Search platforms…"
+                                                            showSocialIcon
+                                                          />
+                                                        </div>
+                                                      ) : (
+                                                        <div>
+                                                          <FieldInput
+                                                            label={ifd.label}
+                                                            type={ifd.type === 'select' || ifd.type === 'search' ? 'text' : ifd.type}
+                                                            value={item[ifd.key] ?? ''}
+                                                            placeholder={isSocial && ifd.key === 'url' ? `https://${SOCIAL_PLATFORMS.find(p => p.name === item.platform)?.domains[0] ?? 'example.com'}/username` : ifd.placeholder}
+                                                            onChange={v => updateItem(section.uid, field.key, itemIndex, ifd.key, v)}
+                                                          />
+                                                          {urlError && <p className="text-[8px] text-red-500 mt-0.5">{urlError}</p>}
+                                                        </div>
+                                                      )}
+                                                    </div>
+                                                  )
+                                                })}
                                               </div>
                                             </div>
                                           ))}
@@ -2474,6 +3022,49 @@ export default function TemplateBuilderPage() {
                                       </div>
                                     )
                                   }
+                                  if (section.schemaId === 'profile' && field.key === 'name') {
+                                    return (
+                                      <PlaceholderField
+                                        key={field.key}
+                                        label={field.label}
+                                        value={section.values[field.key] ?? ''}
+                                        placeholder={field.placeholder}
+                                        tokens={PROFILE_NAME_PLACEHOLDERS}
+                                        onChange={v => updateValue(section.uid, field.key, v)}
+                                        hint="Placeholders are filled with the name of the person receiving the card."
+                                        controls={controls}
+                                      />
+                                    )
+                                  }
+                                  if (section.schemaId === 'profile' && field.key === 'designation') {
+                                    return (
+                                      <PlaceholderField
+                                        key={field.key}
+                                        label={field.label}
+                                        value={section.values[field.key] ?? ''}
+                                        placeholder={field.placeholder}
+                                        tokens={DESIGNATION_PLACEHOLDERS}
+                                        onChange={v => updateValue(section.uid, field.key, v)}
+                                        hint="Insert a placeholder or type any custom title."
+                                        controls={controls}
+                                      />
+                                    )
+                                  }
+                                  if (section.schemaId === 'profile' && field.key === 'description') {
+                                    return (
+                                      <PlaceholderField
+                                        key={field.key}
+                                        label={field.label}
+                                        value={section.values[field.key] ?? ''}
+                                        placeholder={field.placeholder}
+                                        tokens={DESCRIPTION_PLACEHOLDERS}
+                                        onChange={v => updateValue(section.uid, field.key, v)}
+                                        hint="Mix text with business and recipient placeholders — they resolve per card."
+                                        multiline
+                                        controls={controls}
+                                      />
+                                    )
+                                  }
                                   return (
                                     <FieldInput
                                       key={field.key}
@@ -2482,6 +3073,7 @@ export default function TemplateBuilderPage() {
                                       value={section.values[field.key] ?? ''}
                                       placeholder={field.placeholder}
                                       onChange={v => updateValue(section.uid, field.key, v)}
+                                      controls={controls}
                                     />
                                   )
                                 })
@@ -2492,7 +3084,7 @@ export default function TemplateBuilderPage() {
                                 <div className="flex items-center justify-between mb-2">
                                   <div>
                                     <label className="text-[10px] font-semibold text-gray-600 dark:text-gray-300">Custom Content</label>
-                                    <p className="text-[8px] text-gray-400">Add any block — they stack here in order (image up + text below, etc.)</p>
+                                    <p className="text-[8px] text-gray-400">Add any block, then use its up/down carets to place it between fields.</p>
                                   </div>
                                   <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600">{section.blocks.length}</span>
                                 </div>
@@ -2511,8 +3103,10 @@ export default function TemplateBuilderPage() {
                                 {/* Added blocks */}
                                 {section.blocks.length > 0 && (
                                   <div className="space-y-2">
-                                    {section.blocks.map((block, blockIndex) => {
+                                    {section.blocks.map(block => {
                                       const bdef = CUSTOM_BLOCK_DEFS.find(d => d.type === block.type)!
+                                      const contentOrder = resolveSectionOrder(def, section)
+                                      const orderIndex = contentOrder.indexOf(blockToken(block.id))
                                       return (
                                         <div key={block.id} className="border border-orange-100 dark:border-orange-500/20 bg-orange-50/30 dark:bg-orange-500/5 rounded-lg overflow-hidden">
                                           {/* Block header */}
@@ -2522,11 +3116,11 @@ export default function TemplateBuilderPage() {
                                             </div>
                                             <span className="text-[10px] font-semibold text-gray-700 dark:text-gray-200 flex-1">{bdef.name}</span>
                                             <div className="flex items-center gap-1 shrink-0">
-                                              <button onClick={() => moveCustomBlock(section.uid, block.id, -1)} disabled={blockIndex === 0} title="Move up"
+                                              <button onClick={() => moveCustomBlock(section.uid, block.id, -1)} disabled={orderIndex <= 0} title="Move up"
                                                 className="w-5 h-5 rounded flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-orange-500 disabled:opacity-30 disabled:pointer-events-none">
                                                 <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" /></svg>
                                               </button>
-                                              <button onClick={() => moveCustomBlock(section.uid, block.id, 1)} disabled={blockIndex === section.blocks.length - 1} title="Move down"
+                                              <button onClick={() => moveCustomBlock(section.uid, block.id, 1)} disabled={orderIndex < 0 || orderIndex >= contentOrder.length - 1} title="Move down"
                                                 className="w-5 h-5 rounded flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-orange-500 disabled:opacity-30 disabled:pointer-events-none">
                                                 <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
                                               </button>
@@ -2817,12 +3411,12 @@ export default function TemplateBuilderPage() {
 /*  Preview section renderer                                           */
 /* ------------------------------------------------------------------ */
 
-function PreviewCustomBlocks({ blocks, fontSize }: { blocks: CustomBlock[]; fontSize?: number }) {
+function PreviewCustomBlocks({ blocks, fontSize, variant = 'inline' }: { blocks: CustomBlock[]; fontSize?: number; variant?: 'inline' | 'standalone' }) {
   if (blocks.length === 0) return null
   const scale = (fontSize ?? 100) / 100
   const ts = (px: number) => `${Math.round(px * scale)}px`
   return (
-    <div className="mt-2 pt-2 border-t border-dashed border-gray-200 dark:border-gray-600 space-y-1.5">
+    <div className={variant === 'standalone' ? 'space-y-1.5' : 'mt-2 pt-2 border-t border-dashed border-gray-200 dark:border-gray-600 space-y-1.5'}>
       {blocks.map(block => {
         const v = block.values
         switch (block.type) {
@@ -3019,6 +3613,26 @@ export function VCardPhoneContent({ sections, centres, interactive, selected, on
   const countdown = sections.find(s => s.schemaId === 'countdown' && s.enabled)
   const profileScale = (profile?.fontSize ?? 100) / 100
   const profileTs = (px: number) => `${Math.round(px * profileScale)}px`
+  const profileName = fillPlaceholders(profile?.values.name)
+  const profileDesignation = fillPlaceholders(profile?.values.designation)
+  const profileDescription = fillPlaceholders(profile?.values.description)
+  const bannerDef = SECTIONS.find(d => d.id === 'banner')!
+  const profileDef = SECTIONS.find(d => d.id === 'profile')!
+  const bannerOrder = banner ? resolveSectionOrder(bannerDef, banner) : []
+  const profileOrder = profile ? resolveSectionOrder(profileDef, profile) : []
+  const bannerImageIndex = bannerOrder.indexOf(fieldToken('image'))
+  const bannerBeforeBlocks = banner
+    ? bannerOrder.slice(0, bannerImageIndex < 0 ? 0 : bannerImageIndex)
+        .filter(token => token.startsWith('block:'))
+        .map(token => banner.blocks.find(b => blockToken(b.id) === token))
+        .filter((b): b is CustomBlock => Boolean(b))
+    : []
+  const bannerAfterBlocks = banner
+    ? bannerOrder.slice(bannerImageIndex + 1)
+        .filter(token => token.startsWith('block:'))
+        .map(token => banner.blocks.find(b => blockToken(b.id) === token))
+        .filter((b): b is CustomBlock => Boolean(b))
+    : []
 
   /* Share / Exchange / Redeem — quick-access tabs pinned to the top of the
      VCard. Each tab jumps straight to the first section in that centre, so
@@ -3098,12 +3712,24 @@ export function VCardPhoneContent({ sections, centres, interactive, selected, on
       )}
 
       {banner && (
-        <div className="relative h-24 overflow-hidden bg-gradient-to-br from-orange-400 via-amber-500 to-orange-600">
-          {banner.values.image ? (
-            <img src={banner.values.image} alt="" className="w-full h-full object-cover" onError={e => { e.currentTarget.style.display = 'none' }} />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center">
-              <svg className="w-8 h-8 text-white/60" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+        <div className="relative">
+          {bannerBeforeBlocks.length > 0 && (
+            <div className="px-3 pt-3">
+              <PreviewCustomBlocks blocks={bannerBeforeBlocks} fontSize={banner.fontSize} variant="standalone" />
+            </div>
+          )}
+          <div className="relative h-24 overflow-hidden bg-gradient-to-br from-orange-400 via-amber-500 to-orange-600">
+            {banner.values.image ? (
+              <img src={banner.values.image} alt="" className="w-full h-full object-cover" onError={e => { e.currentTarget.style.display = 'none' }} />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center">
+                <svg className="w-8 h-8 text-white/60" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+              </div>
+            )}
+          </div>
+          {bannerAfterBlocks.length > 0 && (
+            <div className="px-3 pt-2">
+              <PreviewCustomBlocks blocks={bannerAfterBlocks} fontSize={banner.fontSize} variant="standalone" />
             </div>
           )}
         </div>
@@ -3119,16 +3745,41 @@ export function VCardPhoneContent({ sections, centres, interactive, selected, on
             />
           )}
           <div className={`px-4 pb-4 text-center relative z-10`}>
-            <div className="mx-auto w-16 h-16 rounded-full border-4 border-white dark:border-gray-900 bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center overflow-hidden shadow-md">
-              {profile.values.avatar ? (
-                <img src={profile.values.avatar} alt="" className="w-full h-full object-cover" onError={e => { e.currentTarget.style.display = 'none' }} />
-              ) : (
-                <span style={{ fontSize: profileTs(18) }} className="text-white font-bold">{profile.values.name.charAt(0) || 'J'}</span>
-              )}
-            </div>
-            <h3 style={{ fontSize: profileTs(14) }} className="mt-2 font-bold text-gray-900 dark:text-white truncate">{profile.values.name || 'Business Name'}</h3>
-            <p style={{ fontSize: profileTs(10) }} className="text-orange-500 font-medium">{profile.values.designation || 'Designation'}</p>
-            {profile.values.description && <p style={{ fontSize: profileTs(9) }} className="mt-1 text-gray-400 line-clamp-2">{profile.values.description}</p>}
+            {profileOrder.map(token => {
+              if (token.startsWith('block:')) {
+                const block = profile.blocks.find(b => blockToken(b.id) === token)
+                if (!block) return null
+                return (
+                  <div key={token} className="mt-2 text-left">
+                    <PreviewCustomBlocks blocks={[block]} fontSize={profile.fontSize} variant="standalone" />
+                  </div>
+                )
+              }
+              const key = token.slice(6)
+              if (key === 'avatar') {
+                return (
+                  <div key={token} className="mx-auto w-16 h-16 rounded-full border-4 border-white dark:border-gray-900 bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center overflow-hidden shadow-md">
+                    {profile.values.avatar ? (
+                      <img src={profile.values.avatar} alt="" className="w-full h-full object-cover" onError={e => { e.currentTarget.style.display = 'none' }} />
+                    ) : (
+                      <span style={{ fontSize: profileTs(18) }} className="text-white font-bold">{profileName.charAt(0) || 'J'}</span>
+                    )}
+                  </div>
+                )
+              }
+              if (key === 'name') {
+                return <h3 key={token} style={{ fontSize: profileTs(14) }} className="mt-2 font-bold text-gray-900 dark:text-white truncate">{profileName || 'Business Name'}</h3>
+              }
+              if (key === 'designation') {
+                return <p key={token} style={{ fontSize: profileTs(10) }} className="text-orange-500 font-medium">{profileDesignation || 'Designation'}</p>
+              }
+              if (key === 'description') {
+                return profileDescription
+                  ? <p key={token} style={{ fontSize: profileTs(9) }} className="mt-1 text-gray-400 line-clamp-2">{profileDescription}</p>
+                  : null
+              }
+              return null
+            })}
           </div>
         </div>
       )}
@@ -3356,12 +4007,26 @@ function PreviewCentreContent({ centre }: { centre: CentreConfig }) {
 
 function PreviewSection({ def, section }: { def: SectionDef; section: SectionState }) {
   const title = section.values.heading || section.name
+  const order = resolveSectionOrder(def, section)
+  const bodyToken = def.id === 'qr' || def.id === 'countdown'
+    ? SECTION_BODY_TOKEN
+    : (order.find(token => token.startsWith('field:')) ?? '')
+  const bodyIndex = bodyToken ? order.indexOf(bodyToken) : -1
+  const blocksFor = (tokens: string[]) => tokens
+    .filter(token => token.startsWith('block:'))
+    .map(token => section.blocks.find(b => blockToken(b.id) === token))
+    .filter((b): b is CustomBlock => Boolean(b))
+  const beforeBlocks = bodyIndex < 0 ? [] : blocksFor(order.slice(0, bodyIndex))
+  const afterBlocks = bodyIndex < 0 ? blocksFor(order) : blocksFor(order.slice(bodyIndex + 1))
 
   const baseCard = 'bg-gray-50 dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-lg px-3 py-2.5'
   return (
     <div>
+      {beforeBlocks.length > 0 && (
+        <PreviewCustomBlocks blocks={beforeBlocks} fontSize={section.fontSize} variant="standalone" />
+      )}
       {renderSectionBody(def, section, title, baseCard)}
-      <PreviewCustomBlocks blocks={section.blocks} fontSize={section.fontSize} />
+      <PreviewCustomBlocks blocks={afterBlocks} fontSize={section.fontSize} />
     </div>
   )
 }
@@ -3371,27 +4036,24 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
   const ts = (px: number) => `${Math.round(px * scale)}px`
   switch (def.id) {
     case 'social': {
-      const icons: Record<string, string> = {
-        Facebook: 'M18 2h-3a5 5 0 00-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 011-1h3z',
-        Instagram: 'M16 3a5 5 0 015 5v8a5 5 0 01-5 5H8a5 5 0 01-5-5V8a5 5 0 015-5h8zm0 2H8a3 3 0 00-3 3v8a3 3 0 003 3h8a3 3 0 003-3V8a3 3 0 00-3-3zM12 8.5a3.5 3.5 0 110 7 3.5 3.5 0 010-7zm0 2a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm4.5-3.25a.75.75 0 110 1.5.75.75 0 010-1.5z',
-        WhatsApp: 'M12 2a10 10 0 00-8.66 15L2 22l5.16-1.35A10 10 0 1012 2zm5.5 14.14c-.23.65-1.35 1.24-1.86 1.28-.5.05-1.13.23-3.8-.79-3.2-1.26-5.22-4.5-5.38-4.7-.16-.21-1.28-1.7-1.28-3.25 0-1.55.81-2.31 1.1-2.63.29-.32.63-.4.84-.4h.6c.19 0 .45-.03.69.53.25.57.84 2.06.91 2.21.08.16.13.34.03.55-.1.21-.15.34-.3.53-.15.18-.31.41-.44.55-.15.15-.3.31-.13.6.17.29.75 1.24 1.61 2 .1.1.19.15.29.23.04.04.09.08.13.11.1.1.15.15.25.13.1-.02.44-.18 1-.6.44-.34.75-.52.85-.74.11-.21.13-.37.19-.6.06-.23.03-.44-.02-.6-.05-.16-.69-.16-1.42-.86-.55-.53-.98-.9-1.09-1.06-.12-.16-.13-.32.02-.52.11-.17.2-.32.3-.47.16-.25.36-.58.48-.83.12-.25.04-.4-.02-.5-.06-.1-.5-1.2-.68-1.64-.18-.43-.36-.37-.5-.38h-.42c-.12 0-.33.05-.5.24-.17.19-.65.63-.65 1.55 0 .92.67 1.8.76 1.93.09.13 1.32 2.02 3.2 2.83.45.19.8.3 1.07.39.45.14.86.12 1.18.07.36-.05 1.1-.45 1.26-.88.16-.43.16-.8.11-.88-.05-.08-.18-.13-.38-.23z',
-        LinkedIn: 'M19 0h-14c-2.76 0-5 2.24-5 5v14c0 2.76 2.24 5 5 5h14c2.76 0 5-2.24 5-5v-14c0-2.76-2.24-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.27c-.96 0-1.74-.78-1.74-1.74s.78-1.74 1.74-1.74 1.74.78 1.74 1.74-.78 1.74-1.74 1.74zm13.5 12.27h-3v-5.6c0-1.34-.03-3.07-1.87-3.07-1.87 0-2.16 1.46-2.16 2.97v5.7h-3v-11h2.88v1.5h.04c.4-.76 1.38-1.56 2.84-1.56 3.04 0 3.6 2 3.6 4.6v6.46z',
-        'Twitter / X': 'M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z',
-        YouTube: 'M21.58 7.19c-.23-.86-.91-1.54-1.77-1.77C18.25 5 12 5 12 5s-6.25 0-7.81.42c-.86.23-1.54.91-1.77 1.77C2 8.75 2 12 2 12s0 3.25.42 4.81c.23.86.91 1.54 1.77 1.77C5.75 19 12 19 12 19s6.25 0 7.81-.42c.86-.23 1.54-.91 1.77-1.77C22 15.25 22 12 22 12s0-3.25-.42-4.81zM10 15V9l5 3-5 3z',
-        Telegram: 'M11.944 0A12 12 0 000 12a12 12 0 0012 12 12 12 0 0012-12A12 12 0 0012 0a12 12 0 00-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 01.171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z',
-        TikTok: 'M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z',
-        Other: 'M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101',
-      }
       const links = section.items.links ?? []
       return (
         <div className={baseCard}>
           <p style={{ fontSize: ts(10) }} className="font-bold text-gray-700 dark:text-gray-200 mb-1.5">{section.name}</p>
-          <div className="flex gap-2">
-            {links.slice(0, 5).map((link, i) => (
-              <span key={i} className="w-6 h-6 rounded-full bg-orange-500 text-white flex items-center justify-center">
-                <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 24 24"><path d={icons[link.platform] ?? icons.Other} /></svg>
-              </span>
-            ))}
+          <div className="flex flex-wrap gap-2">
+            {links.map((link, i) => {
+              const icon = SOCIAL_ICONS[link.platform]
+              return (
+                <span key={i} title={link.platform || 'Social link'} className="w-6 h-6 rounded-full bg-orange-500 text-white flex items-center justify-center shrink-0">
+                  {icon ? (
+                    <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 24 24"><path d={icon} /></svg>
+                  ) : (
+                    <span className="text-[8px] font-bold">{(link.platform || '?').charAt(0)}</span>
+                  )}
+                </span>
+              )
+            })}
+            {links.length === 0 && <p style={{ fontSize: ts(8) }} className="text-gray-400">No social links added</p>}
           </div>
         </div>
       )
@@ -3681,8 +4343,7 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
         <div className={baseCard}>
           <SeasonCountdown
             seasonIds={section.values.seasonIds ?? ''}
-            label={section.values.label || 'Season ends in'}
-            color={section.values.color || '#F97316'}
+            label={section.values.label || 'Season starts in'}
             size="sm"
             showIdle
           />

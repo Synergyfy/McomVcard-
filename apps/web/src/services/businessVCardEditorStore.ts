@@ -65,11 +65,50 @@ export interface BizSectionState {
   items: Record<string, Record<string, string>[]>
   blocks: BizCustomBlock[]
   fontSize?: number
+  /* Field / custom-block order copied from the Admin template or saved by
+     the business. */
+  order?: string[]
   /* Runtime locked flag copied from the Admin template definition. */
   locked: boolean
   blocksAllowed: boolean
   /* Which Share / Exchange / Redeem centre this section belongs to. */
   centre?: string
+}
+
+/* Resolve the same {placeholder} tokens the API uses, so the editor preview
+   stays personalised while the business is typing. Context comes from the
+   backend `/cards/:id/resolved` response — never hardcoded sample data. */
+function resolveTokenText(text: string, context: Record<string, string>): string {
+  return text.replace(/\{(\w+)\}/g, (token, key: string) => (
+    Object.prototype.hasOwnProperty.call(context, key) ? context[key] : token
+  ))
+}
+
+function resolveTokenValue<T>(value: T, context: Record<string, string>): T {
+  if (typeof value === 'string') return resolveTokenText(value, context) as unknown as T
+  if (value instanceof Date) return value
+  if (Array.isArray(value)) return value.map(item => resolveTokenValue(item, context)) as unknown as T
+  if (value && typeof value === 'object') {
+    const next: Record<string, unknown> = {}
+    for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+      next[key] = resolveTokenValue(nested, context)
+    }
+    return next as T
+  }
+  return value
+}
+
+export function personalizeSections(
+  sections: BizSectionState[],
+  context?: Record<string, string>,
+): BizSectionState[] {
+  if (!context || Object.keys(context).length === 0) return sections
+  return sections.map(section => ({
+    ...section,
+    values: resolveTokenValue(section.values, context),
+    items: resolveTokenValue(section.items, context),
+    blocks: resolveTokenValue(section.blocks, context),
+  }))
 }
 
 /* Default centre assignment for each business section id — mirrors the

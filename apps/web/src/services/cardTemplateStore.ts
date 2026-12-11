@@ -200,6 +200,103 @@ export function upsertCardTemplate(input: StoredCardTemplate) {
   return input
 }
 
+interface RemoteCardTemplate {
+  id: string
+  name: string
+  code?: string | null
+  slug?: string | null
+  description?: string | null
+  category?: string | null
+  status?: string | null
+  is_business?: boolean
+  is_consumer?: boolean
+  kind?: string | null
+  content?: Record<string, unknown> | null
+}
+
+/**
+ * Import short-card templates published by Admin on another browser/device.
+ *
+ * The builder still keeps a localStorage working copy, but the server is the
+ * source of what businesses can actually receive. Missing templates are added
+ * to the local store so the Admin list survives a fresh browser.
+ */
+export function importServerCardTemplates(remote: RemoteCardTemplate[], type: 'business' | 'consumer'): number {
+  const existingIds = new Set(loadCardTemplates().map((template) => template.templateId))
+  let imported = 0
+
+  for (const template of remote) {
+    if ((template.kind ?? 'vcard') !== 'card') continue
+    if (type === 'business' && template.is_business === false) continue
+    if (type === 'consumer' && template.is_consumer === false) continue
+    const templateId = template.code || template.slug || template.id
+    if (!templateId || existingIds.has(templateId)) continue
+
+    const content = (template.content ?? {}) as {
+      sections?: Record<string, unknown>[]
+      cardSize?: { widthMm?: number; heightMm?: number; bleedMm?: number }
+      friendsFamily?: FriendsFamilyConfig
+      sectors?: string[]
+      seasons?: string[]
+    }
+    const rawSections = Array.isArray(content.sections) ? content.sections : []
+    const toSection = (section: Record<string, unknown>): CardSectionState => ({
+      uid: String(section.schemaId ?? section.id ?? `section-${Math.random().toString(36).slice(2, 8)}`),
+      face: section.face === 'back' ? 'back' : 'front',
+      schemaId: String(section.schemaId ?? section.id ?? ''),
+      name: String(section.name ?? section.schemaId ?? 'Section'),
+      enabled: section.enabled !== false,
+      values: (section.values as Record<string, string>) ?? {},
+      items: (section.items as Record<string, Record<string, string>[]>) ?? {},
+      blocks: Array.isArray(section.blocks) ? section.blocks as CustomBlock[] : [],
+      layout: section.layout as CardSectionLayout | undefined,
+      fontSize: typeof section.fontSize === 'number' ? section.fontSize : undefined,
+    })
+
+    const stored: StoredCardTemplate = {
+      id: nextCardTemplateId(),
+      templateId,
+      name: template.name,
+      version: 'v1.0',
+      description: template.description ?? '',
+      status: template.status === 'published' ? 'Published' : template.status === 'archived' ? 'Archived' : 'Draft',
+      cardType: type,
+      category: template.category ?? 'Standard',
+      qrPosition: 'Right',
+      qrSize: 'Medium',
+      hasSecurity: false,
+      ffIndicator: 'None',
+      progressDisplay: 'None',
+      theme: 'Default',
+      cardSize: {
+        widthMm: content.cardSize?.widthMm ?? 85,
+        heightMm: content.cardSize?.heightMm ?? 55,
+        bleedMm: content.cardSize?.bleedMm ?? 3,
+      },
+      lastUpdated: 'Server',
+      createdDate: 'Server',
+      updatedBy: 'Admin',
+      createdBy: 'Admin',
+      builder: {
+        templateName: template.name,
+        faces: {
+          front: rawSections.filter((section) => section.face !== 'back').map(toSection),
+          back: rawSections.filter((section) => section.face === 'back').map(toSection),
+        },
+        friendsFamily: content.friendsFamily ?? defaultFriendsFamily(),
+        sectors: content.sectors ?? [],
+        seasons: content.seasons ?? [],
+      },
+    }
+
+    upsertCardTemplate(stored)
+    existingIds.add(templateId)
+    imported++
+  }
+
+  return imported
+}
+
 export function archiveCardTemplate(id: number) {
   persist(loadCardTemplates().map(t => (t.id === id ? { ...t, status: 'Archived' as const } : t)))
 }

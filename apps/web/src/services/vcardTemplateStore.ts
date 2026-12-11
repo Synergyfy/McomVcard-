@@ -21,6 +21,7 @@ export interface StoredSection {
   items: Record<string, Record<string, string>[]>
   blocks: StoredBlock[]
   centre?: string
+  order?: string[]
 }
 
 /* Centre-level configuration — name, visibility, title size, password,

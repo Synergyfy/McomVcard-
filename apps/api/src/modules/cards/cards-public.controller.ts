@@ -1,4 +1,4 @@
-import { Controller, Post, Param, Body } from '@nestjs/common'
+import { Controller, Get, Post, Param, Body } from '@nestjs/common'
 import { ApiTags, ApiOperation, ApiBody, ApiOkResponse, ApiNotFoundResponse, ApiBadRequestResponse } from '@nestjs/swagger'
 import { CardsService } from './cards.service'
 import { TrackCardEventDto } from './dto/track-card-event.dto'
@@ -14,6 +14,22 @@ import { TrackCardEventDto } from './dto/track-card-event.dto'
 @Controller('cards/public')
 export class CardsPublicController {
   constructor(private readonly cardsService: CardsService) {}
+
+  @Get('templates/:code')
+  @ApiOperation({ summary: 'Get a published VCard template by builder code' })
+  @ApiOkResponse({ description: 'Template retrieved' })
+  @ApiNotFoundResponse({ description: 'Template not found' })
+  async template(@Param('code') code: string) {
+    return this.cardsService.findPublicTemplateByCode(code)
+  }
+
+  @Get(':slug/resolved')
+  @ApiOperation({ summary: 'Get a public card with personalisation resolved' })
+  @ApiOkResponse({ description: 'Resolved card retrieved' })
+  @ApiNotFoundResponse({ description: 'Card not found' })
+  async resolved(@Param('slug') slug: string) {
+    return this.cardsService.findResolvedBySlug(slug)
+  }
 
   @Post(':slug/track')
   @ApiOperation({

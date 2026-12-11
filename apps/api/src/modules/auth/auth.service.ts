@@ -575,7 +575,7 @@ async syncMcomSession(
       status: 'active',
       mcomUserId: userInfo.id ?? userInfo.sub,
       mcomRole: keep(userInfo.role, current?.mcomRole ?? null),
-      mcomProfileType: keep(userInfo.profileType, current?.mcomProfileType ?? null),
+      mcomProfileType: keep(userInfo.profileType ?? userInfo.role, current?.mcomProfileType ?? null),
       isAffiliate: userInfo.isAffiliate ?? current?.isAffiliate ?? false,
       companyName: keep(userInfo.businessName ?? businessField('businessName'), current?.companyName ?? null),
       companyType: keep(businessField('businessType'), current?.companyType ?? null),

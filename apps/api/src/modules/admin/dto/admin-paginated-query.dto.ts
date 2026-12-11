@@ -28,6 +28,15 @@ export class AdminPaginatedQueryDto {
   @MaxLength(30)
   status?: string
 
+  @ApiPropertyOptional({
+    description: 'Filter by role name (e.g. CUSTOMER, BUSINESS_OWNER, ADMIN)',
+    example: 'CUSTOMER',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  role?: string
+
   @ApiPropertyOptional({ description: 'Sort field', example: 'created_at' })
   @IsOptional()
   @IsString()

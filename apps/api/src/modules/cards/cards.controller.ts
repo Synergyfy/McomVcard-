@@ -105,6 +105,16 @@ export class CardsController {
     return ApiResponse.success(CardResponseDto.fromEntity(await this.cardsService.findOne(id)), 'Card retrieved', 200)
   }
 
+  @Get('cards/:id/resolved')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get a card with personalisation resolved', description: 'Resolves {placeholders} using the card owner, business, profile, card URL and active season.' })
+  @ApiOkResponse({ description: 'Resolved card found' })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
+  @ApiNotFoundResponse({ description: 'Card not found' })
+  async findResolved(@Param('id', new ParseUUIDPipe()) id: string) {
+    return this.cardsService.findResolvedOne(id)
+  }
+
   @Get('cards/by-slug/:slug')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get a card by slug', description: 'Returns a card for a public card URL slug, with its profile, customization, social links, access settings, and template.' })

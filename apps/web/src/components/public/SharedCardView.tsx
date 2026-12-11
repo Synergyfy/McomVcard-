@@ -18,6 +18,8 @@ interface SectionDef {
     content: ReactNode
 }
 
+const CONTENT_META_KEYS = new Set(['order', 'centre', 'blocks', 'layout', 'face', 'fontSize', 'locked', 'blocksAllowed'])
+
 function contentRows(content: Record<string, unknown>): { label: string; value: string }[] {
     const rows: { label: string; value: string }[] = []
 
@@ -28,15 +30,24 @@ function contentRows(content: Record<string, unknown>): { label: string; value: 
             value.forEach((item, index) => {
                 if (typeof item === 'string') pushValue(`${label} ${index + 1}`, item)
                 else if (item && typeof item === 'object') {
-                    Object.entries(item as Record<string, unknown>).forEach(([key, nested]) => pushValue(key, nested))
+                    Object.entries(item as Record<string, unknown>).forEach(([key, nested]) => {
+                        if (!CONTENT_META_KEYS.has(key)) pushValue(key, nested)
+                    })
                 }
             })
         }
     }
 
-    Object.entries(content || {}).forEach(([key, value]) => {
-        if (value && typeof value === 'object' && !Array.isArray(value)) {
-            Object.entries(value as Record<string, unknown>).forEach(([nestedKey, nested]) => pushValue(nestedKey, nested))
+    const source = content && typeof content.values === 'object'
+        ? { ...(content.values as Record<string, unknown>), ...(content.items as Record<string, unknown> || {}) }
+        : content
+
+    Object.entries(source || {}).forEach(([key, value]) => {
+        if (CONTENT_META_KEYS.has(key)) return
+        if (value && typeof value === 'object' && !Array.isArray(value) && !(key in (content.values as object || {}))) {
+            Object.entries(value as Record<string, unknown>).forEach(([nestedKey, nested]) => {
+                if (!CONTENT_META_KEYS.has(nestedKey)) pushValue(nestedKey, nested)
+            })
         } else {
             pushValue(key, value)
         }
@@ -162,8 +173,8 @@ export default function SharedCardView({ profile, protection }: SharedCardViewPr
             ) : (
                 <>
                     {/* Public sections (toggled OFF or protection disabled) */}
-                    {alwaysSections.map((s) => (
-                        <SectionCard key={s.key} title={s.title} icon={s.icon} color={s.color} locked={false}>
+                    {alwaysSections.map((s, index) => (
+                        <SectionCard key={`${s.key}-${index}`} title={s.title} icon={s.icon} color={s.color} locked={false}>
                             {s.content}
                         </SectionCard>
                     ))}
@@ -175,8 +186,8 @@ export default function SharedCardView({ profile, protection }: SharedCardViewPr
 
                             {unlocked ? (
                                 <div className="space-y-5 animate-fadeIn">
-                                    {protectedSections.map((s) => (
-                                        <SectionCard key={s.key} title={s.title} icon={s.icon} color={s.color} locked>
+                                    {protectedSections.map((s, index) => (
+                                        <SectionCard key={`${s.key}-${index}`} title={s.title} icon={s.icon} color={s.color} locked>
                                             {s.content}
                                         </SectionCard>
                                     ))}
