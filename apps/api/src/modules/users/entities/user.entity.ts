@@ -135,6 +135,14 @@ export class User {
   @Column({ name: 'mcom_last_sync_at', type: 'timestamptz', nullable: true })
   mcomLastSyncAt!: Date | null
 
+  /* Admin-controlled Friends & Family overrides. Consumers do not buy plans;
+     these values override the default on their assigned membership tier. */
+  @Column({ name: 'family_card_limit', type: 'integer', nullable: true })
+  familyCardLimit!: number | null
+
+  @Column({ name: 'friend_card_limit', type: 'integer', nullable: true })
+  friendCardLimit!: number | null
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date
 

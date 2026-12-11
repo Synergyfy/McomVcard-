@@ -157,6 +157,7 @@ const ConsumerMyVCardPage = lazy(() => import('./pages/consumer/ConsumerMyVCardP
 const ConsumerWalletPage = lazy(() => import('./pages/consumer/ConsumerWalletPage'))
 const ConsumerWishlistPage = lazy(() => import('./pages/consumer/ConsumerWishlistPage'))
 const ConsumerBookingsPage = lazy(() => import('./pages/consumer/ConsumerBookingsPage'))
+const FamilyInvitationPage = lazy(() => import('./pages/consumer/FamilyInvitationPage'))
 const ConsumerRewardsPage = lazy(() => import('./pages/consumer/ConsumerRewardsPage'))
 const ConsumerReferralsPage = lazy(() => import('./pages/consumer/ConsumerReferralsPage'))
 const ConsumerSettingsPage = lazy(() => import('./pages/consumer/ConsumerSettingsPage'))
@@ -233,6 +234,7 @@ export default function App() {
                   <Route path="/contact" element={<ContactPage />} />
                   <Route path="/t/:templateId" element={<PublicTemplatePage />} />
                   <Route path="/c/:cardId" element={<SharedCardPage />} />
+                  <Route path="/family/invite/:token" element={<FamilyInvitationPage />} />
                   <Route path="/qr/:id" element={<QRResolvePage />} />
                   <Route path="/f/:id" element={<SharedFamilyCardPage />} />
                   <Route path="/membership" element={<PublicPricingPage />} />

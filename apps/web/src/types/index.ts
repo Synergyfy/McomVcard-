@@ -162,6 +162,10 @@ export interface User {
   role?: string | null
   /** Local dashboard roles returned by the admin API (e.g. CUSTOMER, ADMIN) */
   roles?: string[]
+  /** Admin override for the consumer's family-card allowance (null = membership default) */
+  family_card_limit?: number | null
+  /** Admin override for the consumer's friend-card allowance (null = membership default) */
+  friend_card_limit?: number | null
   /** Central profile discriminator — tells which role profile is populated */
   profile_type?: string | null
   is_affiliate?: boolean

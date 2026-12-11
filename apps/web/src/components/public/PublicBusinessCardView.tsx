@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import ScrollingVCard from '../common/ScrollingVCard'
+import AppointmentBookingModal from './AppointmentBookingModal'
 import { LayoutFaceContent } from '../admin/CardPreview'
 import QrImage from '../common/QrImage'
 import PrintArea from '../print/PrintArea'
@@ -8,6 +9,7 @@ import VCardPrintSheet from '../print/VCardPrintSheet'
 import CardPrintSheet from '../print/CardPrintSheet'
 import { apiCentreControlsToConfigs, apiSectionsToBizStates, apiSectionsToFaces } from '../../services/vcardSectionMapping'
 import { publicCardUrl } from '../../services/publicUrls'
+import { publicBookingService, type PublicBookingConfig } from '../../services/publicAppointments'
 import type { VCard } from '../../services/businessApi'
 
 interface PublicBusinessCardViewProps {
@@ -26,6 +28,21 @@ interface PublicBusinessCardViewProps {
 export default function PublicBusinessCardView({ card }: PublicBusinessCardViewProps) {
   const [face, setFace] = useState<'front' | 'back'>('front')
   const [qrOpen, setQrOpen] = useState(false)
+  const [bookingOpen, setBookingOpen] = useState(false)
+  const [bookingConfig, setBookingConfig] = useState<PublicBookingConfig | null>(null)
+
+  const businessId = card.business_id
+
+  useEffect(() => {
+    if (!businessId) return
+    let cancelled = false
+    publicBookingService.getConfig(businessId).then((config) => {
+      if (!cancelled) setBookingConfig(config)
+    })
+    return () => { cancelled = true }
+  }, [businessId])
+
+  const canBook = Boolean(businessId && bookingConfig?.enabled)
 
   const slug = card.url_slug || card.slug
   const publicUrl = publicCardUrl(slug)
@@ -72,7 +89,15 @@ export default function PublicBusinessCardView({ card }: PublicBusinessCardViewP
           <button onClick={() => setQrOpen((open) => !open)} className="min-h-[42px] rounded-xl border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">
             QR Code
           </button>
-          <button onClick={() => window.print()} className="min-h-[42px] rounded-xl bg-orange-500 px-3 py-2 text-xs font-semibold text-white hover:bg-orange-600">
+          {canBook && (
+            <button
+              onClick={() => setBookingOpen(true)}
+              className="min-h-[42px] rounded-xl bg-orange-500 px-3 py-2 text-xs font-semibold text-white hover:bg-orange-600"
+            >
+              Book appointment
+            </button>
+          )}
+          <button onClick={() => window.print()} className="min-h-[42px] rounded-xl border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">
             Print
           </button>
         </div>
@@ -109,7 +134,13 @@ export default function PublicBusinessCardView({ card }: PublicBusinessCardViewP
         </div>
       ) : (
         <div className="flex justify-center">
-          <ScrollingVCard sections={sections} centres={centres} heightClass="h-[76vh]" widthClass="w-full max-w-[360px]" />
+          <ScrollingVCard
+            sections={sections}
+            centres={centres}
+            heightClass="h-[76vh]"
+            widthClass="w-full max-w-[360px]"
+            onBookAppointment={canBook ? () => setBookingOpen(true) : undefined}
+          />
         </div>
       )}
 
@@ -120,6 +151,13 @@ export default function PublicBusinessCardView({ card }: PublicBusinessCardViewP
           <VCardPrintSheet title={card.business?.name || card.name || 'Business VCard'} subtitle={card.business?.name ? (card.name || undefined) : undefined} sections={sections} centres={centres} qrValue={publicUrl} />
         )}
       </PrintArea>
+
+      <AppointmentBookingModal
+        open={bookingOpen}
+        onClose={() => setBookingOpen(false)}
+        businessId={businessId}
+        businessName={card.business?.name || card.name || 'Business'}
+      />
     </div>
   )
 }

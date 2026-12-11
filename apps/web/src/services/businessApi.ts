@@ -571,6 +571,28 @@ export interface AppointmentItem {
   updated_at: string
 }
 
+export interface BookingRule {
+  id: string | null
+  business_id: string | null
+  enabled: boolean
+  default_duration: number
+  buffer: number
+  lead_time_hours: number
+  advance_window_days: number
+  require_payment: boolean
+  confirmation_message: string | null
+  cancellation_policy: string | null
+}
+
+export interface AvailabilitySlot {
+  id: string | null
+  business_id: string
+  day_of_week: number
+  start_time: string
+  end_time: string
+  is_closed: boolean
+}
+
 // ── Reports ──
 
 export interface ReportChartPoint { label: string; value: number }
@@ -1204,8 +1226,45 @@ export const businessService = {
     try { const res = await api.get(`/businesses/${businessId}/services`); return res.data.data ?? res.data } catch { return [] }
   },
 
+  async createService(businessId: string, dto: { name: string; description?: string; price?: number; currency?: string; duration?: number }): Promise<BusinessService | null> {
+    try { const res = await api.post(`/businesses/${businessId}/services`, dto); return res.data.data ?? res.data } catch { return null }
+  },
+
+  async updateService(id: string, dto: { name?: string; description?: string; price?: number; currency?: string; duration?: number }): Promise<BusinessService | null> {
+    try { const res = await api.patch(`/services/${id}`, dto); return res.data.data ?? res.data } catch { return null }
+  },
+
+  async removeService(id: string): Promise<boolean> {
+    try { await api.delete(`/services/${id}`); return true } catch { return false }
+  },
+
+  async getBookingRules(businessId: string): Promise<BookingRule | null> {
+    try { const res = await api.get(`/businesses/${businessId}/booking-rules`); return res.data.data ?? res.data } catch { return null }
+  },
+
+  async saveBookingRules(businessId: string, rule: BookingRule, dto: Partial<BookingRule>): Promise<BookingRule | null> {
+    try {
+      const res = rule.id
+        ? await api.patch(`/booking-rules/${rule.id}`, dto)
+        : await api.post(`/businesses/${businessId}/booking-rules`, dto)
+      return res.data.data ?? res.data
+    } catch { return null }
+  },
+
+  async getAvailability(businessId: string): Promise<AvailabilitySlot[]> {
+    try { const res = await api.get(`/businesses/${businessId}/availability`); return res.data.data ?? res.data } catch { return [] }
+  },
+
+  async saveAvailability(businessId: string, slots: Array<{ day_of_week: number; start_time: string; end_time: string; is_closed: boolean }>): Promise<AvailabilitySlot[]> {
+    try { const res = await api.patch(`/businesses/${businessId}/availability`, slots); return res.data.data ?? res.data } catch { return [] }
+  },
+
   async getAppointments(businessId: string): Promise<AppointmentItem[]> {
     try { const res = await api.get(`/businesses/${businessId}/appointments`); return res.data.data ?? res.data } catch { return [] }
+  },
+
+  async rescheduleAppointment(id: string, dto: { date: string; start_time: string }): Promise<AppointmentItem | null> {
+    try { const res = await api.patch(`/appointments/${id}/reschedule`, dto); return res.data.data ?? res.data } catch { return null }
   },
 
   async createAppointment(businessId: string, dto: { customer_name: string; customer_email: string; customer_phone?: string; date: string; start_time: string; notes?: string; service_id?: string; is_paid?: boolean }): Promise<AppointmentItem | null> {

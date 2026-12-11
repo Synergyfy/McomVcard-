@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import { consumerService } from '../../services/consumer'
 import { familyService } from '../../services/familyCards'
-import type { ConsumerProfile } from '../../services/consumer'
+import toast from 'react-hot-toast'
+import type { ConsumerProfile, FamilyInvitation } from '../../services/consumer'
 import type { FamilyCardMember } from '../../services/familyCards'
 import MembershipSummaryCard from '../../components/consumer/family/MembershipSummaryCard'
 import OwnerCard from '../../components/consumer/family/OwnerCard'
@@ -16,9 +16,9 @@ import RemoveSheet from '../../components/consumer/family/RemoveSheet'
 import ErrorState from '../../components/common/ErrorState'
 
 export default function ConsumerFamilyPage() {
-    const navigate = useNavigate()
     const [profile, setProfile] = useState<ConsumerProfile | null>(null)
     const [members, setMembers] = useState<FamilyCardMember[]>([])
+    const [invitations, setInvitations] = useState<FamilyInvitation[]>([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState(false)
 
@@ -31,10 +31,11 @@ export default function ConsumerFamilyPage() {
     const loadFamily = () => {
         setLoading(true)
         setError(false)
-        Promise.all([consumerService.getProfile(), familyService.getMembers()])
-            .then(([p, m]) => {
+        Promise.all([consumerService.getProfile(), familyService.getMembers(), familyService.getInvitations()])
+            .then(([p, m, invites]) => {
                 setProfile(p)
                 setMembers(m.map((member) => ({ ...member, membership: member.membership || p.membership })))
+                setInvitations(invites)
             })
             .catch(() => setError(true))
             .finally(() => setLoading(false))
@@ -69,8 +70,8 @@ export default function ConsumerFamilyPage() {
       familyCards: profile.familyCardLimit ?? 0,
       friendCards: profile.friendCardLimit ?? 0,
     }
-    const familyUsed = members.filter((m) => m.kind === 'Family').length
-    const friendUsed = members.filter((m) => m.kind === 'Friend').length
+    const familyUsed = members.filter((m) => m.kind === 'Family').length + invitations.filter((i) => i.kind !== 'Friend').length
+    const friendUsed = members.filter((m) => m.kind === 'Friend').length + invitations.filter((i) => i.kind === 'Friend').length
     const familyRemaining = Math.max(0, entitlements.familyCards - familyUsed)
     const friendRemaining = Math.max(0, entitlements.friendCards - friendUsed)
     const atLimit = familyRemaining <= 0 && friendRemaining <= 0
@@ -82,8 +83,19 @@ export default function ConsumerFamilyPage() {
         })
     }
 
-    const handleShareCreated = (member: FamilyCardMember) => {
-        setShareTarget(member)
+    const handleInvitationCreated = (invitation: FamilyInvitation) => {
+        setInvitations((prev) => [invitation, ...prev.filter((item) => item.id !== invitation.id)])
+    }
+
+    const handleRevokeInvitation = async (invitation: FamilyInvitation) => {
+        if (!window.confirm(`Revoke the invitation for ${invitation.name}?`)) return
+        try {
+            await familyService.revokeInvitation(invitation.id)
+            setInvitations((prev) => prev.filter((item) => item.id !== invitation.id))
+            toast.success('Invitation revoked')
+        } catch {
+            toast.error('Could not revoke the invitation')
+        }
     }
 
     const handleRemove = (id: string) => {
@@ -103,6 +115,44 @@ export default function ConsumerFamilyPage() {
                 <MembershipSummaryCard profile={profile} familyUsed={familyUsed} friendUsed={friendUsed} />
                 <OwnerCard profile={profile} />
             </div>
+
+            {invitations.length > 0 && (
+                <section>
+                    <div className="flex items-center justify-between mb-3">
+                        <h2 className="text-base font-bold text-gray-900 dark:text-white">Pending invitations</h2>
+                        <span className="text-xs font-semibold text-gray-400 dark:text-gray-500">{invitations.length} waiting</span>
+                    </div>
+                    <div className="space-y-3">
+                        {invitations.map((invitation) => (
+                            <div key={invitation.id} className="rounded-2xl border border-amber-100 bg-amber-50/60 p-4 dark:border-amber-500/20 dark:bg-amber-500/5">
+                                <div className="flex items-start justify-between gap-3">
+                                    <div className="min-w-0">
+                                        <p className="truncate text-sm font-bold text-gray-900 dark:text-white">{invitation.name}</p>
+                                        <p className="truncate text-xs text-gray-500 dark:text-gray-400">{invitation.email}</p>
+                                        <p className="mt-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                                            {invitation.relationship} · {invitation.kind} · pending
+                                        </p>
+                                    </div>
+                                    <div className="flex shrink-0 gap-2">
+                                        <button
+                                            onClick={() => navigator.clipboard.writeText(invitation.invite_url).then(() => toast.success('Invite link copied')).catch(() => toast.error('Could not copy link'))}
+                                            className="rounded-lg bg-white px-2.5 py-1.5 text-[11px] font-bold text-gray-700 dark:bg-gray-800 dark:text-gray-200"
+                                        >
+                                            Copy link
+                                        </button>
+                                        <button
+                                            onClick={() => handleRevokeInvitation(invitation)}
+                                            className="rounded-lg bg-red-50 px-2.5 py-1.5 text-[11px] font-bold text-red-600 dark:bg-red-500/10"
+                                        >
+                                            Revoke
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </section>
+            )}
 
             <section>
                 <div className="flex items-center justify-between mb-3">
@@ -163,21 +213,20 @@ export default function ConsumerFamilyPage() {
                 </div>
             ) : (
                 <button
-                    onClick={() => navigate('/c/membership')}
+                    onClick={() => toast('Contact MCOM Support to increase your Family & Friends allowance.')}
                     className="w-full h-14 rounded-2xl bg-gradient-to-r from-accent-500 to-accent-600 text-white font-bold shadow-lg shadow-accent-500/20 flex items-center justify-center gap-2 active:scale-[0.99] transition-transform"
                 >
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
                     </svg>
-                    Ask Your Business for More Cards
+                    Ask MCOM Support for More Cards
                 </button>
             )}
 
             <AddFamilyMemberWizard
                 open={wizardOpen}
                 onClose={() => setWizardOpen(false)}
-                onCreated={handleUpsert}
-                onShareNow={handleShareCreated}
+                onCreated={handleInvitationCreated}
                 familyRemaining={familyRemaining}
                 friendRemaining={friendRemaining}
                 membership={profile.membership}

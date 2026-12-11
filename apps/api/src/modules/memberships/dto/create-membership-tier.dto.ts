@@ -34,4 +34,18 @@ export class CreateMembershipTierDto {
   @IsInt()
   @Min(0)
   sort_order?: number
+
+  @ApiPropertyOptional({ example: 5, description: 'Default family-card allowance for consumers on this level' })
+  @IsOptional()
+  @Transform(({ value }) => (value === undefined || value === '' ? undefined : Number(value)))
+  @IsInt()
+  @Min(0)
+  family_card_limit?: number
+
+  @ApiPropertyOptional({ example: 5, description: 'Default friend-card allowance for consumers on this level' })
+  @IsOptional()
+  @Transform(({ value }) => (value === undefined || value === '' ? undefined : Number(value)))
+  @IsInt()
+  @Min(0)
+  friend_card_limit?: number
 }

@@ -28,6 +28,14 @@ export class MembershipTier {
   @Column({ default: 'active' })
   status!: string
 
+  /* Default consumer Friends & Family allowance for this membership level.
+     Admin can override either value per consumer. */
+  @Column({ name: 'family_card_limit', type: 'integer', default: 0 })
+  familyCardLimit!: number
+
+  @Column({ name: 'friend_card_limit', type: 'integer', default: 0 })
+  friendCardLimit!: number
+
   @OneToMany(() => MembershipBenefit, (membershipBenefit) => membershipBenefit.tier)
   benefits!: MembershipBenefit[]
 

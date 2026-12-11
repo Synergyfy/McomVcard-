@@ -131,6 +131,9 @@ export default function ConsumerProfilePage() {
   const [newPlanWarning, setNewPlanWarning] = useState('')
   const [activityFilter, setActivityFilter] = useState('all')
   const [showUnlinkConfirm, setShowUnlinkConfirm] = useState(false)
+  const [familyLimit, setFamilyLimit] = useState('')
+  const [friendLimit, setFriendLimit] = useState('')
+  const [savingEntitlements, setSavingEntitlements] = useState(false)
 
   useEffect(() => {
     if (!id) return
@@ -161,7 +164,11 @@ export default function ConsumerProfilePage() {
           unallocatedEntitlements: 0,
           familyAllocations: 0,
           friendAllocations: 0,
+          family_card_limit: user.family_card_limit ?? null,
+          friend_card_limit: user.friend_card_limit ?? null,
         })
+        setFamilyLimit(user.family_card_limit == null ? '' : String(user.family_card_limit))
+        setFriendLimit(user.friend_card_limit == null ? '' : String(user.friend_card_limit))
       })
       .catch(() => setError(true))
       .finally(() => setLoading(false))
@@ -198,6 +205,28 @@ export default function ConsumerProfilePage() {
 
   const formatDate = (d: string) => d
   const lastActivity = c.recentActivity.length > 0 ? c.recentActivity[0].time : c.lastActivityAt
+
+  const saveFamilyAllowance = async () => {
+    setSavingEntitlements(true)
+    try {
+      const family = familyLimit.trim() === '' ? null : Number(familyLimit)
+      const friend = friendLimit.trim() === '' ? null : Number(friendLimit)
+      const updated = await adminService.updateUser(String(id), {
+        family_card_limit: family,
+        friend_card_limit: friend,
+      })
+      setConsumer((prev: any) => ({
+        ...prev,
+        family_card_limit: updated.family_card_limit ?? null,
+        friend_card_limit: updated.friend_card_limit ?? null,
+      }))
+      toast.success('Family & Friends allowance updated')
+    } catch {
+      toast.error('Could not update the allowance')
+    } finally {
+      setSavingEntitlements(false)
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -1472,6 +1501,52 @@ export default function ConsumerProfilePage() {
                   </div>
                 </div>
                 <p className="text-[10px] text-gray-500 dark:text-gray-400 mt-3 border-t border-gray-50 dark:border-gray-700 pt-2">Manage this consumer's membership level, card entitlements, additional card allocations, and associated benefits.</p>
+              </div>
+
+              {/* Admin-controlled Family & Friends allowance */}
+              <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                  <div>
+                    <h4 className="text-xs font-semibold text-gray-700 dark:text-gray-300">Family & Friends allowance</h4>
+                    <p className="text-[10px] text-gray-500 dark:text-gray-400 mt-1">
+                      Consumers do not buy plans. Leave a field blank to use the membership-level default; enter a number to override this consumer.
+                    </p>
+                  </div>
+                  <div className="flex items-end gap-2">
+                    <div>
+                      <label className="block text-[10px] font-medium text-gray-500 mb-1">Family cards</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={familyLimit}
+                        onChange={(event) => setFamilyLimit(event.target.value)}
+                        placeholder="Default"
+                        className="w-24 rounded-lg border border-gray-200 bg-white px-2.5 py-2 text-xs text-gray-900 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-medium text-gray-500 mb-1">Friend cards</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={friendLimit}
+                        onChange={(event) => setFriendLimit(event.target.value)}
+                        placeholder="Default"
+                        className="w-24 rounded-lg border border-gray-200 bg-white px-2.5 py-2 text-xs text-gray-900 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+                      />
+                    </div>
+                    <button
+                      onClick={saveFamilyAllowance}
+                      disabled={savingEntitlements}
+                      className="rounded-lg bg-orange-500 px-3 py-2 text-xs font-semibold text-white hover:bg-orange-600 disabled:opacity-50"
+                    >
+                      {savingEntitlements ? 'Saving…' : 'Save'}
+                    </button>
+                  </div>
+                </div>
+                <p className="text-[10px] text-gray-400 mt-2">
+                  Current override: family {c.family_card_limit == null ? 'membership default' : c.family_card_limit} · friends {c.friend_card_limit == null ? 'membership default' : c.friend_card_limit}
+                </p>
               </div>
 
               {/* Membership Summary */}

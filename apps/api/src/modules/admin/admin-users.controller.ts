@@ -31,9 +31,10 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard'
 import { RolesGuard } from '../roles/guards/roles.guard'
 import { Roles } from '../roles/decorators/roles.decorator'
 import { User } from '../users/entities/user.entity'
-import { IsIn, IsString, IsEmail, IsOptional, MinLength } from 'class-validator'
+import { IsIn, IsString, IsEmail, IsInt, IsOptional, Min, MinLength } from 'class-validator'
 import { ApiPropertyOptional } from '@nestjs/swagger'
 import { ApiResponse } from '../../lib/utils/api-response'
+import { CacheService } from '../../lib/cache/cache.service'
 import { AdminPaginatedQueryDto } from './dto/admin-paginated-query.dto'
 import { UserResponseDto } from '../../lib/utils/dto/user-response.dto'
 import { RolesService } from '../roles/roles.service'
@@ -164,6 +165,18 @@ class UpdateUserBodyDto {
   @IsOptional()
   @IsString()
   password_confirmation?: string
+
+  @ApiPropertyOptional({ example: 5, description: 'Admin override for family-card allowance (null clears the override)' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  family_card_limit?: number | null
+
+  @ApiPropertyOptional({ example: 5, description: 'Admin override for friend-card allowance (null clears the override)' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  friend_card_limit?: number | null
 }
 
 
@@ -179,6 +192,7 @@ export class AdminUsersController {
     private readonly userRepo: Repository<User>,
     private readonly rolesService: RolesService,
     private readonly jwtService: JwtService,
+    private readonly cache: CacheService,
   ) {}
 
 
@@ -336,6 +350,8 @@ export class AdminUsersController {
       is_verified: user.isVerified,
       created_at: user.createdAt,
       roles: roleNames,
+      family_card_limit: user.familyCardLimit ?? null,
+      friend_card_limit: user.friendCardLimit ?? null,
     }
 
     return ApiResponse.success(data, 'User retrieved', 200)
@@ -364,6 +380,8 @@ export class AdminUsersController {
     if (body.address !== undefined) user.address = body.address
     if (body.company_website !== undefined) user.companyWebsite = body.company_website
     if (body.status !== undefined) user.status = body.status
+    if (body.family_card_limit !== undefined) user.familyCardLimit = body.family_card_limit
+    if (body.friend_card_limit !== undefined) user.friendCardLimit = body.friend_card_limit
 
     if (body.password !== undefined) {
       if (body.password !== body.password_confirmation) {
@@ -373,6 +391,14 @@ export class AdminUsersController {
     }
 
     const saved = await this.userRepo.save(user)
+
+    if (body.family_card_limit !== undefined || body.friend_card_limit !== undefined) {
+      await Promise.all([
+        this.cache.del(`consumer:${saved.id}:profile`),
+        this.cache.del(`consumer:${saved.id}:dashboard`),
+      ])
+    }
+
     const roles = await this.rolesService.getRoleNamesForUser(saved.id)
 
     return ApiResponse.success(
@@ -389,6 +415,8 @@ export class AdminUsersController {
         is_verified: saved.isVerified,
         created_at: saved.createdAt,
         roles,
+        family_card_limit: saved.familyCardLimit ?? null,
+        friend_card_limit: saved.friendCardLimit ?? null,
       },
       'User updated',
       200,

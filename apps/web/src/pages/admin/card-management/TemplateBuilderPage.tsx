@@ -3600,13 +3600,14 @@ function SectionLockGate({ section, protection }: {
   )
 }
 
-export function VCardPhoneContent({ sections, centres, interactive, selected, onSelect, protection }: {
+export function VCardPhoneContent({ sections, centres, interactive, selected, onSelect, protection, onBookAppointment }: {
   sections: SectionState[]
   centres?: Record<string, CentreConfig>
   interactive?: boolean
   selected?: string | null
   onSelect?: (uid: string | null) => void
   protection?: { enabled: boolean; password: string; hint: string; sections: string[] }
+  onBookAppointment?: () => void
 }) {
   const banner = sections.find(s => s.schemaId === 'banner' && s.enabled)
   const profile = sections.find(s => s.schemaId === 'profile' && s.enabled)
@@ -3829,7 +3830,7 @@ export function VCardPhoneContent({ sections, centres, interactive, selected, on
                     {isProtected ? (
                       <SectionLockGate section={section} protection={protection} />
                     ) : (
-                      <PreviewSection def={def} section={section} />
+                      <PreviewSection def={def} section={section} onBookAppointment={onBookAppointment} />
                     )}
                   </div>
                 )
@@ -4005,7 +4006,7 @@ function PreviewCentreContent({ centre }: { centre: CentreConfig }) {
   return renderItems()
 }
 
-function PreviewSection({ def, section }: { def: SectionDef; section: SectionState }) {
+function PreviewSection({ def, section, onBookAppointment }: { def: SectionDef; section: SectionState; onBookAppointment?: () => void }) {
   const title = section.values.heading || section.name
   const order = resolveSectionOrder(def, section)
   const bodyToken = def.id === 'qr' || def.id === 'countdown'
@@ -4025,13 +4026,13 @@ function PreviewSection({ def, section }: { def: SectionDef; section: SectionSta
       {beforeBlocks.length > 0 && (
         <PreviewCustomBlocks blocks={beforeBlocks} fontSize={section.fontSize} variant="standalone" />
       )}
-      {renderSectionBody(def, section, title, baseCard)}
+      {renderSectionBody(def, section, title, baseCard, onBookAppointment)}
       <PreviewCustomBlocks blocks={afterBlocks} fontSize={section.fontSize} />
     </div>
   )
 }
 
-function renderSectionBody(def: SectionDef, section: SectionState, title: string, baseCard: string) {
+function renderSectionBody(def: SectionDef, section: SectionState, title: string, baseCard: string, onBookAppointment?: () => void) {
   const scale = (section.fontSize ?? 100) / 100
   const ts = (px: number) => `${Math.round(px * scale)}px`
   switch (def.id) {
@@ -4075,6 +4076,20 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
       )
     }
     case 'appointment':
+      return (
+        <div className={baseCard}>
+          <p style={{ fontSize: ts(10) }} className="font-bold text-gray-700 dark:text-gray-200 mb-1">{title}</p>
+          <button
+            type="button"
+            onClick={onBookAppointment ? (event) => { event.stopPropagation(); onBookAppointment() } : undefined}
+            disabled={!onBookAppointment}
+            style={{ fontSize: ts(8) }}
+            className="w-full h-6 rounded-md bg-orange-500 text-white flex items-center justify-center font-semibold disabled:cursor-default"
+          >
+            {section.values.button || 'Request Appointment'}
+          </button>
+        </div>
+      )
     case 'contactForm':
       return (
         <div className={baseCard}>

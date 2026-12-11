@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common'
 import { TypeOrmModule } from '@nestjs/typeorm'
 import { AuthModule } from '../auth/auth.module'
+import { AppointmentsModule } from '../appointments/appointments.module'
 import { UsersModule } from '../users/users.module'
 import { RolesModule } from '../roles/roles.module'
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module'
@@ -13,6 +14,7 @@ import { CardCentreControl } from '../cards/entities/card-centre-control.entity'
 import { Template } from '../cards/entities/template.entity'
 import { ChildCard } from '../child-cards/entities/child-card.entity'
 import { Membership } from '../memberships/entities/membership.entity'
+import { MembershipTier } from '../memberships/entities/membership-tier.entity'
 import { SubscribedPlan } from '../subscriptions/entities/subscribed-plan.entity'
 import { Wallet } from '../finance/entities/wallet.entity'
 import { WalletTransaction } from '../finance/entities/wallet-transaction.entity'
@@ -27,12 +29,14 @@ import { Appointment } from '../appointments/entities/appointment.entity'
 import { Campaign } from '../campaigns/entities/campaign.entity'
 import { Offer } from '../campaigns/entities/offer.entity'
 import { ConsumerWishlistItem } from './entities/consumer-wishlist-item.entity'
+import { FamilyInvitation } from './entities/family-invitation.entity'
 import { ConsumerController } from './consumer.controller'
 import { ConsumerService } from './consumer.service'
 
 @Module({
   imports: [
     AuthModule,
+    AppointmentsModule,
     UsersModule,
     RolesModule,
     SubscriptionsModule,
@@ -46,6 +50,7 @@ import { ConsumerService } from './consumer.service'
       Template,
       ChildCard,
       Membership,
+      MembershipTier,
       SubscribedPlan,
       Wallet,
       WalletTransaction,
@@ -60,6 +65,7 @@ import { ConsumerService } from './consumer.service'
       Campaign,
       Offer,
       ConsumerWishlistItem,
+      FamilyInvitation,
     ]),
   ],
   controllers: [ConsumerController],

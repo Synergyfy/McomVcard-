@@ -1,15 +1,15 @@
 import { useState } from 'react'
+import toast from 'react-hot-toast'
 import BottomSheet from '../../business/primitives/BottomSheet'
 import FamilyAvatar from './FamilyAvatar'
 import FamilyQrCode from './FamilyQrCode'
 import { familyService, kindFromRelationship } from '../../../services/familyCards'
-import type { FamilyCardMember } from '../../../services/familyCards'
+import type { FamilyInvitation } from '../../../services/consumer'
 
 interface AddFamilyMemberWizardProps {
     open: boolean
     onClose: () => void
-    onCreated: (member: FamilyCardMember) => void
-    onShareNow: (member: FamilyCardMember) => void
+    onCreated: (invitation: FamilyInvitation) => void
     familyRemaining: number
     friendRemaining: number
     membership: string
@@ -243,20 +243,30 @@ function PreviewStep({ name, phone, relationship, avatar }: { name: string; phon
 function CreateStep() {
     return (
         <div className="text-center">
-            <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">Everything looks good. Create this card now.</p>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">Everything looks good. Send this invitation now.</p>
             <div className="rounded-2xl bg-gray-50 dark:bg-gray-800/60 p-4 flex gap-3 text-left">
                 <svg className="w-5 h-5 shrink-0 text-accent-500 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
                 <p className="text-sm text-gray-500 dark:text-gray-400">
-                    Your membership allowance will be updated. You can share the card right after.
+                    They will receive an invitation link. The card is created when they accept it.
                 </p>
             </div>
         </div>
     )
 }
 
-function ShareStep({ member, onShareNow, onClose }: { member: FamilyCardMember | null; onShareNow: () => void; onClose: () => void }) {
+function ShareStep({ invitation, onClose }: { invitation: FamilyInvitation | null; onClose: () => void }) {
+    const copyLink = async () => {
+        if (!invitation) return
+        try {
+            await navigator.clipboard.writeText(invitation.invite_url)
+            toast.success('Invitation link copied')
+        } catch {
+            toast.error('Could not copy the invitation link')
+        }
+    }
+
     return (
         <div className="text-center">
             <div className="mx-auto w-20 h-20 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center mb-4 animate-fadeIn">
@@ -264,33 +274,33 @@ function ShareStep({ member, onShareNow, onClose }: { member: FamilyCardMember |
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
             </div>
-            <h3 className="text-xl font-extrabold text-gray-900 dark:text-white">Card Created!</h3>
+            <h3 className="text-xl font-extrabold text-gray-900 dark:text-white">Invitation sent!</h3>
             <p className="text-sm text-gray-500 dark:text-gray-400 mt-2">
-                <span className="font-semibold text-gray-800 dark:text-gray-200">{member?.name}</span>'s card is ready to share.
+                <span className="font-semibold text-gray-800 dark:text-gray-200">{invitation?.name}</span> can accept the invitation with their MCOM account.
             </p>
-            <p className="text-sm font-semibold text-gray-700 dark:text-gray-300 mt-4 mb-5">Share this card now?</p>
-            <div className="space-y-2.5">
+            <p className="text-xs text-gray-400 mt-1 break-all">{invitation?.email}</p>
+            <div className="space-y-2.5 mt-5">
                 <button
-                    onClick={onShareNow}
+                    onClick={copyLink}
                     className="w-full h-12 rounded-2xl bg-accent-500 text-white font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
                 >
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
                     </svg>
-                    Share Now
+                    Copy invitation link
                 </button>
                 <button
                     onClick={onClose}
                     className="w-full h-12 rounded-2xl border border-gray-200 dark:border-gray-700 font-semibold text-gray-600 dark:text-gray-300 active:scale-[0.98] transition-transform"
                 >
-                    Later
+                    Done
                 </button>
             </div>
         </div>
     )
 }
 
-export default function AddFamilyMemberWizard({ open, onClose, onCreated, onShareNow, familyRemaining, friendRemaining, membership }: AddFamilyMemberWizardProps) {
+export default function AddFamilyMemberWizard({ open, onClose, onCreated, familyRemaining, friendRemaining, membership }: AddFamilyMemberWizardProps) {
     const [step, setStep] = useState(1)
     const [relationship, setRelationship] = useState('')
     const [name, setName] = useState('')
@@ -298,7 +308,7 @@ export default function AddFamilyMemberWizard({ open, onClose, onCreated, onShar
     const [email, setEmail] = useState('')
     const [dob, setDob] = useState('')
     const [avatar, setAvatar] = useState({ emoji: '😀', gradient: AVATAR_GRADIENTS[0] })
-    const [created, setCreated] = useState<FamilyCardMember | null>(null)
+    const [created, setCreated] = useState<FamilyInvitation | null>(null)
     const [creating, setCreating] = useState(false)
     const [error, setError] = useState<string | null>(null)
 
@@ -309,7 +319,8 @@ export default function AddFamilyMemberWizard({ open, onClose, onCreated, onShar
     const kindAtLimit = !!selectedKind && kindRemaining <= 0
 
     const validStep1 = relationship !== ''
-    const validStep2 = name.trim() !== '' && phone.trim() !== ''
+    const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+    const validStep2 = name.trim() !== '' && emailValid
     const canCreate = validStep1 && validStep2 && !kindAtLimit
 
     const handleClose = () => {
@@ -331,7 +342,7 @@ export default function AddFamilyMemberWizard({ open, onClose, onCreated, onShar
         setCreating(true)
         setError(null)
         try {
-            const member = await familyService.addMember({
+            const invitation = await familyService.inviteMember({
                 name,
                 relationship,
                 kind: kindFromRelationship(relationship),
@@ -340,19 +351,14 @@ export default function AddFamilyMemberWizard({ open, onClose, onCreated, onShar
                 dob,
                 avatar,
             })
-            setCreated(member)
+            setCreated(invitation)
             setStep(5)
-            onCreated(member)
+            onCreated(invitation)
         } catch (err: any) {
-            setError(err?.message || "We couldn't create this card. Please try again.")
+            setError(err?.response?.data?.message || err?.message || "We couldn't send this invitation. Please try again.")
         } finally {
             setCreating(false)
         }
-    }
-
-    const handleShareNow = () => {
-        handleClose()
-        if (created) onShareNow(created)
     }
 
     return (
@@ -385,7 +391,7 @@ export default function AddFamilyMemberWizard({ open, onClose, onCreated, onShar
             )}
             {step === 3 && <PreviewStep name={name} phone={phone} relationship={relationship} avatar={avatar} />}
             {step === 4 && <CreateStep />}
-            {step === 5 && <ShareStep member={created} onShareNow={handleShareNow} onClose={handleClose} />}
+            {step === 5 && <ShareStep invitation={created} onClose={handleClose} />}
 
             {error && (
                 <div className="mt-4 flex items-center gap-2 rounded-2xl bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-800 px-4 py-3">
@@ -402,7 +408,7 @@ export default function AddFamilyMemberWizard({ open, onClose, onCreated, onShar
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
                     </svg>
                     <p className="text-xs font-semibold text-amber-700 dark:text-amber-400 leading-snug">
-                        You've reached your {selectedKind === 'Friend' ? 'friend' : 'family'} card limit for {membership}. Ask the business that issued your card to increase your allowance.
+                        You've reached your {selectedKind === 'Friend' ? 'friend' : 'family'} card limit for {membership}. Ask MCOM Support to increase your allowance.
                     </p>
                 </div>
             )}
@@ -441,7 +447,7 @@ export default function AddFamilyMemberWizard({ open, onClose, onCreated, onShar
                             disabled={!canCreate || creating}
                             className="flex-1 h-12 rounded-2xl bg-accent-500 text-white font-bold disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98] transition-transform"
                         >
-                            {creating ? 'Creating…' : 'Create Card'}
+                            {creating ? 'Sending…' : 'Send Invitation'}
                         </button>
                     )}
                 </div>

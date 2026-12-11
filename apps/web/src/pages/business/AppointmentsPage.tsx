@@ -3,6 +3,7 @@ import { Helmet } from 'react-helmet-async'
 import toast from 'react-hot-toast'
 import BottomSheet from '../../components/business/primitives/BottomSheet'
 import InfoTooltip from '../../components/common/InfoTooltip'
+import AppointmentBookingSettings from './AppointmentBookingSettings'
 import { businessService, type AppointmentItem, type Business, type BusinessService } from '../../services/businessApi'
 
 type Filter = 'all' | 'pending' | 'confirmed' | 'completed' | 'cancelled'
@@ -33,6 +34,10 @@ export default function AppointmentsPage() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [showBooking, setShowBooking] = useState(false)
+  const [showSettings, setShowSettings] = useState(false)
+  const [rescheduleTarget, setRescheduleTarget] = useState<AppointmentItem | null>(null)
+  const [rescheduleForm, setRescheduleForm] = useState({ date: todayIso(), time: '10:00' })
+  const [rescheduling, setRescheduling] = useState(false)
   const [form, setForm] = useState({ customer: '', email: '', phone: '', serviceId: '', date: todayIso(), time: '10:00', paid: false })
   const [errors, setErrors] = useState<Record<string, string>>({})
 
@@ -70,6 +75,45 @@ export default function AppointmentsPage() {
     if (!updated) { toast.error('Could not update appointment'); return }
     setAppointments((prev) => prev.map((x) => x.id === a.id ? updated : x))
     toast.success(`Appointment ${next}`)
+  }
+
+  const cancelAppointment = async (a: AppointmentItem) => {
+    if (!window.confirm(`Cancel the appointment with ${a.customer_name}?`)) return
+    const updated = await businessService.updateAppointmentStatus(a.id, { status: 'cancelled' })
+    if (!updated) { toast.error('Could not cancel the appointment'); return }
+    setAppointments((prev) => prev.map((x) => (x.id === a.id ? updated : x)))
+    toast.success('Appointment cancelled')
+  }
+
+  const openReschedule = (a: AppointmentItem) => {
+    setRescheduleTarget(a)
+    setRescheduleForm({ date: a.date, time: a.start_time.slice(0, 5) })
+  }
+
+  const handleReschedule = async () => {
+    if (!rescheduleTarget) return
+    if (!rescheduleForm.date || !rescheduleForm.time) { toast.error('Choose a new date and time'); return }
+
+    setRescheduling(true)
+    try {
+      const updated = await businessService.rescheduleAppointment(rescheduleTarget.id, {
+        date: rescheduleForm.date,
+        start_time: rescheduleForm.time,
+      })
+      if (!updated) { toast.error('That slot is not available. Choose another time.'); return }
+      setAppointments((prev) => prev.map((x) => (x.id === updated.id ? updated : x)))
+      setRescheduleTarget(null)
+      toast.success('Appointment rescheduled')
+    } finally {
+      setRescheduling(false)
+    }
+  }
+
+  const reloadAppointments = async () => {
+    if (!business) return
+    const [list, svc] = await Promise.all([businessService.getAppointments(business.id), businessService.getServices(business.id)])
+    setAppointments(list)
+    setServices(svc)
   }
 
   const validate = () => {
@@ -114,7 +158,10 @@ export default function AppointmentsPage() {
       <Helmet><title>Appointments - MCOMVCard</title></Helmet>
       <div className="flex items-end justify-between gap-3">
         <div><h1 className="text-2xl font-bold text-gray-900 dark:text-white">Appointments</h1><p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Today's schedule at a glance.</p></div>
-        <button onClick={() => setShowBooking(true)} className="shrink-0 px-4 py-2.5 min-h-[44px] rounded-xl bg-gradient-to-br from-orange-500 to-orange-600 text-white text-sm font-bold shadow-md">+ New Booking</button>
+        <div className="flex shrink-0 gap-2">
+          <button onClick={() => setShowSettings(true)} className="px-3.5 py-2.5 min-h-[44px] rounded-xl bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 text-sm font-bold">Settings</button>
+          <button onClick={() => setShowBooking(true)} className="px-4 py-2.5 min-h-[44px] rounded-xl bg-gradient-to-br from-orange-500 to-orange-600 text-white text-sm font-bold shadow-md">+ New Booking</button>
+        </div>
       </div>
 
       <div className="flex gap-2 overflow-x-auto -mx-4 px-4">
@@ -140,9 +187,15 @@ export default function AppointmentsPage() {
               </div>
               <span className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-semibold capitalize ${statusStyles[a.status] ?? statusStyles.pending}`}>{a.status}</span>
             </div>
-            <div className="mt-3 flex gap-2">
-              <button onClick={() => togglePaid(a)} className={`flex-1 py-2.5 min-h-[44px] rounded-xl text-xs font-bold ${a.is_paid ? 'bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600' : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200'}`}>{a.is_paid ? 'Paid' : 'Mark Paid'}</button>
-              {a.status !== 'cancelled' && a.status !== 'completed' && <button onClick={() => advanceStatus(a)} className="flex-1 py-2.5 min-h-[44px] rounded-xl bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 text-xs font-bold">{a.status === 'confirmed' ? 'Complete' : 'Confirm'}</button>}
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button onClick={() => togglePaid(a)} className={`py-2.5 min-h-[44px] rounded-xl text-xs font-bold ${a.is_paid ? 'bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600' : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200'}`}>{a.is_paid ? 'Paid' : 'Mark Paid'}</button>
+              {a.status !== 'cancelled' && a.status !== 'completed' && (
+                <>
+                  <button onClick={() => advanceStatus(a)} className="py-2.5 min-h-[44px] rounded-xl bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 text-xs font-bold">{a.status === 'confirmed' ? 'Complete' : 'Confirm'}</button>
+                  <button onClick={() => openReschedule(a)} className="py-2.5 min-h-[44px] rounded-xl bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 text-xs font-bold">Reschedule</button>
+                  <button onClick={() => cancelAppointment(a)} className="py-2.5 min-h-[44px] rounded-xl bg-rose-50 dark:bg-rose-900/20 text-rose-600 text-xs font-bold">Cancel</button>
+                </>
+              )}
             </div>
           </div>
         ))}
@@ -190,6 +243,35 @@ export default function AppointmentsPage() {
           </div>
         </div>
       </BottomSheet>
+
+      <BottomSheet open={Boolean(rescheduleTarget)} onClose={() => setRescheduleTarget(null)} title={`Reschedule ${rescheduleTarget?.customer_name ?? ''}`}>
+        <div className="space-y-4">
+          <p className="text-sm text-gray-500 dark:text-gray-400">Move this appointment to a time that fits your availability.</p>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-gray-500 dark:text-gray-400">New date</label>
+              <input type="date" value={rescheduleForm.date} min={todayIso()} onChange={(e) => setRescheduleForm({ ...rescheduleForm, date: e.target.value })} className={inputCls} />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-gray-500 dark:text-gray-400">New time</label>
+              <input type="time" value={rescheduleForm.time} onChange={(e) => setRescheduleForm({ ...rescheduleForm, time: e.target.value })} className={inputCls} />
+            </div>
+          </div>
+          <div className="flex gap-2 pt-1">
+            <button onClick={() => setRescheduleTarget(null)} className="flex-1 py-3 min-h-[46px] rounded-xl bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 text-sm font-bold">Cancel</button>
+            <button onClick={handleReschedule} disabled={rescheduling} className="flex-1 py-3 min-h-[46px] rounded-xl bg-gradient-to-br from-orange-500 to-orange-600 text-white text-sm font-bold shadow-md disabled:opacity-50">{rescheduling ? 'Moving…' : 'Reschedule'}</button>
+          </div>
+        </div>
+      </BottomSheet>
+
+      {business && (
+        <AppointmentBookingSettings
+          open={showSettings}
+          onClose={() => setShowSettings(false)}
+          businessId={business.id}
+          onSaved={reloadAppointments}
+        />
+      )}
     </div>
   )
 }

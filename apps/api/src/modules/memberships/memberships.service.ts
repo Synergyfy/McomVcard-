@@ -35,6 +35,8 @@ export class MembershipsService {
         discountType: dto.discount_type ?? 'percentage',
         discountValue: dto.discount_value ?? 0,
         sortOrder: dto.sort_order ?? 0,
+        familyCardLimit: dto.family_card_limit ?? 0,
+        friendCardLimit: dto.friend_card_limit ?? 0,
         status: 'active',
       }),
     )
@@ -76,6 +78,8 @@ export class MembershipsService {
     if (dto.discount_type !== undefined) patch.discountType = dto.discount_type
     if (dto.discount_value !== undefined) patch.discountValue = dto.discount_value
     if (dto.sort_order !== undefined) patch.sortOrder = dto.sort_order
+    if (dto.family_card_limit !== undefined) patch.familyCardLimit = dto.family_card_limit
+    if (dto.friend_card_limit !== undefined) patch.friendCardLimit = dto.friend_card_limit
 
     await this.tiersRepo.update({ id }, patch as any)
 

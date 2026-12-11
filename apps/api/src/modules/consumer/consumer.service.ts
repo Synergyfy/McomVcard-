@@ -3,6 +3,9 @@ import { InjectRepository } from '@nestjs/typeorm'
 import { IsNull, Repository } from 'typeorm'
 import { UsersService } from '../users/users.service'
 import { User } from '../users/entities/user.entity'
+import { MembershipTier } from '../memberships/entities/membership-tier.entity'
+import { FamilyInvitation } from './entities/family-invitation.entity'
+import { CreateFamilyInvitationDto } from './dto/family-invitation.dto'
 import { randomBytes } from 'crypto'
 import { Card, CardAudience, CardProduct, CardType } from '../cards/entities/card.entity'
 import { CardSection } from '../cards/entities/card-section.entity'
@@ -79,6 +82,8 @@ export class ConsumerService {
     @InjectRepository(Template) private readonly templatesRepo: Repository<Template>,
     @InjectRepository(ChildCard) private readonly childCardsRepo: Repository<ChildCard>,
     @InjectRepository(Membership) private readonly membershipsRepo: Repository<Membership>,
+    @InjectRepository(MembershipTier) private readonly membershipTiersRepo: Repository<MembershipTier>,
+    @InjectRepository(FamilyInvitation) private readonly familyInvitationsRepo: Repository<FamilyInvitation>,
     @InjectRepository(SubscribedPlan) private readonly subscribedPlansRepo: Repository<SubscribedPlan>,
     @InjectRepository(Wallet) private readonly walletsRepo: Repository<Wallet>,
     @InjectRepository(WalletTransaction) private readonly walletTxRepo: Repository<WalletTransaction>,
@@ -183,25 +188,13 @@ export class ConsumerService {
 
     const activeMembership = memberships.find((m) => m.status === 'active') ?? memberships[0] ?? null
     const plan = subscription?.plan ?? null
-    const planConfig = (plan?.configuration ?? null) as {
-      quotas?: Record<string, number | boolean>
-      featureFlags?: Record<string, boolean>
-    } | null
-    const quotas = planConfig?.quotas ?? {}
     const primary = cards[0] ?? null
     const familyMembers = childCards.filter((c) => String(c.relationship ?? '').toLowerCase() !== 'friend')
     const friendMembers = childCards.filter((c) => String(c.relationship ?? '').toLowerCase() === 'friend')
 
-    const quotaNumber = (...keys: string[]) => {
-      for (const key of keys) {
-        const raw = quotas[key]
-        if (typeof raw === 'number' && Number.isFinite(raw)) return raw
-      }
-      return 0
-    }
-
-    const familyQuota = quotaNumber('familyCards', 'family_cards', 'maxFamilyCards')
-    const friendQuota = quotaNumber('friendCards', 'friend_cards', 'maxFriendCards')
+    const entitlements = await this.resolveFamilyEntitlements(user, memberships)
+    const familyQuota = entitlements.familyCards
+    const friendQuota = entitlements.friendCards
     const additionalEntitlements = familyQuota + friendQuota
 
     const membershipName =
@@ -1105,6 +1098,262 @@ export class ConsumerService {
       status: String(card.status) === 'active' ? 'Active' : 'Inactive',
       availableUntil: '',
     }))
+  }
+
+  /* Consumers do not buy plans. The allowance comes from the Admin-set
+     per-consumer override first, then the assigned membership tier default. */
+  private async resolveFamilyEntitlements(user: User, memberships?: Membership[]) {
+    const list = memberships ?? await this.membershipsRepo.find({
+      where: { userId: user.id },
+      relations: { tier: true },
+      order: { createdAt: 'DESC' },
+    })
+
+    let tier: MembershipTier | null = list.find((membership) => membership.status === 'active')?.tier ?? list[0]?.tier ?? null
+
+    if (!tier) {
+      const level = String(user.mcomMembershipLevel ?? user.mcomMembershipTier ?? '').trim()
+      if (level) {
+        tier = await this.membershipTiersRepo
+          .createQueryBuilder('tier')
+          .where('LOWER(tier.name) = LOWER(:level)', { level })
+          .getOne()
+      }
+    }
+
+    const familyDefault = tier?.familyCardLimit ?? 0
+    const friendDefault = tier?.friendCardLimit ?? 0
+    const familyCards = user.familyCardLimit ?? familyDefault
+    const friendCards = user.friendCardLimit ?? friendDefault
+
+    return {
+      familyCards: Math.max(0, Math.floor(familyCards)),
+      friendCards: Math.max(0, Math.floor(friendCards)),
+      source: user.familyCardLimit !== null || user.friendCardLimit !== null ? 'admin_override' : 'membership_default',
+      membershipLevel: tier?.name ?? user.mcomMembershipLevel ?? null,
+    }
+  }
+
+  private async familyUsage(userId: string, excludeInvitationId?: string) {
+    const [links, pending] = await Promise.all([
+      this.childCardsRepo.find({
+        where: { card: { ownerId: userId } },
+        relations: { child: true },
+      }),
+      this.familyInvitationsRepo.find({
+        where: { inviterUserId: userId, status: 'pending' },
+      }),
+    ])
+
+    const live = pending.filter(
+      (invitation) => invitation.id !== excludeInvitationId && invitation.expiresAt.getTime() > Date.now(),
+    )
+    const familyMembers = links.filter((link) => String(link.relationship ?? '').toLowerCase() !== 'friend').length
+    const friendMembers = links.filter((link) => String(link.relationship ?? '').toLowerCase() === 'friend').length
+    const familyPending = live.filter((invitation) => invitation.kind !== 'Friend').length
+    const friendPending = live.filter((invitation) => invitation.kind === 'Friend').length
+
+    return {
+      family: familyMembers + familyPending,
+      friend: friendMembers + friendPending,
+      members: links.length,
+    }
+  }
+
+  private invitationResponse(invitation: FamilyInvitation, inviterName?: string) {
+    return {
+      id: invitation.id,
+      name: invitation.name,
+      email: invitation.email,
+      phone: invitation.phone,
+      relationship: invitation.relationship,
+      kind: invitation.kind,
+      status: invitation.status,
+      token: invitation.token,
+      invite_url: this.familyInviteUrl(invitation.token),
+      expires_at: iso(invitation.expiresAt),
+      accepted_at: iso(invitation.acceptedAt),
+      created_at: iso(invitation.createdAt),
+      inviter_name: inviterName ?? null,
+    }
+  }
+
+  private familyInviteUrl(token: string) {
+    const base = String(process.env.WEB_PUBLIC_URL || process.env.API_PUBLIC_URL || 'http://localhost:9023')
+      .replace(/\/+$/, '')
+      .replace(/\/api$/, '')
+    return `${base}/family/invite/${token}`
+  }
+
+  async listFamilyInvitations(userId: string) {
+    const invitations = await this.familyInvitationsRepo.find({
+      where: { inviterUserId: userId, status: 'pending' },
+      order: { createdAt: 'DESC' },
+    })
+
+    return invitations
+      .filter((invitation) => invitation.expiresAt.getTime() > Date.now())
+      .map((invitation) => this.invitationResponse(invitation))
+  }
+
+  async createFamilyInvitation(userId: string, dto: CreateFamilyInvitationDto) {
+    const user = await this.requireUser(userId)
+    const email = dto.email.trim().toLowerCase()
+
+    if (email === user.email.trim().toLowerCase()) {
+      throw new BadRequestException('You cannot invite your own email address')
+    }
+
+    const primaryCard = await this.cardsRepo.findOne({ where: { ownerId: userId }, order: { createdAt: 'ASC' } })
+    if (!primaryCard) {
+      throw new BadRequestException('You need a card before you can invite a family member or friend')
+    }
+
+    const kind = dto.kind ?? (dto.relationship.trim().toLowerCase() === 'friend' ? 'Friend' : 'Family')
+    const entitlements = await this.resolveFamilyEntitlements(user)
+    const usage = await this.familyUsage(userId)
+    const limit = kind === 'Friend' ? entitlements.friendCards : entitlements.familyCards
+    const used = kind === 'Friend' ? usage.friend : usage.family
+
+    if (used >= limit) {
+      throw new BadRequestException(
+        kind === 'Friend'
+          ? `Your friend-card allowance is used up (${used} of ${limit}). Contact MCOM Support to increase it.`
+          : `Your family-card allowance is used up (${used} of ${limit}). Contact MCOM Support to increase it.`,
+      )
+    }
+
+    const duplicate = await this.familyInvitationsRepo
+      .createQueryBuilder('invitation')
+      .where('invitation.inviter_user_id = :userId', { userId })
+      .andWhere('LOWER(invitation.email) = :email', { email })
+      .andWhere('invitation.status = :status', { status: 'pending' })
+      .andWhere('invitation.expires_at > now()')
+      .getOne()
+
+    if (duplicate) {
+      throw new BadRequestException('An invitation is already pending for this email address')
+    }
+
+    const invitation = await this.familyInvitationsRepo.save(
+      this.familyInvitationsRepo.create({
+        inviterUserId: userId,
+        email,
+        name: dto.name.trim(),
+        phone: dto.phone?.trim() || null,
+        relationship: dto.relationship.trim(),
+        kind,
+        status: 'pending',
+        token: randomBytes(32).toString('hex'),
+        expiresAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
+      }),
+    )
+
+    const link = this.familyInviteUrl(invitation.token)
+    const inviterName = [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email
+
+    /* Email is best-effort: the invitation is valid even when mail is not
+       configured, and the consumer can copy the link from the dashboard. */
+    this.mail.sendMail({
+      to: invitation.email,
+      subject: `${inviterName} invited you to MCOM VCard`,
+      text: `${inviterName} invited you to join their Friends & Family on MCOM VCard.\n\nAccept the invitation: ${link}\n\nThis link expires in 14 days.`,
+      html: `<p>${inviterName} invited you to join their Friends &amp; Family on MCOM VCard.</p><p><a href="${link}">Accept the invitation</a></p><p>This link expires in 14 days.</p>`,
+    }).catch(() => undefined)
+
+    await this.invalidate(userId)
+    return this.invitationResponse(invitation, inviterName)
+  }
+
+  async revokeFamilyInvitation(userId: string, invitationId: string) {
+    const invitation = await this.familyInvitationsRepo.findOne({ where: { id: invitationId, inviterUserId: userId } })
+    if (!invitation) throw new NotFoundException('Invitation not found')
+    if (invitation.status === 'accepted') throw new BadRequestException('Accepted invitations cannot be revoked')
+
+    invitation.status = 'revoked'
+    await this.familyInvitationsRepo.save(invitation)
+    await this.invalidate(userId)
+    return { revoked: true }
+  }
+
+  async getFamilyInvitation(userId: string, token: string) {
+    const user = await this.requireUser(userId)
+    const invitation = await this.familyInvitationsRepo.findOne({
+      where: { token },
+      relations: { inviter: true },
+    })
+
+    if (!invitation) throw new NotFoundException('Invitation not found')
+    if (invitation.status !== 'pending') throw new BadRequestException('This invitation is no longer active')
+    if (invitation.expiresAt.getTime() <= Date.now()) throw new BadRequestException('This invitation has expired')
+
+    return {
+      ...this.invitationResponse(invitation, [invitation.inviter?.firstName, invitation.inviter?.lastName].filter(Boolean).join(' ') || invitation.inviter?.email),
+      can_accept: invitation.email.trim().toLowerCase() === user.email.trim().toLowerCase(),
+      signed_in_email: user.email,
+    }
+  }
+
+  async acceptFamilyInvitation(userId: string, token: string) {
+    const user = await this.requireUser(userId)
+    const invitation = await this.familyInvitationsRepo.findOne({ where: { token } })
+
+    if (!invitation) throw new NotFoundException('Invitation not found')
+    if (invitation.status !== 'pending') throw new BadRequestException('This invitation is no longer active')
+    if (invitation.expiresAt.getTime() <= Date.now()) throw new BadRequestException('This invitation has expired')
+
+    if (invitation.email.trim().toLowerCase() !== user.email.trim().toLowerCase()) {
+      throw new BadRequestException(`This invitation is for ${invitation.email}. Sign in with that account to accept it.`)
+    }
+
+    const inviter = await this.requireUser(invitation.inviterUserId)
+    const entitlements = await this.resolveFamilyEntitlements(inviter)
+    const usage = await this.familyUsage(inviter.id, invitation.id)
+    const limit = invitation.kind === 'Friend' ? entitlements.friendCards : entitlements.familyCards
+    const used = invitation.kind === 'Friend' ? usage.friend : usage.family
+
+    if (used >= limit) {
+      throw new BadRequestException('The inviter has no allowance left for this invitation. Ask them to contact MCOM Support.')
+    }
+
+    const primaryCard = await this.cardsRepo.findOne({
+      where: { ownerId: inviter.id },
+      order: { createdAt: 'ASC' },
+    })
+
+    if (!primaryCard) throw new BadRequestException('The inviter does not have a card to share yet')
+
+    const existing = await this.childCardsRepo.findOne({
+      where: { cardId: primaryCard.id, childId: user.id },
+    })
+
+    if (!existing) {
+      await this.childCardsRepo.save(
+        this.childCardsRepo.create({
+          cardId: primaryCard.id,
+          childId: user.id,
+          relationship: invitation.relationship,
+          canView: true,
+          canUseWallet: true,
+          canManage: false,
+          walletAllocation: 0,
+        }),
+      )
+    }
+
+    invitation.status = 'accepted'
+    invitation.acceptedBy = user.id
+    invitation.acceptedAt = new Date()
+    await this.familyInvitationsRepo.save(invitation)
+
+    await Promise.all([this.invalidate(inviter.id), this.invalidate(user.id)])
+
+    return {
+      accepted: true,
+      invitation: this.invitationResponse(invitation),
+      relationship: invitation.relationship,
+      inviter_name: [inviter.firstName, inviter.lastName].filter(Boolean).join(' ') || inviter.email,
+    }
   }
 
   private async requireUser(userId: string): Promise<User> {

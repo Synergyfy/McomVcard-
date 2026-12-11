@@ -1,6 +1,6 @@
 import api from './api'
 import { newIdempotencyKey } from './payments'
-import { consumerService } from './consumer'
+import { consumerService, type FamilyInvitation } from './consumer'
 
 export interface WishItem {
   id: string
@@ -177,40 +177,34 @@ export const familyService = {
     }
   },
 
-  async addMember(input: NewFamilyMemberInput): Promise<FamilyCardMember> {
-    const childUserId = await findUserByEmail(input.email || '')
-
-    // A family card is shared from the customer's primary card.
-    const cards = await consumerService.getSavedCards(1, 1)
-    const primaryCard = cards[0]
-    if (!primaryCard) {
-      throw new Error('You need a card before you can add a family member. Open My Cards to get one first.')
+  /**
+   * Invite a family member or friend by email.
+   *
+   * No MCOM account is required up front: the invitation stays pending until
+   * the recipient signs in through Central Hub and accepts it. The allowance is
+   * enforced by the API from the Admin-controlled consumer entitlement.
+   */
+  async inviteMember(input: NewFamilyMemberInput): Promise<FamilyInvitation> {
+    const email = (input.email || '').trim()
+    if (!email) {
+      throw new Error('Enter the family member’s email so we can send their invitation.')
     }
 
-    const res = await api.post('/child-cards', {
-      card_id: primaryCard.id,
-      child_id: childUserId,
+    return consumerService.createFamilyInvitation({
+      name: input.name.trim(),
+      email,
+      phone: input.phone.trim() || undefined,
       relationship: input.relationship,
-      can_view: true,
-      can_use_wallet: true,
-      can_manage: false,
-      wallet_allocation: 0,
+      kind: input.kind,
     })
-    const card = res.data?.data || res.data
+  },
 
-    return mapChildCardToMember({
-      ...card,
-      child: {
-        name: input.name,
-        email: input.email || '',
-        phone: input.phone,
-        dob: input.dob,
-        avatar_emoji: input.avatar.emoji,
-        avatar_gradient: input.avatar.gradient,
-      },
-      relationship: input.relationship,
-      recent_activity: [{ action: 'Card shared', time: 'Just now' }],
-    })
+  async getInvitations(): Promise<FamilyInvitation[]> {
+    return consumerService.getFamilyInvitations()
+  },
+
+  async revokeInvitation(id: string): Promise<void> {
+    return consumerService.revokeFamilyInvitation(id)
   },
 
   async updateMember(id: string, patch: Partial<Pick<FamilyCardMember, 'name' | 'relationship' | 'phone' | 'email' | 'dob' | 'avatar'>>): Promise<FamilyCardMember | undefined> {

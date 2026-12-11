@@ -104,6 +104,24 @@ export interface ConsumerBooking {
   created_at: string
 }
 
+export interface FamilyInvitation {
+  id: string
+  name: string
+  email: string
+  phone: string | null
+  relationship: string
+  kind: 'Family' | 'Friend'
+  status: 'pending' | 'accepted' | 'revoked' | 'expired'
+  token: string
+  invite_url: string
+  expires_at: string
+  accepted_at: string
+  created_at: string
+  inviter_name?: string | null
+  can_accept?: boolean
+  signed_in_email?: string
+}
+
 export interface ConsumerActivityItem {
   id?: string
   action: string
@@ -382,6 +400,40 @@ export const consumerService = {
   async getBookings(page = 1, limit = 100): Promise<Paginated<ConsumerBooking>> {
     const res = await api.get('/consumer/bookings', { params: { page, limit } })
     return unwrap<Paginated<ConsumerBooking>>(res)
+  },
+
+  async cancelBooking(id: string): Promise<ConsumerBooking> {
+    const res = await api.patch(`/consumer/bookings/${id}/cancel`)
+    return unwrap<ConsumerBooking>(res)
+  },
+
+  async rescheduleBooking(id: string, payload: { date: string; start_time: string }): Promise<ConsumerBooking> {
+    const res = await api.patch(`/consumer/bookings/${id}/reschedule`, payload)
+    return unwrap<ConsumerBooking>(res)
+  },
+
+  async getFamilyInvitations(): Promise<FamilyInvitation[]> {
+    const res = await api.get('/consumer/family-invitations')
+    return unwrap<FamilyInvitation[]>(res)
+  },
+
+  async createFamilyInvitation(payload: { name: string; email: string; phone?: string; relationship: string; kind: 'Family' | 'Friend' }): Promise<FamilyInvitation> {
+    const res = await api.post('/consumer/family-invitations', payload)
+    return unwrap<FamilyInvitation>(res)
+  },
+
+  async revokeFamilyInvitation(id: string): Promise<void> {
+    await api.delete(`/consumer/family-invitations/${id}`)
+  },
+
+  async getFamilyInvitationByToken(token: string): Promise<FamilyInvitation> {
+    const res = await api.get(`/consumer/family-invitations/token/${token}`)
+    return unwrap<FamilyInvitation>(res)
+  },
+
+  async acceptFamilyInvitation(token: string): Promise<{ accepted: boolean; relationship: string; inviter_name: string }> {
+    const res = await api.post(`/consumer/family-invitations/token/${token}/accept`)
+    return unwrap<{ accepted: boolean; relationship: string; inviter_name: string }>(res)
   },
 
   async getWishlist(): Promise<ConsumerWishItem[]> {
