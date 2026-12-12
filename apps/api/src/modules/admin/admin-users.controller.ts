@@ -352,6 +352,8 @@ export class AdminUsersController {
       roles: roleNames,
       family_card_limit: user.familyCardLimit ?? null,
       friend_card_limit: user.friendCardLimit ?? null,
+      membership_level: user.mcomMembershipLevel ?? null,
+      membership_status: user.mcomMembershipStatus ?? null,
     }
 
     return ApiResponse.success(data, 'User retrieved', 200)

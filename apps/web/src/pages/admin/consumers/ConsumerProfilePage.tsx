@@ -141,6 +141,9 @@ export default function ConsumerProfilePage() {
     setError(false)
     adminService.getUser(String(id))
       .then((user) => {
+        const familyLimitValue = user.family_card_limit ?? 0
+        const friendLimitValue = user.friend_card_limit ?? 0
+        const additionalEntitlements = familyLimitValue + friendLimitValue
         setConsumer({
           ...user,
           consumerId: user.id,
@@ -149,8 +152,8 @@ export default function ConsumerProfilePage() {
           joined: user.created_at || new Date().toISOString(),
           lastActivityAt: user.updated_at || new Date().toISOString(),
           recentActivity: [],
-          membership: 'Bronze',
-          membershipStatus: 'Active',
+          membership: user.membership_level || 'Not assigned',
+          membershipStatus: user.membership_status || 'Not assigned',
           vcardStatus: 'Not Assigned',
           cardStatus: 'Not Assigned',
           primaryIssuingBusiness: '—',
@@ -159,9 +162,33 @@ export default function ConsumerProfilePage() {
           registrationSource: 'Direct',
           stats: { scans: 0 },
           rewardHistory: [],
+          additionalCards: [],
+          cardActivity: [],
+          savedCards: [],
+          shareContent: [],
+          referrals: [],
+          cardAcquisitionMethod: '—',
+          cardCreated: '—',
+          cardUpdated: '—',
+          cardSource: 'MCOMVCard',
+          cardSourcePlatform: '—',
+          cardTemplate: '—',
+          centralUserId: '—',
+          location: '—',
+          eCardStatus: 'None',
+          eCardFaceValue: '',
+          eCardSource: '',
+          eCardId: '',
+          eCardIssueDate: '',
+          eCardExpiryDate: '',
+          qrStatus: 'Not issued',
+          qrId: '',
+          qrLastScanned: '',
+          qrUpdateFrequency: 'On change',
+          qrLastContentUpdate: '—',
           allocatedAdditionalCards: 0,
-          additionalEntitlements: 0,
-          unallocatedEntitlements: 0,
+          additionalEntitlements,
+          unallocatedEntitlements: additionalEntitlements,
           familyAllocations: 0,
           friendAllocations: 0,
           family_card_limit: user.family_card_limit ?? null,
@@ -215,11 +242,18 @@ export default function ConsumerProfilePage() {
         family_card_limit: family,
         friend_card_limit: friend,
       })
-      setConsumer((prev: any) => ({
-        ...prev,
-        family_card_limit: updated.family_card_limit ?? null,
-        friend_card_limit: updated.friend_card_limit ?? null,
-      }))
+      setConsumer((prev: any) => {
+        const nextFamily = updated.family_card_limit ?? 0
+        const nextFriend = updated.friend_card_limit ?? 0
+        const nextTotal = nextFamily + nextFriend
+        return {
+          ...prev,
+          family_card_limit: updated.family_card_limit ?? null,
+          friend_card_limit: updated.friend_card_limit ?? null,
+          additionalEntitlements: nextTotal,
+          unallocatedEntitlements: Math.max(nextTotal - (prev?.allocatedAdditionalCards ?? 0), 0),
+        }
+      })
       toast.success('Family & Friends allowance updated')
     } catch {
       toast.error('Could not update the allowance')
