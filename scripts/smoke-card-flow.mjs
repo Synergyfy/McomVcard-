@@ -67,6 +67,26 @@ async function login(path, email, password) {
   return data.token
 }
 
+/* Track everything this run created so repeated smoke runs do not fill the
+   business quota with test cards. Cleanup is best-effort. */
+const created = { cards: [], qrIds: [], templateId: null }
+let adminTokenForCleanup = null
+let ownerTokenForCleanup = null
+
+async function cleanup() {
+  const deletes = [
+    ...created.cards.map(id => request(`/cards/${id}`, { method: 'DELETE', token: ownerTokenForCleanup })),
+    ...created.qrIds.map(id => request(`/qr-codes/${id}`, { method: 'DELETE', token: ownerTokenForCleanup })),
+  ]
+  await Promise.allSettled(deletes)
+  if (created.templateId && adminTokenForCleanup) {
+    await request(`/admin/templates/${created.templateId}`, {
+      method: 'DELETE',
+      token: adminTokenForCleanup,
+    }).catch(() => undefined)
+  }
+}
+
 const smokeSections = [
   { schemaId: 'profile', name: 'Profile', enabled: true, values: { name: 'Smoke Test Studio', designation: 'Smoke test', description: 'Created by scripts/smoke-card-flow.mjs' }, items: {}, blocks: [] },
   { schemaId: 'contacts', name: 'Contact Cards', enabled: true, values: {}, items: { cards: [{ type: 'Email', label: 'Email', value: 'smoke@example.com' }] }, blocks: [] },
@@ -77,6 +97,8 @@ async function main() {
   console.log(`Smoke: ${API} -> ${WEB}`)
   const adminToken = await login('/admin/auth/login', env.adminEmail, env.adminPassword)
   const ownerToken = await login('/login', env.ownerEmail, env.ownerPassword)
+  adminTokenForCleanup = adminToken
+  ownerTokenForCleanup = ownerToken
 
   const businesses = await request('/users/me/businesses', { token: ownerToken })
   let business = businesses[0]
@@ -105,6 +127,7 @@ async function main() {
     },
   })
   pass(`admin published ${code}`)
+  created.templateId = template.id
 
   const before = await request(`/businesses/${business.id}/cards`, { token: ownerToken })
   let card = before.find((entry) => entry.template_id === template.id || entry.templateId === template.id)
@@ -114,6 +137,7 @@ async function main() {
       token: ownerToken,
       body: { business_id: business.id, template_id: template.id, type: 'BUSINESS_VCARD' },
     })
+    if (card?.id) created.cards.push(card.id)
   }
   if (!card?.slug) throw new Error('Business did not receive a slug for the claimed card')
   pass(`business claimed ${card.slug}`)
@@ -145,7 +169,7 @@ async function main() {
      card format, plus a real QR row resolved through the public endpoint. */
   const shortSlug = `smoke-short-card-${Date.now()}`
   const shortCard = await check('business created a short card', async () => {
-    return request('/cards', {
+    const cardData = await request('/cards', {
       method: 'POST',
       token: ownerToken,
       body: {
@@ -156,6 +180,8 @@ async function main() {
         business_id: business.id,
       },
     })
+    if (cardData?.id) created.cards.push(cardData.id)
+    return cardData
   })
 
   await check('anonymous visitor can resolve the short card', async () => {
@@ -175,15 +201,16 @@ async function main() {
 
   const qr = await check('QR code is created with a configured public URL', async () => {
     if (!card?.id) throw new Error('no VCard to attach the QR to')
-    const created = await request('/qr-codes', {
+    const qrData = await request('/qr-codes', {
       method: 'POST',
       token: ownerToken,
       body: { card_id: card.id, destination_type: 'VCARD', destination: card.slug },
     })
-    if (!created?.url?.endsWith(`/qr/${created.id}`)) {
-      throw new Error(`unexpected QR URL ${created?.url}`)
+    if (!qrData?.url?.endsWith(`/qr/${qrData.id}`)) {
+      throw new Error(`unexpected QR URL ${qrData?.url}`)
     }
-    return created
+    if (qrData?.id) created.qrIds.push(qrData.id)
+    return qrData
   })
 
   await check('QR resolve endpoint routes to the card', async () => {
@@ -200,11 +227,14 @@ async function main() {
     if (!res.ok) throw new Error(`public QR page -> ${res.status}`)
   })
 
+  await cleanup()
+
   console.log(failures === 0 ? '\nSmoke result: PASS' : `\nSmoke result: FAIL (${failures})`)
   process.exit(failures === 0 ? 0 : 1)
 }
 
-main().catch((error) => {
+main().catch(async (error) => {
+  await cleanup().catch(() => undefined)
   console.error('\nSmoke result: FAIL')
   console.error(error)
   process.exit(1)
