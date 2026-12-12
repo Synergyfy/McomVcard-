@@ -3,7 +3,7 @@ import { getRepositoryToken } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common'
 import { CardsService } from './cards.service'
-import { Card } from './entities/card.entity'
+import { Card, CardType } from './entities/card.entity'
 import { CardProfile } from './entities/card-profile.entity'
 import { CardCustomization } from './entities/card-customization.entity'
 import { SocialLink } from './entities/social-link.entity'
@@ -39,6 +39,8 @@ function createMockRepo(): MockRepo {
     save: jest.fn(),
     update: jest.fn(),
     delete: jest.fn(),
+    count: jest.fn(),
+    increment: jest.fn(),
   }
 }
 
@@ -138,6 +140,8 @@ describe('CardsService', () => {
   let centreControlsRepo: MockRepo
   let templatesRepo: MockRepo
   let analyticsRepo: MockRepo
+  let membershipsRepo: MockRepo
+  let tiersRepo: MockRepo
   let businessesService: { findOwned: jest.Mock }
 
   beforeEach(async () => {
@@ -150,6 +154,8 @@ describe('CardsService', () => {
     centreControlsRepo = createMockRepo()
     templatesRepo = createMockRepo()
     analyticsRepo = createMockRepo()
+    membershipsRepo = createMockRepo()
+    tiersRepo = createMockRepo()
     businessesService = { findOwned: jest.fn() }
     const capabilitiesService = { assertQuota: jest.fn(), assertFeature: jest.fn() }
 
@@ -166,8 +172,8 @@ describe('CardsService', () => {
         { provide: getRepositoryToken(Template), useValue: templatesRepo },
         { provide: getRepositoryToken(AnalyticsEvent), useValue: analyticsRepo },
         { provide: getRepositoryToken(ActivityLog), useValue: createMockRepo() },
-        { provide: getRepositoryToken(Membership), useValue: createMockRepo() },
-        { provide: getRepositoryToken(MembershipTier), useValue: createMockRepo() },
+        { provide: getRepositoryToken(Membership), useValue: membershipsRepo },
+        { provide: getRepositoryToken(MembershipTier), useValue: tiersRepo },
         { provide: getRepositoryToken(MembershipBenefit), useValue: createMockRepo() },
         { provide: getRepositoryToken(Benefit), useValue: createMockRepo() },
         { provide: getRepositoryToken(Season), useValue: createMockRepo() },
@@ -772,6 +778,193 @@ describe('CardsService', () => {
 
       await expect(service.refreshCardsForTemplate('tpl-1')).resolves.toEqual({ updated: 0 })
       expect(cardsRepo.find).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('claimTemplate eligibility', () => {
+    const makeTemplate = (overrides: Partial<Template> = {}): Template =>
+      ({
+        id: 'tpl-1',
+        name: 'Template',
+        slug: 'template',
+        kind: 'vcard',
+        status: 'published',
+        isBusiness: true,
+        isConsumer: false,
+        requiredMembershipLevel: null,
+        content: { sections: [], centres: [] },
+        ...overrides,
+      }) as Template
+
+    const makeClaimedCard = () =>
+      makeCard({
+        id: 'card-1',
+        ownerId: 'u1',
+        type: CardType.BUSINESS_VCARD,
+        slug: 'claimed-card',
+        status: 'active',
+        sections: [],
+        centreControls: [],
+      })
+
+    const prepareClaim = (template: Template) => {
+      businessesService.findOwned.mockResolvedValue({ id: 'biz-1' })
+      templatesRepo.findOneBy!.mockResolvedValue(template)
+      templatesRepo.findOne!.mockResolvedValue(template)
+      cardsRepo.count!.mockResolvedValue(0)
+      cardsRepo.create!.mockImplementation((value: unknown) => value)
+      cardsRepo.save!.mockResolvedValue({ id: 'card-1' })
+      cardsRepo.findOne!
+        .mockResolvedValueOnce(null) // slug is free
+        .mockResolvedValue(makeClaimedCard())
+      centreControlsRepo.create!.mockImplementation((value: unknown) => value)
+      centreControlsRepo.save!.mockResolvedValue([])
+    }
+
+    it('rejects a VCard template claimed as a short business card', async () => {
+      const template = makeTemplate({ kind: 'vcard' })
+      templatesRepo.findOneBy!.mockResolvedValue(template)
+      templatesRepo.findOne!.mockResolvedValue(template)
+
+      await expect(
+        service.claimTemplate('u1', 'biz-1', 'tpl-1', undefined, CardType.BUSINESS_CARD),
+      ).rejects.toThrow(/VCard template/)
+    })
+
+    it('rejects a short card template claimed as a business VCard', async () => {
+      const template = makeTemplate({ kind: 'card' })
+      templatesRepo.findOneBy!.mockResolvedValue(template)
+      templatesRepo.findOne!.mockResolvedValue(template)
+
+      await expect(
+        service.claimTemplate('u1', 'biz-1', 'tpl-1', undefined, CardType.BUSINESS_VCARD),
+      ).rejects.toThrow(/card template/)
+    })
+
+    it('rejects a consumer-only template claimed by a business', async () => {
+      const template = makeTemplate({ isBusiness: false, isConsumer: true })
+      templatesRepo.findOneBy!.mockResolvedValue(template)
+      templatesRepo.findOne!.mockResolvedValue(template)
+
+      await expect(
+        service.claimTemplate('u1', 'biz-1', 'tpl-1', undefined, CardType.BUSINESS_VCARD),
+      ).rejects.toThrow(/assigned to consumers/)
+    })
+
+    it('rejects a template above the business membership tier', async () => {
+      const template = makeTemplate({ requiredMembershipLevel: 'Gold' })
+      templatesRepo.findOneBy!.mockResolvedValue(template)
+      templatesRepo.findOne!.mockResolvedValue(template)
+      membershipsRepo.findOne!.mockResolvedValue({
+        status: 'active',
+        tier: { name: 'Bronze', sortOrder: 1 },
+      })
+      tiersRepo.findOne!.mockResolvedValue({ name: 'Gold', sortOrder: 3 })
+
+      await expect(
+        service.claimTemplate('u1', 'biz-1', 'tpl-1', undefined, CardType.BUSINESS_VCARD),
+      ).rejects.toThrow(/requires Gold membership or higher/)
+    })
+
+    it('denies an unknown required membership tier instead of silently allowing it', async () => {
+      const template = makeTemplate({ requiredMembershipLevel: 'Unobtainium' })
+      templatesRepo.findOneBy!.mockResolvedValue(template)
+      templatesRepo.findOne!.mockResolvedValue(template)
+      membershipsRepo.findOne!.mockResolvedValue({
+        status: 'active',
+        tier: { name: 'Gold', sortOrder: 3 },
+      })
+      tiersRepo.findOne!.mockResolvedValue(null)
+
+      await expect(
+        service.claimTemplate('u1', 'biz-1', 'tpl-1', undefined, CardType.BUSINESS_VCARD),
+      ).rejects.toThrow(/restricted to the Unobtainium membership tier/)
+    })
+
+    it('claims a template when the business tier matches or exceeds the requirement', async () => {
+      const template = makeTemplate({
+        requiredMembershipLevel: 'Silver',
+        content: {
+          sections: [],
+          centres: [{ id: 'share', enabled: true, editAllowed: false }],
+        },
+      })
+      prepareClaim(template)
+      membershipsRepo.findOne!.mockResolvedValue({
+        status: 'active',
+        tier: { name: 'Gold', sortOrder: 3 },
+      })
+      tiersRepo.findOne!.mockResolvedValue({ name: 'Silver', sortOrder: 2 })
+
+      const result = await service.claimTemplate('u1', 'biz-1', 'tpl-1', undefined, CardType.BUSINESS_VCARD)
+
+      expect(result.success).toBe(true)
+      expect(templatesRepo.increment).toHaveBeenCalledWith({ id: 'tpl-1' }, 'usage', 1)
+      expect(centreControlsRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({ centreId: 'share', editAllowed: false }),
+      )
+    })
+  })
+
+  describe('locked section and centre enforcement', () => {
+    it('keeps an Admin-locked section unchanged when the business saves', async () => {
+      const locked = {
+        id: 'sec-1',
+        cardId: 'card-1',
+        schemaId: 'profile',
+        locked: true,
+        enabled: true,
+        sortOrder: 0,
+        content: { values: { name: 'Admin name' } },
+      } as unknown as CardSection
+      sectionsRepo.findOne!.mockResolvedValue(locked)
+      cardsRepo.findOne!.mockResolvedValue(
+        makeCard({ id: 'card-1', ownerId: 'u1', type: CardType.BUSINESS_VCARD }),
+      )
+
+      const result = await service.upsertSections('card-1', 'u1', [
+        {
+          schema_id: 'profile',
+          locked: false,
+          enabled: false,
+          content: { values: { name: 'Business override' } },
+        } as never,
+      ])
+
+      expect(sectionsRepo.update).not.toHaveBeenCalled()
+      expect(result.success).toBe(true)
+    })
+
+    it('refuses to delete a locked section', async () => {
+      sectionsRepo.findOne!.mockResolvedValue({ id: 'sec-1', cardId: 'card-1', locked: true })
+      cardsRepo.findOne!.mockResolvedValue(
+        makeCard({ id: 'card-1', ownerId: 'u1', type: CardType.BUSINESS_VCARD }),
+      )
+
+      await expect(service.removeSection('sec-1', 'u1')).rejects.toThrow(/Locked sections cannot be removed/)
+      expect(sectionsRepo.delete).not.toHaveBeenCalled()
+    })
+
+    it('keeps a non-editable centre untouched when the business saves', async () => {
+      const control = {
+        id: 'cc-1',
+        cardId: 'card-1',
+        centreId: 'share',
+        editAllowed: false,
+        enabled: true,
+        settings: { locked: true },
+      } as unknown as CardCentreControl
+      centreControlsRepo.findOne!.mockResolvedValue(control)
+      cardsRepo.findOne!.mockResolvedValue(
+        makeCard({ id: 'card-1', ownerId: 'u1', type: CardType.BUSINESS_VCARD }),
+      )
+
+      const result = await service.upsertCentreControls('card-1', 'u1', [
+        { centre_id: 'share', enabled: false, settings: { hacked: true } } as never,
+      ])
+
+      expect(centreControlsRepo.update).not.toHaveBeenCalled()
+      expect(result.success).toBe(true)
     })
   })
 })

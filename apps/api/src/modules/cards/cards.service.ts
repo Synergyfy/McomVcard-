@@ -1,6 +1,6 @@
 import { Injectable, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Repository, LessThanOrEqual, MoreThanOrEqual } from 'typeorm'
+import { Repository, LessThanOrEqual, MoreThanOrEqual, ILike } from 'typeorm'
 import * as bcrypt from 'bcryptjs'
 import { randomBytes } from 'crypto'
 import { BusinessesService } from '../businesses/businesses.service'
@@ -301,6 +301,7 @@ export class CardsService {
       return ['share', 'exchange', 'redeem'].map(centreId => ({
         centreId,
         enabled: true,
+        editAllowed: true,
         settings: {} as Record<string, unknown>,
       }))
     }
@@ -309,6 +310,7 @@ export class CardsService {
       .map(centre => ({
         centreId: String(centre.id),
         enabled: centre.enabled !== false,
+        editAllowed: centre.editAllowed !== false && centre.edit_allowed !== false,
         settings: centre,
       }))
   }
@@ -330,6 +332,7 @@ export class CardsService {
     const cardType = type === CardType.BUSINESS_CARD ? CardType.BUSINESS_CARD : CardType.BUSINESS_VCARD
     const cardProduct = cardType === CardType.BUSINESS_CARD ? CardProduct.CARD : CardProduct.VCARD
     this.validateCardTypeConsistency(cardType, cardProduct, CardAudience.BUSINESS)
+    await this.assertTemplateClaimable(ownerId, template, cardType)
     await this.assertCardQuota(ownerId, cardType, businessId)
 
     const slug = await this.generateUniqueSlug(customSlug ?? template.slug)
@@ -377,7 +380,7 @@ export class CardsService {
           cardId: card.id,
           centreId: centre.centreId,
           enabled: centre.enabled,
-          editAllowed: true,
+          editAllowed: centre.editAllowed,
           settings: centre.settings,
         }),
       ),
@@ -389,10 +392,12 @@ export class CardsService {
   // --- Apply template to an existing card ---
 
   async applyTemplate(cardId: string, ownerId: string, templateId: string) {
-    await this.findOwned(cardId, ownerId)
+    const card = await this.findOwned(cardId, ownerId)
     const template = await this.templatesRepo.findOne({ where: { id: templateId } })
     if (!template) throw new NotFoundException('Template not found')
     if (template.status !== 'published') throw new BadRequestException('Template is not published')
+
+    await this.assertTemplateClaimable(ownerId, template, card.type)
 
     // Swap the linked template and mirror its identity onto the card.
     await this.cardsRepo.update({ id: cardId }, {
@@ -452,7 +457,7 @@ export class CardsService {
             cardId,
             centreId: centre.centreId,
             enabled: centre.enabled,
-            editAllowed: true,
+            editAllowed: centre.editAllowed,
             settings: centre.settings,
           }),
         )
@@ -910,6 +915,14 @@ export class CardsService {
     for (const dto of dtos) {
       const existing = await this.sectionsRepo.findOne({ where: { cardId, schemaId: dto.schema_id } })
       if (existing) {
+        /* Admin-locked sections are immutable to the business. Editors send the
+           full section list back on every save, so preserve the stored values
+           instead of rejecting the request. */
+        if (existing.locked) {
+          results.push(existing)
+          continue
+        }
+
         const patch: Partial<CardSection> = {}
         if (dto.name !== undefined) patch.name = dto.name
         if (dto.locked !== undefined) patch.locked = dto.locked
@@ -941,6 +954,7 @@ export class CardsService {
     const section = await this.sectionsRepo.findOne({ where: { id: sectionId } })
     if (!section) throw new NotFoundException('Section not found')
     await this.findOwned(section.cardId, ownerId)
+    if (section.locked) throw new ForbiddenException('Locked sections cannot be removed')
     await this.sectionsRepo.delete({ id: sectionId })
     return ApiResponse.message('Section deleted', 200)
   }
@@ -959,6 +973,13 @@ export class CardsService {
     for (const dto of dtos) {
       const existing = await this.centreControlsRepo.findOne({ where: { cardId, centreId: dto.centre_id } })
       if (existing) {
+        /* A centre marked non-editable by Admin cannot be changed by the
+           business, including re-enabling itself. Preserve the stored row. */
+        if (existing.editAllowed === false) {
+          results.push(existing)
+          continue
+        }
+
         const patch: Partial<CardCentreControl> = {}
         if (dto.enabled !== undefined) patch.enabled = dto.enabled
         if (dto.edit_allowed !== undefined) patch.editAllowed = dto.edit_allowed
@@ -1067,37 +1088,87 @@ export class CardsService {
 
   // --- Template membership gating ---
 
+  /* Template kinds are different products: a short card template must never be
+     claimed as a VCard and vice versa. The web UI filters this, but the API is
+     the trust boundary, so enforce it here too. */
+  private assertTemplateKind(template: Template, type: CardType) {
+    const wantsCard = type === CardType.BUSINESS_CARD
+    const kind = String(template.kind ?? 'vcard').toLowerCase()
+
+    if (wantsCard && kind !== 'card') {
+      throw new BadRequestException('This is a VCard template and cannot be used for a business card')
+    }
+
+    if (!wantsCard && kind === 'card') {
+      throw new BadRequestException('This is a card template and cannot be used for a business VCard')
+    }
+
+    if (template.isConsumer && !template.isBusiness) {
+      throw new BadRequestException('This template is assigned to consumers and cannot be claimed by a business')
+    }
+  }
+
+  /* Resolve the membership gate on a template. Returns null when the template
+     is open to every tier. Unknown required tiers are denied rather than
+     silently allowed, and tiers are compared by their configured sort order so
+     arbitrary tier names (Bronze/Silver/Gold/…) work without a hard-coded list. */
+  private async resolveTemplateMembership(userId: string, template: Template) {
+    const required = template.requiredMembershipLevel?.trim()
+    if (!required) return null
+
+    const membership = await this.membershipsRepo.findOne({
+      where: { userId, status: 'active' },
+      relations: { tier: true },
+    })
+
+    if (!membership?.tier) {
+      throw new ForbiddenException(`This template requires a ${required} membership`)
+    }
+
+    const requiredTier = await this.tiersRepo.findOne({
+      where: { name: ILike(required) },
+      order: { sortOrder: 'ASC' },
+    })
+
+    if (!requiredTier) {
+      throw new ForbiddenException(`This template is restricted to the ${required} membership tier`)
+    }
+
+    const userRank = Number(membership.tier.sortOrder ?? 0)
+    const requiredRank = Number(requiredTier.sortOrder ?? 0)
+
+    if (userRank < requiredRank) {
+      throw new ForbiddenException(
+        `This template requires ${requiredTier.name} membership or higher. Your current tier: ${membership.tier.name}`,
+      )
+    }
+
+    return { membership, requiredTier }
+  }
+
+  private async assertTemplateClaimable(userId: string, template: Template, type: CardType) {
+    this.assertTemplateKind(template, type)
+    await this.resolveTemplateMembership(userId, template)
+  }
+
   async checkTemplateAccess(templateId: string, userId: string) {
     const template = await this.templatesRepo.findOne({ where: { id: templateId } })
     if (!template) throw new NotFoundException('Template not found')
 
-    if (!template.requiredMembershipLevel) {
-      return ApiResponse.success({ allowed: true, reason: 'no_membership_required' }, 'Template access checked', 200)
-    }
+    const gate = await this.resolveTemplateMembership(userId, template)
 
-    const membership = await this.membershipsRepo.findOne({
-      where: { userId, status: 'active' },
-      relations: ['tier'],
-    })
-
-    if (!membership || !membership.tier) {
-      throw new ForbiddenException(`This template requires a ${template.requiredMembershipLevel} membership`)
-    }
-
-    const tierHierarchy = ['standard', 'pro', 'pro_plus']
-    const userTierIndex = tierHierarchy.indexOf(membership.tier.name.toLowerCase())
-    const requiredTierIndex = tierHierarchy.indexOf(template.requiredMembershipLevel.toLowerCase())
-
-    if (userTierIndex < requiredTierIndex) {
-      throw new ForbiddenException(`This template requires ${template.requiredMembershipLevel} membership or higher. Your current tier: ${membership.tier.name}`)
-    }
-
-    return ApiResponse.success({
-      allowed: true,
-      reason: 'membership_sufficient',
-      user_tier: membership.tier.name,
-      required_tier: template.requiredMembershipLevel,
-    }, 'Template access checked', 200)
+    return ApiResponse.success(
+      gate
+        ? {
+            allowed: true,
+            reason: 'membership_sufficient',
+            user_tier: gate.membership.tier.name,
+            required_tier: gate.requiredTier.name,
+          }
+        : { allowed: true, reason: 'no_membership_required' },
+      'Template access checked',
+      200,
+    )
   }
 
   // --- Helpers ---
