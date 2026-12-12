@@ -60,9 +60,25 @@ export default function WalletPage() {
 
       <div className="bg-gradient-to-br from-emerald-500 to-teal-600 rounded-2xl p-5 text-white shadow-lg shadow-emerald-200 dark:shadow-none">
         <p className="text-xs text-white/80">Available balance</p>
-        <p className="text-3xl font-bold mt-1">{loading ? '—' : `${symbol}${balance.toFixed(2)}`}</p>
-        <p className="text-xs text-white/80 mt-1">Smart Money · via MCOM Wallet</p>
+        <p className="text-3xl font-bold mt-1">{loading || !wallet ? '—' : `${symbol}${balance.toFixed(2)}`}</p>
+        <p className="text-xs text-white/80 mt-1">{wallet ? 'Smart Money · via MCOM Wallet' : 'Wallet not connected yet'}</p>
       </div>
+
+      {!loading && !wallet && (
+        <div className="rounded-2xl border border-amber-100 bg-amber-50 p-4 text-xs text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
+          <p className="font-semibold">MCOM Wallet not connected yet</p>
+          <p className="mt-1 leading-relaxed">
+            Cashback, rewards and e-card value will appear here once your MCOM Wallet is active. If you have just
+            activated it, refresh this page.
+          </p>
+          <button
+            onClick={() => window.location.reload()}
+            className="mt-3 min-h-[36px] rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-700"
+          >
+            Refresh wallet
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3">
         {tiles.map((t) => (

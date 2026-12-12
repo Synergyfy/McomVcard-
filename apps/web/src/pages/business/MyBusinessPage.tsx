@@ -130,7 +130,7 @@ export default function BusinessHomePage() {
         { label: 'My VCard', subtitle: 'Digital profile, share, print & QR', value: vcardCount.toString(), icon: vcardIcon, gradient: 'from-orange-500 to-amber-500', to: '/b/vcards' },
         { label: 'My Card', subtitle: businessCardCount > 0 ? `${businessCardCount} active · ${businessCardName}` : 'No business card yet', value: businessCardCount.toString(), icon: cardIcon, gradient: 'from-slate-600 to-slate-800', to: '/b/cards' },
         { label: 'Appointments', subtitle: `${pendingAppointments} pending confirmation`, value: stats?.totalAppointments?.toString() ?? '--', icon: bookIcon, gradient: 'from-cyan-500 to-sky-600', to: '/b/appointments', capability: 'appointments' },
-        { label: 'My Wallet', subtitle: wallet ? `${wallet.currency} balance` : 'No wallet yet', value: wallet ? `${symbol}${walletBalance.toFixed(2)}` : '--', icon: walletIcon, gradient: 'from-emerald-500 to-teal-600', to: '/b/wallet', capability: 'wallet' },
+        { label: 'My Wallet', subtitle: wallet ? `${wallet.currency} balance` : 'Wallet not connected', value: wallet ? `${symbol}${walletBalance.toFixed(2)}` : '--', icon: walletIcon, gradient: 'from-emerald-500 to-teal-600', to: '/b/wallet', capability: 'wallet' },
     ]
 
 

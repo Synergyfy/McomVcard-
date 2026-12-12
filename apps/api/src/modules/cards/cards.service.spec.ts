@@ -725,4 +725,53 @@ describe('CardsService', () => {
       await expect(service.findTemplate('bad')).rejects.toThrow(NotFoundException)
     })
   })
+
+  describe('refreshCardsForTemplate', () => {
+    it('pushes an Admin template update to linked cards without wiping saved business values', async () => {
+      templatesRepo.findOne!.mockResolvedValue({
+        id: 'tpl-1',
+        name: 'Updated Design',
+        slug: 'updated-design',
+        status: 'published',
+        content: {
+          sections: [
+            {
+              schemaId: 'profile',
+              name: 'Profile',
+              enabled: true,
+              values: { name: 'Template Name', designation: 'New designation' },
+            },
+          ],
+        },
+        sections: { profile: true },
+      })
+      cardsRepo.find!.mockResolvedValue([{ id: 'card-1' }])
+      sectionsRepo.find!.mockResolvedValue([
+        { id: 'section-1', schemaId: 'profile', enabled: true, content: { values: { name: 'Saved Business Name' } } },
+      ])
+
+      const result = await service.refreshCardsForTemplate('tpl-1')
+
+      expect(result).toEqual({ updated: 1 })
+      expect(sectionsRepo.update).toHaveBeenCalledWith(
+        { id: 'section-1' },
+        expect.objectContaining({
+          content: expect.objectContaining({
+            values: { name: 'Saved Business Name', designation: 'New designation' },
+          }),
+        }),
+      )
+      expect(cardsRepo.update).toHaveBeenCalledWith(
+        { id: 'card-1' },
+        expect.objectContaining({ lastAdminUpdate: expect.any(Date) }),
+      )
+    })
+
+    it('does nothing for a draft template', async () => {
+      templatesRepo.findOne!.mockResolvedValue({ id: 'tpl-1', status: 'draft' })
+
+      await expect(service.refreshCardsForTemplate('tpl-1')).resolves.toEqual({ updated: 0 })
+      expect(cardsRepo.find).not.toHaveBeenCalled()
+    })
+  })
 })

@@ -1,4 +1,4 @@
-import { Controller, Post, Param, ParseUUIDPipe, UseGuards } from '@nestjs/common'
+import { Controller, Post, Param, ParseUUIDPipe, Res, UseGuards, NotFoundException, HttpCode } from '@nestjs/common'
 import {
   ApiTags,
   ApiBearerAuth,
@@ -35,6 +35,7 @@ export class AdminImpersonationController {
   ) {}
 
   @Post('impersonate/:userId')
+  @HttpCode(200)
   @ApiOperation({
     summary: 'Impersonate a user',
     description: 'Allows an admin to impersonate another user. Returns a new token pair for the target user.',
@@ -66,11 +67,11 @@ export class AdminImpersonationController {
   async impersonate(
     @CurrentUser() admin: UserResponseDto,
     @Param('userId', new ParseUUIDPipe()) userId: string,
-    @Param() res: Response,
+    @Res({ passthrough: true }) res: Response,
   ) {
     const targetUser = await this.usersService.findById(userId)
     if (!targetUser) {
-      return ApiResponse.message('User not found', 404)
+      throw new NotFoundException('User not found')
     }
 
     const meta = { userAgent: 'admin-impersonation', ip: 'admin' }

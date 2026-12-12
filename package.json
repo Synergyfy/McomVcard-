@@ -10,7 +10,8 @@
     "build:api": "pnpm --filter api build",
     "build:web": "pnpm --filter web build",
     "migrate": "pnpm --filter api migration:run",
-    "seed": "pnpm --filter api seed"
+    "seed": "pnpm --filter api seed",
+    "smoke": "node scripts/smoke-card-flow.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.0.0",
