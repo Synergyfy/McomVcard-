@@ -20,6 +20,7 @@ type Tone = 'warning' | 'info' | 'success'
 type Category =
   | 'Membership' | 'Rewards' | 'Customers' | 'Appointments'
   | 'Campaigns' | 'Cards' | 'VCard' | 'Smart Money' | 'System'
+type NotificationView = 'All' | 'Unread' | 'Read'
 
 interface NotificationItem {
   id: string
@@ -32,11 +33,6 @@ interface NotificationItem {
   time: string
   read: boolean
 }
-
-const ALL_CATEGORIES: readonly Category[] = [
-  'Membership', 'Rewards', 'Customers', 'Appointments',
-  'Campaigns', 'Cards', 'VCard', 'Smart Money', 'System',
-]
 
 /* ── Relative time ─────────────────────────────────────────────────── */
 
@@ -113,7 +109,7 @@ export default function NotificationsPage() {
     const [notifications, setNotifications] = useState<NotificationItem[]>([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
-    const [category, setCategory] = useState<'All' | Category>('All')
+    const [view, setView] = useState<NotificationView>('All')
 
     const fetchNotifications = useCallback(async () => {
         try {
@@ -155,7 +151,11 @@ export default function NotificationsPage() {
         }
     }, [fetchNotifications])
 
-    const visible = notifications.filter(n => category === 'All' || n.category === category)
+    const visible = notifications.filter(n => {
+        if (view === 'Unread') return !n.read
+        if (view === 'Read') return n.read
+        return true
+    })
     const unread = notifications.filter(n => !n.read).length
 
     return (
@@ -179,30 +179,19 @@ export default function NotificationsPage() {
                 )}
             </div>
 
-            {/* Category filter */}
-            <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
-                <button
-                    key="All"
-                    onClick={() => setCategory('All')}
-                    className={`shrink-0 px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-bold transition-colors ${
-                        category === 'All'
-                            ? 'bg-orange-600 text-white shadow-sm'
-                            : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'
-                    }`}
-                >
-                    All
-                </button>
-                {ALL_CATEGORIES.map((c) => (
+            {/* All / Unread / Read — categories stay on each notice as a badge. */}
+            <div className="flex gap-2">
+                {(['All', 'Unread', 'Read'] as NotificationView[]).map((option) => (
                     <button
-                        key={c}
-                        onClick={() => setCategory(c)}
-                        className={`shrink-0 px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-bold transition-colors ${
-                            category === c
+                        key={option}
+                        onClick={() => setView(option)}
+                        className={`px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-bold transition-colors ${
+                            view === option
                                 ? 'bg-orange-600 text-white shadow-sm'
                                 : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'
                         }`}
                     >
-                        {c}
+                        {option}
                     </button>
                 ))}
             </div>
@@ -258,7 +247,11 @@ export default function NotificationsPage() {
                     ))}
                     {visible.length === 0 && (
                         <div className="px-4 py-8 text-center text-xs text-gray-400">
-                            {notifications.length === 0 ? 'No notifications yet.' : 'No notifications in this category.'}
+                            {notifications.length === 0
+                                ? 'No notifications yet.'
+                                : view === 'Unread'
+                                    ? 'You have read every notice.'
+                                    : 'No read notices yet.'}
                         </div>
                     )}
                 </div>

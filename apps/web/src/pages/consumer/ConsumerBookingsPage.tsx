@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import toast from 'react-hot-toast'
 import { consumerService, type ConsumerBooking } from '../../services/consumer'
@@ -86,7 +87,7 @@ export default function ConsumerBookingsPage() {
     return (
       <div>
         <Helmet><title>Bookings - Consumer - MCOM VCard</title></Helmet>
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-6">My Bookings</h1>
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-6">My Appointments</h1>
         <div className="lg:max-w-2xl">
           <ErrorState title="We couldn't load your bookings" message="Please try again in a moment." onRetry={loadBookings} />
         </div>
@@ -144,12 +145,17 @@ export default function ConsumerBookingsPage() {
   return (
     <div>
       <Helmet><title>Bookings - Consumer - MCOM VCard</title></Helmet>
-      <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-6">My Bookings</h1>
+      <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-6">My Appointments</h1>
 
       <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-6 mb-6">
         <h2 className="text-base font-semibold text-gray-900 dark:text-white mb-4">Upcoming Appointments</h2>
         {upcoming.length === 0 ? (
-          <p className="text-sm text-gray-400">You have no upcoming appointments.</p>
+          <div className="py-2">
+            <p className="text-sm text-gray-400">You have no upcoming appointments.</p>
+            <Link to="/find-a-business" className="mt-3 inline-flex min-h-[40px] items-center rounded-xl bg-orange-500 px-4 py-2 text-xs font-bold text-white hover:bg-orange-600">
+              Find a business to book
+            </Link>
+          </div>
         ) : (
           <div className="space-y-3">{upcoming.map(renderBooking)}</div>
         )}

@@ -89,7 +89,9 @@ export default function BusinessHomePage() {
         fetchDashboard()
     }, [])
 
-    const activeCards = stats?.totalCards ?? 0
+    const vcardCount = cards.filter(c => c.type === 'BUSINESS_VCARD').length
+    const businessCardCount = cards.filter(c => c.type === 'BUSINESS_CARD').length
+    const businessCardName = cards.find(c => c.type === 'BUSINESS_CARD')?.name ?? 'No business card yet'
     const pendingAppointments = stats?.pendingAppointments ?? 0
     const activeMembership = memberships.find(m => m.status === 'active')
 
@@ -108,7 +110,6 @@ export default function BusinessHomePage() {
     const membershipTotalDays = planStartedAt && planExpiresAt
         ? Math.max(1, Math.ceil((new Date(planExpiresAt).getTime() - new Date(planStartedAt).getTime()) / 86400000))
         : null
-    const activeCardName = cards[0]?.name || cards[0]?.template?.name || 'No active card'
     const seasonName = season?.name || 'No active season'
     const seasonDaysLeft = season?.ends_at
         ? Math.max(0, Math.ceil((new Date(season.ends_at).getTime() - Date.now()) / 86400000))
@@ -126,8 +127,8 @@ export default function BusinessHomePage() {
     const symbol = walletCurrency === 'GBP' ? '\u00A3' : walletCurrency === 'USD' ? '$' : walletCurrency + ' '
 
     const mainCards = [
-        { label: 'My VCard', subtitle: 'Digital profile, share, print & QR', value: stats?.totalCards?.toString() ?? '--', icon: vcardIcon, gradient: 'from-orange-500 to-amber-500', to: '/b/vcards' },
-        { label: 'My Card', subtitle: `${activeCards} active . ${activeCardName}`, value: stats?.totalShares?.toString() ?? '--', icon: cardIcon, gradient: 'from-slate-600 to-slate-800', to: '/b/cards' },
+        { label: 'My VCard', subtitle: 'Digital profile, share, print & QR', value: vcardCount.toString(), icon: vcardIcon, gradient: 'from-orange-500 to-amber-500', to: '/b/vcards' },
+        { label: 'My Card', subtitle: businessCardCount > 0 ? `${businessCardCount} active · ${businessCardName}` : 'No business card yet', value: businessCardCount.toString(), icon: cardIcon, gradient: 'from-slate-600 to-slate-800', to: '/b/cards' },
         { label: 'Appointments', subtitle: `${pendingAppointments} pending confirmation`, value: stats?.totalAppointments?.toString() ?? '--', icon: bookIcon, gradient: 'from-cyan-500 to-sky-600', to: '/b/appointments', capability: 'appointments' },
         { label: 'My Wallet', subtitle: wallet ? `${wallet.currency} balance` : 'No wallet yet', value: wallet ? `${symbol}${walletBalance.toFixed(2)}` : '--', icon: walletIcon, gradient: 'from-emerald-500 to-teal-600', to: '/b/wallet', capability: 'wallet' },
     ]

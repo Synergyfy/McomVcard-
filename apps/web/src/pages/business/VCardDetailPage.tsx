@@ -43,7 +43,7 @@ function SectionRow({ schemaId, name, locked }: { schemaId: string; name: string
 }
 
 export default function VCardDetailPage() {
-    const { can } = useCapabilities()
+    const { can, capabilities } = useCapabilities()
     const { id } = useParams<{ id: string }>()
     const [params] = useSearchParams()
 
@@ -230,7 +230,7 @@ export default function VCardDetailPage() {
                         <div className="flex flex-wrap gap-x-5 gap-y-1.5 mt-2.5 text-[10px]">
                             <span><span className="text-gray-400">Template · </span><span className="font-medium text-gray-700 dark:text-gray-300">{vcard.name}</span></span>
                             <span><span className="text-gray-400">Sector · </span><span className="font-medium text-gray-700 dark:text-gray-300">{vcard.category}</span></span>
-                            <span><span className="text-gray-400">Membership · </span><span className="font-medium text-gray-700 dark:text-gray-300">{apiCard?.template?.name ?? 'Standard'} plan</span></span>
+                            <span><span className="text-gray-400">Membership · </span><span className="font-medium text-gray-700 dark:text-gray-300">{capabilities?.planName ? `${capabilities.planName} plan` : 'Assigned by Admin'}</span></span>
                             <span><span className="text-gray-400">Season · </span><span className="font-medium text-gray-700 dark:text-gray-300">{getSeason()}</span></span>
                             <span><span className="text-gray-400">Status · </span><span className="font-medium text-green-600 dark:text-green-400">{vcard.status === 'active' ? 'Active' : 'Draft'}</span></span>
                             <span><span className="text-gray-400">Customisation · </span><span className="font-medium text-gray-700 dark:text-gray-300">Limited to approved fields</span></span>
@@ -240,10 +240,11 @@ export default function VCardDetailPage() {
                         <button onClick={() => window.open(storefrontUrl, '_blank', 'noopener')} className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">View VCard</button>
                         {can('customQrCodes') && <button onClick={() => setQrOpen(true)} className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">QR Code</button>}
                         {can('share') && <button onClick={shareVCard} className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">Share</button>}
-                        {can('share') && <button onClick={copyLink} className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">Copy VCard Link</button>}
                         <button onClick={() => window.print()} className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">Print</button>
                         <Link to="/b/vcards" className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">Change Template</Link>
-                        <button onClick={publishVCard} className="px-3 py-1.5 rounded-lg bg-gray-900 text-white text-xs font-semibold hover:bg-gray-700">Publish / Update</button>
+                        {apiCard && apiCard.status !== 'active' && (
+                            <button onClick={publishVCard} className="px-3 py-1.5 rounded-lg bg-gray-900 text-white text-xs font-semibold hover:bg-gray-700">Publish VCard</button>
+                        )}
                         {can('content') && <Link to={`/b/vcards/${cardId}/edit`} className="px-3 py-1.5 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600">Edit Content</Link>}
                     </div>
                 </div>
@@ -299,7 +300,7 @@ export default function VCardDetailPage() {
                         <div className="space-y-1.5">
                             <div className="flex justify-between text-[10px]"><span className="text-gray-400">Assigned</span><span className="font-medium text-gray-700 dark:text-gray-300">{vcard.assignedAt}</span></div>
                             <div className="flex justify-between text-[10px]"><span className="text-gray-400">Last admin update</span><span className="font-medium text-gray-700 dark:text-gray-300">{vcard.lastAdminUpdate}</span></div>
-                            <div className="flex justify-between text-[10px]"><span className="text-gray-400">Membership</span><span className="font-medium text-gray-700 dark:text-gray-300">{apiCard?.template?.name ?? 'Standard'} plan</span></div>
+                            <div className="flex justify-between text-[10px]"><span className="text-gray-400">Membership</span><span className="font-medium text-gray-700 dark:text-gray-300">{capabilities?.planName ? `${capabilities.planName} plan` : 'Assigned by Admin'}</span></div>
                         </div>
                     </div>
 

@@ -133,7 +133,7 @@ export default forwardRef<ScrollingVCardHandle, ScrollingVCardProps>(function Sc
     <div className={`rounded-[32px] border-[8px] border-gray-900 dark:border-gray-600 bg-white dark:bg-gray-900 shadow-2xl overflow-hidden ${className}`}>
       <div
         ref={viewportRef}
-        className={`${heightClass} ${widthClass} overflow-hidden relative bg-gray-50 dark:bg-gray-900 cursor-pointer`}
+        className={`group ${heightClass} ${widthClass} overflow-hidden relative bg-gray-50 dark:bg-gray-900 cursor-pointer`}
         onPointerEnter={handleEnter}
         onPointerLeave={handleLeave}
         onClick={handleClick}
@@ -145,7 +145,7 @@ export default forwardRef<ScrollingVCardHandle, ScrollingVCardProps>(function Sc
         <div ref={scrollerRef} className="h-full overflow-y-auto scrollbar-hide overscroll-contain">
           <VCardPhoneContent sections={sections as never} centres={centres as never} protection={protection} onBookAppointment={onBookAppointment} />
         </div>
-        <div className="absolute bottom-2 inset-x-0 flex justify-center pointer-events-none">
+        <div className="absolute bottom-2 inset-x-0 flex justify-center pointer-events-none opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-within:opacity-100">
           <span className="px-2 py-0.5 rounded-full bg-black/50 text-white text-[9px]">
             {active ? 'Auto-scrolling — click to pause' : 'Hover or tap to scroll'}
           </span>

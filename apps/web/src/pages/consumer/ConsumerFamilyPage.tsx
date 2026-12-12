@@ -202,8 +202,8 @@ export default function ConsumerFamilyPage() {
                 )}
             </section>
 
-            {/* FAB / allowance bar */}
-            {!atLimit ? (
+            {/* FAB / allowance bar — the empty state already owns the primary CTA. */}
+            {!atLimit && members.length > 0 ? (
                 <div className="fixed bottom-24 lg:bottom-8 left-0 right-0 lg:left-64 z-40 pointer-events-none">
                     <div className="max-w-md lg:max-w-5xl mx-auto px-4 lg:px-8 flex justify-end pointer-events-auto">
                         <button

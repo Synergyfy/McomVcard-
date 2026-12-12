@@ -102,13 +102,13 @@ export default function ConsumerHomePage() {
                             </div>
                             <div className="grid grid-cols-2 gap-3">
                                 <div className="rounded-2xl bg-gray-50 dark:bg-gray-800/60 p-3">
-                                    <p className="text-[11px] text-gray-500 dark:text-gray-400 font-medium">Cards used</p>
+                                    <p className="text-[11px] text-gray-500 dark:text-gray-400 font-medium">Family &amp; Friends</p>
                                     <p className="text-lg font-extrabold text-gray-900 dark:text-white mt-0.5">
                                         {profile.allocatedAdditionalCards} <span className="text-sm font-semibold text-gray-400">of {profile.additionalEntitlements}</span>
                                     </p>
                                 </div>
                                 <div className="rounded-2xl bg-gray-50 dark:bg-gray-800/60 p-3">
-                                    <p className="text-[11px] text-gray-500 dark:text-gray-400 font-medium">Remaining</p>
+                                    <p className="text-[11px] text-gray-500 dark:text-gray-400 font-medium">Available</p>
                                     <p className="text-lg font-extrabold text-gray-900 dark:text-white mt-0.5">
                                         {Math.max(profile.additionalEntitlements - profile.allocatedAdditionalCards, 0)}
                                     </p>

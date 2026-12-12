@@ -124,27 +124,6 @@ export default function BusinessCardsPage() {
         }
     }
 
-    const duplicateActiveCard = async () => {
-        if (!activeCard) return
-        if (atCardLimit) {
-            toast.error(`You have reached your ${cardLimitLabel} business card limit`)
-            return
-        }
-        setClaiming(true)
-        try {
-            const copy = await businessService.duplicateCard(activeCard.id)
-            if (!copy) {
-                toast.error('Could not duplicate this card')
-                return
-            }
-            setCards(prev => [copy, ...prev])
-            setActiveCardId(copy.id)
-            toast.success('Card duplicated')
-        } finally {
-            setClaiming(false)
-        }
-    }
-
     const qrValue = activeCard ? `${publicCardUrl(activeCard.url_slug || activeCard.slug)}?src=qr` : ''
 
     return (
@@ -177,7 +156,7 @@ export default function BusinessCardsPage() {
                         disabled={claiming || atCardLimit}
                         className="px-3 py-1.5 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600 shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                        {atCardLimit ? 'Allocation full' : 'Choose a Template'}
+                        {atCardLimit ? 'Allocation full' : activeCard ? 'Change Template' : 'Choose a Template'}
                     </button>
                 </div>
             </div>
@@ -222,9 +201,7 @@ export default function BusinessCardsPage() {
                     faces={activeFaces}
                     onUseTemplate={() => setShowTemplates(true)}
                     onShowQR={() => setShowQR(true)}
-                    onDuplicate={duplicateActiveCard}
                     onPrint={() => window.print()}
-                    atLimit={atCardLimit}
                     can={can}
                 />
             )}
@@ -359,14 +336,12 @@ function FlipCard({ faces, widthClass = 'w-[300px] sm:w-[340px]', flipHint = tru
 
 /* ── Business Card preview + actions ─────────────────────────────── */
 
-function BusinessCardSection({ card, faces, onUseTemplate, onShowQR, onDuplicate, onPrint, atLimit, can }: {
+function BusinessCardSection({ card, faces, onUseTemplate, onShowQR, onPrint, can }: {
     card: VCard | undefined
     faces: CardFaces
     onUseTemplate: () => void
     onShowQR: () => void
-    onDuplicate: () => void
     onPrint: () => void
-    atLimit: boolean
     can: (key: string) => boolean
 }) {
     const navigate = useNavigate()
@@ -393,18 +368,14 @@ function BusinessCardSection({ card, faces, onUseTemplate, onShowQR, onDuplicate
     }
 
     const actions = [
-        { label: 'Use Template', icon: 'M5 13l4 4L19 7', onClick: onUseTemplate, primary: true },
-        { label: 'Replace Template', icon: 'M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15', onClick: onUseTemplate },
+        { label: 'Customize', icon: 'M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z', onClick: () => card && navigate(`/b/cards/${card.id}/edit`), primary: true },
         { label: 'Share', icon: 'M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z', onClick: share },
         { label: 'Print', icon: 'M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z', onClick: onPrint },
-        { label: 'Duplicate', icon: 'M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z', onClick: onDuplicate },
         { label: 'QR Code', icon: 'M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h.01M5 20H4m0-4h.01M6 4h.01M8 4h.01M4 8h.01M20 8h.01M20 4h.01M20 12h.01', onClick: onShowQR },
-        { label: 'Customize', icon: 'M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z', onClick: () => card && navigate(`/b/cards/${card.id}/edit`) },
     ].filter((action) => {
         if (action.label === 'Share') return can('share')
         if (action.label === 'QR Code') return can('customQrCodes')
         if (action.label === 'Customize') return can('content')
-        if (action.label === 'Duplicate') return !atLimit
         return true
     })
 
@@ -429,6 +400,9 @@ function BusinessCardSection({ card, faces, onUseTemplate, onShowQR, onDuplicate
                 </div>
                 <p className="text-center text-xs text-gray-500 dark:text-gray-400 mt-3">
                     Using template: <span className="font-semibold text-gray-900 dark:text-white">{card?.name ?? 'Business Card'}</span> · Assigned by Admin
+                    <button onClick={onUseTemplate} className="ml-2 font-semibold text-orange-600 hover:text-orange-700 dark:text-orange-400">
+                        Change
+                    </button>
                 </p>
             </div>
 

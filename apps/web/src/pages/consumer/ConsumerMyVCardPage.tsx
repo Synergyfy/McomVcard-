@@ -183,6 +183,7 @@ export default function ConsumerMyVCardPage() {
     membershipLadder.findIndex((entry) => entry.toLowerCase() === currentMembership.toLowerCase()),
   )
   const nextMembership = membershipLadder[Math.min(currentMembershipIndex + 1, membershipLadder.length - 1)]
+  const businessCards = (profile?.savedCards ?? []).filter(card => card.source === 'Issuing Business')
 
   if (loading) {
     return <div className="flex justify-center py-20"><div className="w-8 h-8 border-2 border-accent-500 border-t-transparent rounded-full animate-spin" /></div>
@@ -256,15 +257,9 @@ export default function ConsumerMyVCardPage() {
               </span>
               <span className="text-xs text-gray-500 dark:text-gray-400">{profile.membershipStatus}</span>
             </div>
-            <div className="mt-3 grid grid-cols-2 gap-2.5">
-              <div className="rounded-xl bg-gray-50 p-3 dark:bg-gray-800/60">
-                <p className="text-[10px] font-semibold text-gray-400">Current</p>
-                <p className="mt-0.5 text-sm font-extrabold text-gray-900 dark:text-white">{parsedMembership.level}</p>
-              </div>
-              <div className="rounded-xl bg-gray-50 p-3 dark:bg-gray-800/60">
-                <p className="text-[10px] font-semibold text-gray-400">Next level</p>
-                <p className="mt-0.5 text-sm font-extrabold text-gray-900 dark:text-white">{nextMembership}</p>
-              </div>
+            <div className="mt-3 rounded-xl bg-gray-50 p-3 dark:bg-gray-800/60">
+              <p className="text-[10px] font-semibold text-gray-400">Next level</p>
+              <p className="mt-0.5 text-sm font-extrabold text-gray-900 dark:text-white">{nextMembership}</p>
             </div>
             <button
               onClick={() => setProgressOpen(true)}
@@ -274,12 +269,12 @@ export default function ConsumerMyVCardPage() {
             </button>
           </div>
 
-          {(profile.savedCards ?? []).length > 0 && (
+          {businessCards.length > 0 && (
             <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm p-5">
               <h2 className="text-base font-bold text-gray-900 dark:text-white mb-1">Business cards</h2>
               <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">Cards issued to you by businesses you connect with.</p>
               <div className="space-y-2">
-                {(profile.savedCards ?? []).map((card) => (
+                {businessCards.map((card) => (
                   <Link
                     key={card.id}
                     to={`/c/${card.slug}`}
