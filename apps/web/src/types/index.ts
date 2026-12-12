@@ -166,6 +166,28 @@ export interface User {
   family_card_limit?: number | null
   /** Admin override for the consumer's friend-card allowance (null = membership default) */
   friend_card_limit?: number | null
+  /** Admin consumer profile: status of the consumer's VCard (Active / Issued / Not Assigned) */
+  vcard_status?: string | null
+  /** Admin consumer profile: id of the consumer's VCard */
+  vcard_id?: string | null
+  /** Admin consumer profile: display name of the consumer's VCard */
+  vcard_name?: string | null
+  /** Admin consumer profile: slug of the consumer's VCard */
+  vcard_slug?: string | null
+  /** Admin consumer profile: status of the consumer's store card */
+  card_status?: string | null
+  /** Admin consumer profile: id of the consumer's store card */
+  card_id?: string | null
+  /** Admin consumer profile: display name of the consumer's store card */
+  card_name?: string | null
+  /** Admin consumer profile: slug of the consumer's store card */
+  card_slug?: string | null
+  /** Admin consumer profile: template name of the consumer's store card */
+  card_template?: string | null
+  /** Admin consumer profile: when the consumer's VCard was issued */
+  vcard_issued_at?: string | null
+  /** Admin consumer profile: when the consumer's store card was issued */
+  card_issued_at?: string | null
   /** Central profile discriminator — tells which role profile is populated */
   profile_type?: string | null
   is_affiliate?: boolean

@@ -31,6 +31,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard'
 import { RolesGuard } from '../roles/guards/roles.guard'
 import { Roles } from '../roles/decorators/roles.decorator'
 import { User } from '../users/entities/user.entity'
+import { Card, CardType } from '../cards/entities/card.entity'
 import { IsIn, IsString, IsEmail, IsInt, IsOptional, Min, MinLength } from 'class-validator'
 import { ApiPropertyOptional } from '@nestjs/swagger'
 import { ApiResponse } from '../../lib/utils/api-response'
@@ -190,6 +191,8 @@ export class AdminUsersController {
   constructor(
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
+    @InjectRepository(Card)
+    private readonly cardRepo: Repository<Card>,
     private readonly rolesService: RolesService,
     private readonly jwtService: JwtService,
     private readonly cache: CacheService,
@@ -337,6 +340,18 @@ export class AdminUsersController {
       }
     }
 
+    const cards = await this.cardRepo.find({
+      where: { ownerId: user.id },
+      relations: { template: true },
+      order: { createdAt: 'DESC' },
+    })
+
+    const pickCard = (type: CardType) => cards.find((card) => card.type === type) ?? null
+    const consumerVcard = pickCard(CardType.CONSUMER_VCARD)
+    const consumerCard = pickCard(CardType.CONSUMER_STORE_CARD)
+    const cardStatus = (card: Card | null) =>
+      card ? (String(card.status).toLowerCase() === 'active' ? 'Active' : 'Issued') : 'Not Assigned'
+
     const data = {
       id: user.id,
       email: user.email,
@@ -354,6 +369,17 @@ export class AdminUsersController {
       friend_card_limit: user.friendCardLimit ?? null,
       membership_level: user.mcomMembershipLevel ?? null,
       membership_status: user.mcomMembershipStatus ?? null,
+      vcard_status: cardStatus(consumerVcard),
+      vcard_id: consumerVcard?.id ?? null,
+      vcard_name: consumerVcard?.name ?? null,
+      vcard_slug: consumerVcard?.slug ?? null,
+      vcard_issued_at: consumerVcard?.assignedAt ?? consumerVcard?.createdAt ?? null,
+      card_status: cardStatus(consumerCard),
+      card_id: consumerCard?.id ?? null,
+      card_name: consumerCard?.name ?? null,
+      card_slug: consumerCard?.slug ?? null,
+      card_template: consumerCard?.template?.name ?? null,
+      card_issued_at: consumerCard?.assignedAt ?? consumerCard?.createdAt ?? null,
     }
 
     return ApiResponse.success(data, 'User retrieved', 200)

@@ -3600,7 +3600,7 @@ function SectionLockGate({ section, protection }: {
   )
 }
 
-export function VCardPhoneContent({ sections, centres, interactive, selected, onSelect, protection, onBookAppointment }: {
+export function VCardPhoneContent({ sections, centres, interactive, selected, onSelect, protection, onBookAppointment, idPrefix = 'vcard-centre' }: {
   sections: SectionState[]
   centres?: Record<string, CentreConfig>
   interactive?: boolean
@@ -3608,6 +3608,8 @@ export function VCardPhoneContent({ sections, centres, interactive, selected, on
   onSelect?: (uid: string | null) => void
   protection?: { enabled: boolean; password: string; hint: string; sections: string[] }
   onBookAppointment?: () => void
+  /* Keeps the printable copy from duplicating the live card's element ids. */
+  idPrefix?: string
 }) {
   const banner = sections.find(s => s.schemaId === 'banner' && s.enabled)
   const profile = sections.find(s => s.schemaId === 'profile' && s.enabled)
@@ -3696,7 +3698,7 @@ export function VCardPhoneContent({ sections, centres, interactive, selected, on
           </div>
         </div>
       )}
-      <div id="vcard-centre-header">
+      <div id={`${idPrefix}-header`}>
       {countdown && (
         <div className="relative">
           {interactive && onSelect && (
@@ -3798,7 +3800,7 @@ export function VCardPhoneContent({ sections, centres, interactive, selected, on
           const titleScale = (cfg?.fontSize ?? 170) / 100
           const titleTs = (px: number) => '' + Math.round(px * titleScale) + 'px'
           return (
-            <div key={centreId} id={`vcard-centre-${centreId}`} className="space-y-3 scroll-mt-12">
+            <div key={centreId} id={`${idPrefix}-${centreId}`} className="space-y-3 scroll-mt-12">
               {cfg?.showTitle && (
                 <div className="flex items-center gap-1.5 px-1">
                   {locked && (

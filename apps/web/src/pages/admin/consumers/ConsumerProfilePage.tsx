@@ -48,6 +48,7 @@ const statusColors: Record<string, string> = {
   active: 'text-green-600 dark:text-green-400', Active: 'text-green-600',
   suspended: 'text-red-600 dark:text-red-400', Suspended: 'text-red-600',
   inactive: 'text-gray-500', Inactive: 'text-gray-500',
+  Issued: 'text-blue-600 dark:text-blue-400',
   Pending: 'text-yellow-600', 'Not Assigned': 'text-gray-400',
   'Coming Soon': 'text-gray-400',
 }
@@ -56,6 +57,7 @@ const statusDots: Record<string, string> = {
   active: 'bg-green-500', Active: 'bg-green-500',
   suspended: 'bg-red-500', Suspended: 'bg-red-500',
   inactive: 'bg-gray-400', Inactive: 'bg-gray-400',
+  Issued: 'bg-blue-500',
   Pending: 'bg-yellow-500', 'Not Assigned': 'bg-gray-300 dark:bg-gray-600',
   'Coming Soon': 'bg-gray-300 dark:bg-gray-600',
 }
@@ -154,8 +156,14 @@ export default function ConsumerProfilePage() {
           recentActivity: [],
           membership: user.membership_level || 'Not assigned',
           membershipStatus: user.membership_status || 'Not assigned',
-          vcardStatus: 'Not Assigned',
-          cardStatus: 'Not Assigned',
+          vcardStatus: user.vcard_status || 'Not Assigned',
+          cardStatus: user.card_status || 'Not Assigned',
+          vcardId: user.vcard_id || null,
+          cardId: user.card_id || null,
+          vcardName: user.vcard_name || null,
+          cardName: user.card_name || null,
+          vcardIssued: user.vcard_issued_at || null,
+          cardIssued: user.card_issued_at || null,
           primaryIssuingBusiness: '—',
           primaryIssuingBusinessId: null,
           businessCount: 0,
@@ -172,7 +180,7 @@ export default function ConsumerProfilePage() {
           cardUpdated: '—',
           cardSource: 'MCOMVCard',
           cardSourcePlatform: '—',
-          cardTemplate: '—',
+          cardTemplate: user.card_template || user.card_name || '—',
           centralUserId: '—',
           location: '—',
           eCardStatus: 'None',
@@ -403,10 +411,12 @@ export default function ConsumerProfilePage() {
                     <EmptySection title="No Consumer VCard" desc="This consumer does not currently have an active Consumer VCard." />
                   ) : (
                     <div className="divide-y divide-gray-50 dark:divide-gray-700/50">
+                      <InfoRow label="VCard Name" value={c.vcardName || '—'} />
+                      <InfoRow label="VCard ID" value={c.vcardId || '—'} />
                       <InfoRow label="Current Level" value={c.membership} />
                       <InfoRow label="Status" value={c.vcardStatus} />
                       <InfoRow label="Issued By" value={c.primaryIssuingBusiness} />
-                      <InfoRow label="Issued Date" value={formatDate(c.joined)} />
+                      <InfoRow label="Issued Date" value={formatDate(c.vcardIssued || c.joined)} />
                       <InfoRow label="Progression" value={`${Math.min(c.stats.scans, 1000)} / 1,000 Points`} />
                       <InfoRow label="Progress" value={`${Math.round((c.stats.scans % 1000) / 10)}%`} />
                     </div>
@@ -427,11 +437,12 @@ export default function ConsumerProfilePage() {
                     <EmptySection title="No Consumer Card" desc="This consumer does not currently have an active Consumer Card." />
                   ) : (
                     <div className="divide-y divide-gray-50 dark:divide-gray-700/50">
+                      <InfoRow label="Card Name" value={c.cardName || '—'} />
                       <InfoRow label="Status" value={c.cardStatus} />
                       <InfoRow label="Card Type" value="Consumer Card" />
-                      <InfoRow label="Card Template" value="Standard Consumer Card" />
-                      <InfoRow label="Card ID" value={`CARD-${String(c.id).padStart(6, '0')}`} />
-                      <InfoRow label="Issued" value={formatDate(c.joined)} />
+                      <InfoRow label="Card Template" value={c.cardTemplate || 'Standard Consumer Card'} />
+                      <InfoRow label="Card ID" value={c.cardId || '—'} />
+                      <InfoRow label="Issued" value={formatDate(c.cardIssued || c.joined)} />
                       <InfoRow label="Scans" value={`${c.stats.scans}`} />
                     </div>
                   )}

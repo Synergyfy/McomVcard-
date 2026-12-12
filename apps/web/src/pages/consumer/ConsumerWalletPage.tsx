@@ -161,6 +161,12 @@ export default function ConsumerWalletPage() {
         <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">Everything you can use</p>
       </div>
 
+      {!walletSummary && (
+        <div className="rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 px-4 py-3 text-xs text-amber-800 dark:text-amber-300">
+          MCOM Pay is not connected to this account yet. Your card balance, e-cards and rewards still work.
+        </div>
+      )}
+
       <section className="rounded-3xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 p-5 shadow-sm">
         <div className="flex items-start justify-between gap-3">
           <div>

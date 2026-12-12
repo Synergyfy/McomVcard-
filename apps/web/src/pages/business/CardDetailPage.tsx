@@ -458,7 +458,7 @@ export default function CardDetailPage() {
           <h4 className="text-xs font-semibold text-gray-900 dark:text-white mb-1">Storefront Link</h4>
           <p className="text-[10px] text-gray-400 mb-2.5">Share this link so customers can open your card on any device.</p>
           <div className="flex items-center gap-2">
-            <input readOnly value={storefrontUrl} onFocus={e => e.currentTarget.select()}
+            <input readOnly aria-label="Storefront link" value={storefrontUrl} onFocus={e => e.currentTarget.select()}
               className="flex-1 min-w-0 border border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-1.5 text-[10px] font-mono text-gray-600 dark:text-gray-300 bg-gray-50 dark:bg-gray-700/50" />
             <button onClick={copyLink} className="px-2.5 py-1.5 rounded-lg bg-orange-500 text-white text-[10px] font-semibold hover:bg-orange-600 shrink-0">Copy</button>
           </div>

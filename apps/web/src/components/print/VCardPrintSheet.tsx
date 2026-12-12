@@ -31,7 +31,7 @@ export default function VCardPrintSheet({ title, subtitle, sections, centres, qr
       </header>
 
       <div className="vcard-print-body">
-        <VCardPhoneContent sections={sections as never} centres={centres as never} />
+        <VCardPhoneContent sections={sections as never} centres={centres as never} idPrefix="vcard-print-centre" />
       </div>
 
       <footer className="vcard-print-footer">
