@@ -249,7 +249,6 @@ export default function ConsumerMyVCardPage() {
           <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm p-5">
             <div className="flex items-center justify-between gap-2 mb-3">
               <h2 className="text-base font-bold text-gray-900 dark:text-white">Membership</h2>
-              <Link to="/c/membership" className="text-[11px] font-semibold text-accent-500 hover:underline">Details</Link>
             </div>
             <div className="flex items-center gap-2">
               <span className="rounded-full bg-accent-50 px-2.5 py-1 text-[11px] font-bold text-accent-600 dark:bg-accent-500/10 dark:text-accent-400">
@@ -274,6 +273,31 @@ export default function ConsumerMyVCardPage() {
               View progression
             </button>
           </div>
+
+          {(profile.savedCards ?? []).length > 0 && (
+            <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm p-5">
+              <h2 className="text-base font-bold text-gray-900 dark:text-white mb-1">Business cards</h2>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">Cards issued to you by businesses you connect with.</p>
+              <div className="space-y-2">
+                {(profile.savedCards ?? []).map((card) => (
+                  <Link
+                    key={card.id}
+                    to={`/c/${card.slug}`}
+                    className="flex items-center gap-3 rounded-xl border border-gray-100 px-3 py-2.5 hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-gray-800/50"
+                  >
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-50 text-accent-600 dark:bg-accent-500/10 dark:text-accent-400">
+                      <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" /></svg>
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold text-gray-900 dark:text-white">{card.name || card.business}</span>
+                      <span className="block truncate text-[11px] text-gray-500 dark:text-gray-400">{card.business || card.type}</span>
+                    </span>
+                    <svg className="h-4 w-4 shrink-0 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm p-5">
             <h2 className="text-base font-bold text-gray-900 dark:text-white mb-3">Wallet at a glance</h2>

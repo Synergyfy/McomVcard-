@@ -19,35 +19,11 @@ type Group = { title: string; icon: string; items: { label: string; subtitle: st
 const groups: Group[] = [
   { title: 'Account', icon: 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z', items: [
     { label: 'Name', subtitle: 'Owner & business contact name', action: 'profile' }, { label: 'Email', subtitle: 'Primary account email', action: 'profile' },
-    { label: 'Password', subtitle: 'Update your password' }, { label: 'Security', subtitle: 'Logins, sessions & protection' },
-    { label: 'Two-factor authentication', subtitle: 'Add extra security', action: 'toggle' },
+    { label: 'Password', subtitle: 'Managed by MCOM Central Hub' }, { label: 'Security', subtitle: 'Logins, sessions & protection' },
   ] },
   { title: 'Business', icon: 'M3 21h18M5 21V7l7-4 7 4v14M9 9h.01M9 12h.01M9 15h.01M15 9h.01M15 12h.01M15 15h.01', items: [
     { label: 'Business profile', subtitle: 'Name, logo, description', action: 'edit' }, { label: 'Contact', subtitle: 'Phone, email, website', action: 'edit' },
     { label: 'Location', subtitle: 'Address & map pin', action: 'edit' }, { label: 'Opening hours', subtitle: 'When customers can reach you', action: 'hours' },
-  ] },
-  { title: 'VCard', icon: 'M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0', items: [
-    { label: 'Template', subtitle: 'Choose your VCard style', action: 'link', to: '/b/cards' }, { label: 'Visibility', subtitle: 'Who can find your VCard' },
-    { label: 'Sections', subtitle: 'Which sections to show' }, { label: 'Password protection', subtitle: 'Restrict access with a PIN' },
-    { label: 'QR', subtitle: 'Your VCard QR code', action: 'link', to: '/b/qr' },
-  ] },
-  { title: 'Business Card', icon: 'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z', items: [
-    { label: 'Template', subtitle: 'Choose your card style', action: 'link', to: '/b/cards' }, { label: 'Visibility', subtitle: 'Who can see your card' },
-    { label: 'QR', subtitle: 'Where your QR points to', action: 'link', to: '/b/qr' }, { label: 'Print/download', subtitle: 'Get a printable PDF' },
-  ] },
-  { title: 'Appointments', icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z', items: [
-    { label: 'Availability', subtitle: 'Your booking hours & slots' }, { label: 'Free / paid', subtitle: 'Charge for bookings or not' }, { label: 'Booking rules', subtitle: 'Lead time, reminders, no-shows' },
-  ] },
-  { title: 'Notifications', icon: 'M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9', items: [
-    { label: 'Email notifications', subtitle: 'Reports & updates', action: 'toggle' }, { label: 'SMS notifications', subtitle: 'Text message alerts', action: 'toggle' },
-    { label: 'Push notifications', subtitle: 'On-device alerts', action: 'toggle' }, { label: 'In-app notifications', subtitle: 'Activity alerts', action: 'toggle' },
-  ] },
-  { title: 'Rewards', icon: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z', items: [
-    { label: 'Reward preferences', subtitle: 'Points, coupons, cashback', action: 'link', to: '/b/rewards' }, { label: 'Redemption rules', subtitle: 'Set how rewards are used' },
-  ] },
-  { title: 'Integrations', icon: 'M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z', items: [
-    { label: 'MCOM Solutions', subtitle: 'Connected MCOM platform services', action: 'link', to: '/b/integrations' }, { label: 'MCOM Rewards', subtitle: 'Points, coupons & cashback', action: 'link', to: '/b/integrations' },
-    { label: 'MCOMMall', subtitle: 'List products for sale', action: 'link', to: '/b/integrations' }, { label: 'Payment', subtitle: 'Payments & Global Pay' }, { label: 'Other approved integrations', subtitle: 'More approved solutions' },
   ] },
 ]
 

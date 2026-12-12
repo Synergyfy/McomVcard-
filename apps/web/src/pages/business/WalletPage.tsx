@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import { businessService, type CashbackProgram, type GiftCard, type RewardBalance, type RewardTransaction, type Wallet, type WalletTransaction } from '../../services/businessApi'
 import { useCapabilities } from '../../hooks/useCapabilities'
@@ -80,7 +79,7 @@ export default function WalletPage() {
       </div>
 
       <section>
-        <div className="flex items-center justify-between mb-1"><h2 className="text-sm font-bold text-gray-900 dark:text-white">Available Smart Money Solutions</h2><Link to="/b/integrations" className="text-xs font-semibold text-orange-600">All integrations</Link></div>
+        <div className="flex items-center justify-between mb-1"><h2 className="text-sm font-bold text-gray-900 dark:text-white">Available Smart Money Solutions</h2></div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {SOLUTIONS.map((s) => (
             <div key={s.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
@@ -113,7 +112,7 @@ export default function WalletPage() {
       </section>
 
       <section>
-        <div className="flex items-center justify-between mb-2"><h2 className="text-sm font-bold text-gray-900 dark:text-white">Cashback programs</h2><Link to="/b/rewards/cashback" className="text-xs font-semibold text-orange-600">Manage</Link></div>
+        <div className="flex items-center justify-between mb-2"><h2 className="text-sm font-bold text-gray-900 dark:text-white">Cashback programs</h2></div>
         <div className="space-y-3">
           {cashback.length === 0 && <div className="rounded-2xl border border-dashed border-gray-200 bg-white p-5 text-center text-xs text-gray-400 dark:border-gray-600 dark:bg-gray-800">No cashback programs yet.</div>}
           {cashback.map((c) => <div key={c.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-4"><div className="flex items-center justify-between gap-3"><div><p className="text-sm font-bold text-gray-900 dark:text-white">{c.title}</p><p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{c.rate}% cashback · {symbol}{c.earned.toFixed(2)} earned · MCOM Rewards</p></div><span className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-semibold ${statusCls[c.status]}`}>{c.status === 'active' ? 'Active' : 'Off'}</span></div></div>)}
@@ -121,7 +120,7 @@ export default function WalletPage() {
       </section>
 
       {can('giftCards') && <section>
-        <div className="flex items-center justify-between mb-2"><h2 className="text-sm font-bold text-gray-900 dark:text-white">Gift cards on sale</h2><Link to="/b/rewards/gift-cards" className="text-xs font-semibold text-orange-600">Manage</Link></div>
+        <div className="flex items-center justify-between mb-2"><h2 className="text-sm font-bold text-gray-900 dark:text-white">Gift cards on sale</h2></div>
         <div className="space-y-3">
           {giftCards.length === 0 && <div className="rounded-2xl border border-dashed border-gray-200 bg-white p-5 text-center text-xs text-gray-400 dark:border-gray-600 dark:bg-gray-800">No gift cards on sale yet.</div>}
           {giftCards.map((g) => <div key={g.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-4"><div className="flex items-center justify-between gap-3"><div><p className="text-sm font-bold text-gray-900 dark:text-white">{g.title}</p><p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{g.sold} sold · {symbol}{g.value} face value · MCOM Mall, Expo &amp; partner merchants</p></div><span className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-semibold ${statusCls[g.status]}`}>{g.status === 'active' ? 'Active' : 'Paused'}</span></div></div>)}

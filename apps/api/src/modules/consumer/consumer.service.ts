@@ -201,11 +201,11 @@ export class ConsumerService {
       plan?.name ??
       activeMembership?.tier?.name ??
       user.mcomMembershipLevel ??
-      (user.mcomMembershipTier ? `MCOM ${user.mcomMembershipTier}` : 'No active plan')
+      (user.mcomMembershipTier ? `MCOM ${user.mcomMembershipTier}` : 'No membership')
     const membershipStatus =
       subscription?.status ??
       activeMembership?.status ??
-      (user.mcomMembershipStatus ? user.mcomMembershipStatus : user.mcomCanAccessVcard ? 'active' : 'inactive')
+      (user.mcomMembershipStatus ? user.mcomMembershipStatus : user.mcomCanAccessVcard ? 'active' : 'Not assigned')
 
     const cardId = primary?.slug ?? primary?.urlSlug ?? ''
     const businessName = primary?.business?.name ?? user.companyName ?? ''

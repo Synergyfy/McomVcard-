@@ -142,15 +142,12 @@ const GamificationPage = lazy(() => import('./pages/admin/gamification/Gamificat
 const CardsPage = lazy(() => import('./pages/CardsPage'))
 const BusinessCardsPage = lazy(() => import('./pages/user/cards/BusinessCardsPage'))
 const ConsumerHomePage = lazy(() => import('./pages/consumer/ConsumerHomePage'))
-const ConsumerCardsPage = lazy(() => import('./pages/consumer/ConsumerCardsPage'))
 const ConsumerFamilyPage = lazy(() => import('./pages/consumer/ConsumerFamilyPage'))
 const ConsumerFamilyMemberPage = lazy(() => import('./pages/consumer/ConsumerFamilyMemberPage'))
 const ConsumerActivityPage = lazy(() => import('./pages/consumer/ConsumerActivityPage'))
 const ConsumerNotificationsPage = lazy(() => import('./pages/consumer/ConsumerNotificationsPage'))
 const ConsumerMembershipPage = lazy(() => import('./pages/consumer/ConsumerMembershipPage'))
-const ConsumerCardDesignsPage = lazy(() => import('./pages/consumer/ConsumerCardDesignsPage'))
 const ConsumerCardEditPage = lazy(() => import('./pages/consumer/ConsumerCardEditPage'))
-const ConsumerVCardTemplatesPage = lazy(() => import('./pages/consumer/ConsumerVCardTemplatesPage'))
 const ConsumerVCardEditPage = lazy(() => import('./pages/consumer/ConsumerVCardEditPage'))
 const ConsumerMyVCardPage = lazy(() => import('./pages/consumer/ConsumerMyVCardPage'))
 
@@ -196,7 +193,6 @@ const BusinessAppointmentsPage = lazy(() => import('./pages/business/Appointment
 const BusinessAnalyticsPage = lazy(() => import('./pages/business/AnalyticsPage'))
 const BusinessNotificationsPage = lazy(() => import('./pages/business/NotificationsPage'))
 const BusinessWalletPage = lazy(() => import('./pages/business/WalletPage'))
-const BusinessQRCodePage = lazy(() => import('./pages/business/QRCodePage'))
 
 function PageLoader() {
   return (
@@ -312,23 +308,23 @@ export default function App() {
                   <Route path="/b/analytics" element={<CapabilityGate capability="advancedAnalytics"><BusinessAnalyticsPage /></CapabilityGate>} />
                   <Route path="/b/notifications" element={<CapabilityGate capability="notifications"><BusinessNotificationsPage /></CapabilityGate>} />
                   <Route path="/b/wallet" element={<CapabilityGate capability="wallet"><BusinessWalletPage /></CapabilityGate>} />
-                  <Route path="/b/qr" element={<CapabilityGate capability="customQrCodes"><BusinessQRCodePage /></CapabilityGate>} />
+                  <Route path="/b/qr" element={<Navigate to="/b/vcards" replace />} />
                 </Route>
                 </Route>
 
                 <Route element={<RequireCustomer />}>
                 <Route element={<ConsumerLayout />}>
                   <Route path="/c/dashboard" element={<ConsumerHomePage />} />
-                  <Route path="/c/cards" element={<ConsumerCardsPage />} />
+                  <Route path="/c/cards" element={<Navigate to="/c/vcard" replace />} />
                   <Route path="/c/family" element={<ConsumerFamilyPage />} />
                   <Route path="/c/family/:id" element={<ConsumerFamilyMemberPage />} />
                   <Route path="/c/activity" element={<ConsumerActivityPage />} />
                   <Route path="/c/notifications" element={<ConsumerNotificationsPage />} />
                   <Route path="/c/membership" element={<ConsumerMembershipPage />} />
-                  <Route path="/c/card-designs" element={<ConsumerCardDesignsPage />} />
+                  <Route path="/c/card-designs" element={<Navigate to="/c/vcard" replace />} />
                   <Route path="/c/cards/:designId/edit" element={<ConsumerCardEditPage />} />
                   <Route path="/c/vcard-templates/:id/edit" element={<ConsumerVCardEditPage />} />
-                  <Route path="/c/vcard-templates" element={<ConsumerVCardTemplatesPage />} />
+                  <Route path="/c/vcard-templates" element={<Navigate to="/c/vcard" replace />} />
 
                   <Route path="/c/vcard" element={<ConsumerMyVCardPage />} />
                   <Route path="/c/wallet" element={<ConsumerWalletPage />} />

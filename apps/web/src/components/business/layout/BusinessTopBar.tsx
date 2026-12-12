@@ -3,10 +3,12 @@ import { Link, useNavigate } from 'react-router-dom'
 import ThemeToggle from '../../common/ThemeToggle'
 import { useAuth } from '../../../contexts/AuthContext'
 import { businessService, type Business, type Membership } from '../../../services/businessApi'
+import { useCapabilities } from '../../../hooks/useCapabilities'
 import Logo from '../../common/Logo'
 
 export default function BusinessTopBar() {
     const { user, logout } = useAuth()
+    const { capabilities } = useCapabilities()
     const navigate = useNavigate()
     const [open, setOpen] = useState(false)
     const [business, setBusiness] = useState<Business | null>(null)
@@ -48,7 +50,7 @@ export default function BusinessTopBar() {
     const userName = user?.name || user?.email || 'User'
     const userEmail = user?.email || ''
     const userInitial = userName.charAt(0).toUpperCase()
-    const tierName = membership?.tier?.name || 'Member'
+    const tierName = membership?.tier?.name || capabilities?.planName || 'No membership'
 
     return (
         <header className="sticky top-0 z-30 h-16 bg-white/90 dark:bg-gray-900/90 backdrop-blur border-b border-gray-200 dark:border-gray-800 flex items-center justify-between px-4 sm:px-6 shrink-0">
@@ -104,7 +106,7 @@ export default function BusinessTopBar() {
                                 <p className="text-sm font-semibold text-gray-900 dark:text-white">{userName}</p>
                                 <p className="text-xs text-gray-500 dark:text-gray-400">{userEmail}</p>
                                 <Link
-                                    to="/b/membership"
+                                    to="/b/vcards"
                                     onClick={() => setOpen(false)}
                                     className="inline-flex items-center gap-1.5 mt-2 px-2.5 py-1 rounded-full bg-gradient-to-r from-orange-500/10 to-orange-600/5 dark:from-orange-500/20 dark:to-orange-600/10 border border-orange-200 dark:border-orange-800/40"
                                 >
@@ -117,7 +119,7 @@ export default function BusinessTopBar() {
                             <div className="py-1">
                                 <Link to="/b/dashboard" onClick={() => setOpen(false)} className="flex items-center gap-3 px-4 py-2.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
                                     <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>
-                                    My Business
+                                    Dashboard
                                 </Link>
                                 <Link to="/b/settings" onClick={() => setOpen(false)} className="flex items-center gap-3 px-4 py-2.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
                                     <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>

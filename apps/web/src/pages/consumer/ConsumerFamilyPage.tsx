@@ -173,12 +173,18 @@ export default function ConsumerFamilyPage() {
                         <p className="text-sm text-gray-500 dark:text-gray-400 mt-2 max-w-[260px] mx-auto">
                             Invite your family and friends to enjoy your membership benefits.
                         </p>
-                        <button
-                            onClick={() => setWizardOpen(true)}
-                            className="mt-6 h-12 px-6 rounded-2xl bg-accent-500 text-white font-bold active:scale-[0.98] transition-transform"
-                        >
-                            Add First Family Member
-                        </button>
+                        {atLimit ? (
+                            <p className="mt-6 text-sm font-medium text-amber-700 dark:text-amber-400">
+                                Your Family &amp; Friends allowance is not enabled. Ask MCOM Support to turn it on.
+                            </p>
+                        ) : (
+                            <button
+                                onClick={() => setWizardOpen(true)}
+                                className="mt-6 h-12 px-6 rounded-2xl bg-accent-500 text-white font-bold active:scale-[0.98] transition-transform"
+                            >
+                                Add First Family Member
+                            </button>
+                        )}
                     </div>
                 ) : (
                     <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
@@ -211,7 +217,7 @@ export default function ConsumerFamilyPage() {
                         </button>
                     </div>
                 </div>
-            ) : (
+            ) : members.length > 0 ? (
                 <button
                     onClick={() => toast('Contact MCOM Support to increase your Family & Friends allowance.')}
                     className="w-full h-14 rounded-2xl bg-gradient-to-r from-accent-500 to-accent-600 text-white font-bold shadow-lg shadow-accent-500/20 flex items-center justify-center gap-2 active:scale-[0.99] transition-transform"
@@ -221,7 +227,7 @@ export default function ConsumerFamilyPage() {
                     </svg>
                     Ask MCOM Support for More Cards
                 </button>
-            )}
+            ) : null}
 
             <AddFamilyMemberWizard
                 open={wizardOpen}

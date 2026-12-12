@@ -42,7 +42,7 @@ export default function ConsumerSettingsPage() {
   const [saved, setSaved] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [saving, setSaving] = useState(false)
-  const [activeTab, setActiveTab] = useState<'profile' | 'account' | 'security' | 'notifications' | 'preferences' | 'privacy'>('profile')
+  const [activeTab, setActiveTab] = useState<'profile' | 'security' | 'notifications' | 'preferences'>('profile')
   const [confirmLogout, setConfirmLogout] = useState(false)
   const { theme, toggleTheme } = useTheme()
   const [language, setLanguage] = useState('en')
@@ -147,13 +147,6 @@ export default function ConsumerSettingsPage() {
     navigate('/login')
   }
 
-  const accountRows = [
-    { label: 'Consumer ID', value: profile.consumerId },
-    { label: 'MCOM Account', value: profile.centralUserId },
-    { label: 'Registration source', value: profile.registrationSource || 'MCOM Solutions' },
-    { label: 'Member since', value: new Date(profile.joined).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' }) },
-    { label: 'Membership', value: profile.membership },
-  ]
 
   return (
     <div>
@@ -161,7 +154,7 @@ export default function ConsumerSettingsPage() {
       <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-6">Settings</h1>
 
       <div className="flex gap-1 mb-6 bg-gray-100 dark:bg-gray-800 rounded-xl p-1 w-fit">
-        {(['profile', 'account', 'security', 'notifications', 'preferences', 'privacy'] as const).map((tab) => (
+        {(['profile', 'security', 'notifications', 'preferences'] as const).map((tab) => (
           <button key={tab} onClick={() => setActiveTab(tab)}
             className={`px-4 py-2 rounded-lg text-sm font-medium transition-all capitalize ${
               activeTab === tab ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm' : 'text-gray-500 hover:text-gray-700'
@@ -230,39 +223,6 @@ export default function ConsumerSettingsPage() {
         </div>
       )}
 
-      {activeTab === 'account' && (
-        <div className="max-w-2xl space-y-6">
-          <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-6">
-            <h2 className="text-base font-semibold text-gray-900 dark:text-white mb-4">Account Information</h2>
-            <dl className="divide-y divide-gray-50 dark:divide-gray-700/50">
-              {accountRows.map((row) => (
-                <div key={row.label} className="flex items-center justify-between py-3">
-                  <dt className="text-sm text-gray-500 dark:text-gray-400">{row.label}</dt>
-                  <dd className="text-sm font-medium text-gray-900 dark:text-white">{row.value}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-
-          <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-6">
-            <h2 className="text-base font-semibold text-gray-900 dark:text-white mb-4">MCOM Account Relationship</h2>
-            <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">
-              Your VCard consumer account is linked to your central <span className="font-medium text-gray-900 dark:text-white">MCOM Solutions</span> identity
-              ({profile.centralUserId}), registered via <span className="font-medium text-gray-900 dark:text-white">{profile.registrationSource || 'MCOM Solutions'}</span>.
-              Sign-in, password, and session are managed centrally by MCOM Solutions.
-            </p>
-          </div>
-
-          <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-6">
-            <h2 className="text-base font-semibold text-gray-900 dark:text-white mb-4">Business Relationship</h2>
-            <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">
-              Your card is issued by <span className="font-medium text-gray-900 dark:text-white">{profile.primaryIssuingBusiness}</span>.
-              You are connected to <span className="font-medium text-gray-900 dark:text-white">{profile.businessCount}</span> business{profile.businessCount === 1 ? '' : 'es'} through your shared card.
-            </p>
-          </div>
-        </div>
-      )}
-
       {activeTab === 'security' && (
         <div className="max-w-2xl space-y-6">
           <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-6">
@@ -300,6 +260,12 @@ export default function ConsumerSettingsPage() {
               </div>
             )}
           </div>
+
+          <CardProtectionPanel
+            cardId={profile.cardId}
+            title="Protect My Shared Card"
+            description="Require a passcode to open your shared card"
+          />
         </div>
       )}
 
@@ -369,19 +335,6 @@ export default function ConsumerSettingsPage() {
               </select>
             </div>
           </div>
-        </div>
-      )}
-      {activeTab === 'privacy' && (
-        <div>
-          <div className="mb-5">
-            <h2 className="text-base font-semibold text-gray-900 dark:text-white">Privacy &amp; Security</h2>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">Control who can see what inside your shared card.</p>
-          </div>
-          <CardProtectionPanel
-            cardId={profile.cardId}
-            title="Protect My Shared Card"
-            description="Require a passcode to open your shared card"
-          />
         </div>
       )}
     </div>

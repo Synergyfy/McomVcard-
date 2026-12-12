@@ -100,10 +100,10 @@ export default function ConsumerNotificationsPage() {
     if (error) {
         return (
             <div className="space-y-4 pb-2">
-                <Helmet><title>Notifications - Consumer - MCOM VCard</title></Helmet>
+                <Helmet><title>Notices & Updates - Consumer - MCOM VCard</title></Helmet>
                 <div className="flex items-center justify-between">
                     <div>
-                        <h1 className="text-xl font-bold text-gray-900 dark:text-white">Notifications</h1>
+                        <h1 className="text-xl font-bold text-gray-900 dark:text-white">Notices &amp; Updates</h1>
                         <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">{unread > 0 ? `${unread} unread` : 'You are all caught up'}</p>
                     </div>
                 </div>
@@ -126,11 +126,11 @@ export default function ConsumerNotificationsPage() {
 
     return (
         <div className="space-y-4 pb-2">
-            <Helmet><title>Notifications - Consumer - MCOM VCard</title></Helmet>
+            <Helmet><title>Notices & Updates - Consumer - MCOM VCard</title></Helmet>
 
             <div className="flex items-center justify-between">
                 <div>
-                    <h1 className="text-xl font-bold text-gray-900 dark:text-white">Notifications</h1>
+                    <h1 className="text-xl font-bold text-gray-900 dark:text-white">Notices &amp; Updates</h1>
                     <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">{unread > 0 ? `${unread} unread` : 'You are all caught up'}</p>
                 </div>
                 {unread > 0 && (
