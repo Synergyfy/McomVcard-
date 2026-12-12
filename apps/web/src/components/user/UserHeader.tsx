@@ -61,7 +61,7 @@ export default function UserHeader() {
 
         {/* Avatar Dropdown */}
         <div className="relative" ref={ref}>
-          <button onClick={() => setOpen(!open)} className="flex items-center gap-2.5 p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors tap-target" aria-label="Account menu">
+          <button onClick={() => setOpen(!open)} className="flex items-center gap-2.5 p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors tap-target">
             <div className="w-9 h-9 rounded-full bg-gradient-to-br from-orange-400 to-orange-600 flex items-center justify-center text-white font-semibold text-sm shadow-sm">
               {user?.name?.charAt(0).toUpperCase() || 'U'}
             </div>
@@ -70,6 +70,7 @@ export default function UserHeader() {
               <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-tight">{user?.email}</p>
             </div>
             <svg className={`w-4 h-4 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+            <span className="sr-only">Account menu</span>
           </button>
 
           {open && (

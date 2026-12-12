@@ -10,9 +10,10 @@ export interface ActionItem {
 
 interface ActionDropdownProps {
   actions: ActionItem[]
+  label?: string
 }
 
-export default function ActionDropdown({ actions }: ActionDropdownProps) {
+export default function ActionDropdown({ actions, label = 'Open actions' }: ActionDropdownProps) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -28,6 +29,7 @@ export default function ActionDropdown({ actions }: ActionDropdownProps) {
     <div ref={ref} className="relative inline-block text-left">
       <button
         onClick={(e) => { e.stopPropagation(); setOpen(!open) }}
+        aria-label={label}
         className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
       >
         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

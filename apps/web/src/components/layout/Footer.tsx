@@ -5,7 +5,7 @@ export default function Footer() {
   const { t } = useTranslation()
 
   return (
-    <footer className="bg-gray-900 text-gray-300">
+    <footer className="site-footer bg-gray-900 text-gray-300">
       <div className="max-w-7xl mx-auto px-4 py-12 grid grid-cols-1 md:grid-cols-4 gap-8">
         <div className="md:col-span-1">
           <span className="text-xl font-bold text-white">Mobile VCard Link</span>

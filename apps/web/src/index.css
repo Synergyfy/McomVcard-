@@ -28,6 +28,56 @@
   }
 }
 
+/* ================================================================ */
+/*  WCAG AA contrast corrections                                     */
+/*  Tailwind's 300/400/500 shades fall below 4.5:1 on white/light    */
+/*  surfaces. Keep the brand hue but darken the text and button      */
+/*  backgrounds when the light theme is active.                      */
+/* ================================================================ */
+:root:not(.dark) .text-gray-400 {
+  color: #6b7280; /* gray-500 */
+}
+
+/* The public site footer sits on a dark surface even in the light theme, so
+   its muted text keeps the lighter shades. */
+:root:not(.dark) .site-footer .text-gray-400,
+:root:not(.dark) .site-footer .text-gray-500 {
+  color: #d1d5db; /* gray-300 */
+}
+
+:root:not(.dark) .text-orange-500,
+:root:not(.dark) .text-orange-600,
+:root:not(.dark) .text-accent-500,
+:root:not(.dark) .text-accent-600 {
+  color: #c2410c; /* orange-700 */
+}
+
+:root:not(.dark) .text-red-500 {
+  color: #dc2626; /* red-600 */
+}
+
+:root:not(.dark) .text-amber-600 {
+  color: #b45309; /* amber-700 */
+}
+
+:root:not(.dark) .text-emerald-600 {
+  color: #047857; /* emerald-700 */
+}
+
+:root:not(.dark) .bg-orange-500,
+:root:not(.dark) .bg-accent-500 {
+  background-color: #c2410c; /* orange-700, white text passes */
+}
+
+:root:not(.dark) .bg-orange-600,
+:root:not(.dark) .bg-accent-600 {
+  background-color: #9a3412; /* orange-800 */
+}
+
+:root.dark .text-gray-500 {
+  color: #9ca3af; /* gray-400 on dark surfaces */
+}
+
 /* Safe-area bottom padding for iOS home indicator (bottom nav) */
 @utility pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -414,6 +464,14 @@
 
   .vcard-print-body .sticky {
     position: static !important;
+  }
+
+  /* Keep each section (and the header) on one page where it fits, so a long
+     VCard paginates between sections instead of cutting one in half. */
+  .vcard-print-header,
+  .vcard-print-body > * {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .vcard-print-body [class*="overflow"] {

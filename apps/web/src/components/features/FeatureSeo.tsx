@@ -1,5 +1,6 @@
 import { Helmet } from 'react-helmet-async'
 import { useTranslation } from 'react-i18next'
+import { appBaseUrl } from '../../services/publicUrls'
 
 /* ------------------------------------------------------------------ */
 /*  FeatureSeo — unique SEO metadata for each feature page.            */
@@ -22,8 +23,9 @@ interface FeatureSeoProps {
 
 export default function FeatureSeo({ title, description, path, ogImage, keywords }: FeatureSeoProps) {
   const { i18n } = useTranslation()
-  const canonical = `https://mcomvcard.app${path}`
-  const imgUrl = ogImage ? (ogImage.startsWith('http') ? ogImage : `https://mcomvcard.app${ogImage}`) : undefined
+  const base = appBaseUrl()
+  const canonical = base ? `${base}${path}` : path
+  const imgUrl = ogImage ? (ogImage.startsWith('http') ? ogImage : base ? `${base}${ogImage}` : ogImage) : undefined
   return (
     <Helmet>
       <title>{title}</title>

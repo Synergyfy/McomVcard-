@@ -18,6 +18,8 @@ coverage/
 .turbo/
 .vercel/
 .eslintcache
+test-results/
+playwright-report/
 
 # Runtime uploads (keep the folder with a .gitkeep if needed)
 apps/api/uploads/*

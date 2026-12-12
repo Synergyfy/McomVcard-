@@ -515,6 +515,7 @@ export default function VCardsPage() {
 
                         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2">
                             <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)}
+                                aria-label="Filter by card type"
                                 className="border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-[10px] bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
                                 {TYPES.map(t => <option key={t} value={t}>{t === 'All' ? 'All Types' : t}</option>)}
                             </select>
@@ -547,6 +548,7 @@ export default function VCardsPage() {
                                     <tr className="text-gray-400 border-b border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50">
                                         <th className="px-2 py-1.5 w-8">
                                             <input type="checkbox" checked={allSelected} onChange={toggleAll}
+                                                aria-label="Select all VCards"
                                                 className="rounded border-gray-300 dark:border-gray-600 accent-orange-500" />
                                         </th>
                                         <th className="text-left px-2 py-1.5 font-medium">Preview</th>
@@ -568,6 +570,7 @@ export default function VCardsPage() {
                                             className="border-b border-gray-50 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30 cursor-pointer">
                                             <td className="px-2 py-1.5" onClick={e => e.stopPropagation()}>
                                                 <input type="checkbox" checked={selectedIds.includes(v.id)} onChange={() => toggleOne(v.id)}
+                                                    aria-label={`Select ${v.name}`}
                                                     className="rounded border-gray-300 dark:border-gray-600 accent-orange-500" />
                                             </td>
                                             <td className="px-2 py-1.5">

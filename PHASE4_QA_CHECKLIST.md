@@ -9,8 +9,15 @@ printer.
 ```bash
 pnpm build                       # API type-check + web production build
 pnpm --filter api test           # unit/controller suites
+pnpm check:demo                  # no demo names in public/business/consumer views
+pnpm test:print                  # Playwright print snapshots
+pnpm test:a11y                   # Playwright + axe serious/critical gate
 pnpm smoke                       # post-deploy card journey smoke test
 ```
+
+`test:print` and `test:a11y` need the local API/web running (they create their
+own cards and clean them up). They use the system Chrome; set `CHROME_PATH` if
+Chrome lives elsewhere.
 
 `pnpm smoke` needs a running API and web app plus these environment variables:
 
@@ -53,42 +60,36 @@ Expected:
   are recorded in `migrations`;
 - `/api/health` reports `database: up`.
 
-## 3. Print layout — **manual**
+## 3. Print layout
 
-The print sheets are portalled into `#print-root`, which is hidden on screen and
-shown only under `@media print`.
+`pnpm test:print` checks these automatically against the running web app:
 
-### Short business card
+- short-card faces are exactly **85 × 55 mm** (321 × 208 CSS px at 96 dpi);
+- the short card has two printable pages (front and back);
+- the long VCard has a header, body, footer and QR with no horizontal overflow;
+- the long-card body sections use `break-inside: avoid`.
 
-- [ ] Front and back print on separate pages.
-- [ ] Each face measures **85 × 55 mm** (321 × 208 CSS px at 96 dpi).
-- [ ] The QR footer is present and scans to the public card.
-- [ ] Nothing from the dashboard chrome appears on the page.
-- [ ] Text is not clipped at the card edges when printed on real paper.
+Still **manual**, because the browser print dialog cannot be asserted:
 
-### Long business VCard
+- [ ] Native print preview matches the sheet for both formats.
+- [ ] Printing on real paper does not clip text at the card edges.
+- [ ] The printed QR scans to the public card.
+- [ ] A long VCard paginates between sections, not through the middle of one.
 
-- [ ] Header, body and footer print with no horizontal overflow.
-- [ ] Long content paginates instead of being cut off.
-- [ ] The header/footer QR scans to the same public VCard.
-- [ ] The live phone preview is hidden while printing.
-- [ ] Print preview in the native dialog matches the sheet on screen.
+## 4. Accessibility
 
-## 4. Accessibility — **manual** pass
+`pnpm test:a11y` runs axe on the public long VCard, the public short card,
+business My VCard and consumer My VCard. The gate fails on **serious** or
+**critical** violations (contrast, labels, button/select names, landmarks).
+The JSON reports are written to `test-results/a11y/`.
 
-Checked with keyboard tabbing and DOM inspection at desktop and 390 × 844:
+The automated gate is supported by a manual pass:
 
-- [x] Every page has a language, a main landmark and a meaningful title.
-- [x] No images without `alt`; logo links get their name from the image `alt`.
-- [x] No focusable control without an accessible name (link inputs now have
-      `aria-label`).
-- [x] No positive `tabindex` values; tab order follows the visual order.
-- [x] Focus is visibly outlined on links, buttons and form controls.
-- [x] No horizontal overflow on the public card, My VCard or My Card.
-- [x] The printable copy no longer duplicates the live card's element ids.
-
-Pages audited: public long VCard, public short card, business My VCard, business
-My Card, consumer My VCard, consumer My Wallet, Admin consumer profile.
+- [ ] Keyboard-only tab through both card editors and the public cards.
+- [ ] Focus is visible on every control.
+- [ ] Screen-reader spot check of the public card and My VCard.
+- [ ] Mobile 390 × 844 check of the public card, My VCard and My Card.
+- [ ] No horizontal overflow on any of those pages.
 
 ## 5. Operations
 

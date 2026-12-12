@@ -1,5 +1,11 @@
 # Remaining Phase 4 work — implementation plan
 
+**Status:** implemented. A1–A4, B5–B8, B11, C9–C10 are done; C12 decisions are
+recorded in `PHASE4_DECISIONS.md`. B6 uses a public-controller test plus the
+extended smoke test instead of the existing e2e harness, which cannot create a
+business for a freshly registered local user because `/businesses` is behind
+`BusinessAccessGuard` + capability quotas.
+
 Scope: the 12 open items from the audit. Deployment/VPS items are excluded.
 Ordered by risk: correctness first, then repeatable verification, then polish and
 product decisions.
@@ -162,11 +168,16 @@ rows. Both Notices & Updates pages are always empty.
 
 ### B6. Anonymous public-card tests for both types — **S/M**
 
-- Extend `apps/api/test/cards.e2e-spec.ts`:
-  - Create a `BUSINESS_VCARD` and a `BUSINESS_CARD` card.
-  - `GET /api/cards/public/:slug/resolved` with **no Authorization header** for
-    both → 200 and the right `type`/`audience`.
-  - Unknown slug → 404.
+**Implemented as:** `cards-public.controller.spec.ts` (no guards, both types
+delegated) plus the extended `pnpm smoke`, which creates a VCard and a short
+card and resolves both through the anonymous endpoint.
+
+The original plan was to extend `apps/api/test/cards.e2e-spec.ts`. That suite
+cannot create a business for a fresh local user: `/businesses` is behind
+`BusinessAccessGuard`, and `/cards` is behind capability quotas. Rather than
+weaken those guards for tests, the anonymous behaviour is covered at the
+controller boundary and against the real running stack in the smoke test.
+
 - Keep the existing smoke test; it covers the claim → publish chain.
 
 ---

@@ -141,6 +141,65 @@ async function main() {
     }
   })
 
+  /* Short card + QR round-trip: the same anonymous journey for the second
+     card format, plus a real QR row resolved through the public endpoint. */
+  const shortSlug = `smoke-short-card-${Date.now()}`
+  const shortCard = await check('business created a short card', async () => {
+    return request('/cards', {
+      method: 'POST',
+      token: ownerToken,
+      body: {
+        slug: shortSlug,
+        type: 'BUSINESS_CARD',
+        card_product: 'CARD',
+        audience: 'BUSINESS',
+        business_id: business.id,
+      },
+    })
+  })
+
+  await check('anonymous visitor can resolve the short card', async () => {
+    if (!shortCard?.slug) throw new Error('short card was not created')
+    const res = await fetch(`${API}/cards/public/${encodeURIComponent(shortCard.slug)}/resolved`)
+    if (!res.ok) throw new Error(`public short resolved -> ${res.status}`)
+    const body = await res.json()
+    const data = body?.data ?? body
+    if (data?.type !== 'BUSINESS_CARD') throw new Error(`expected BUSINESS_CARD, got ${data?.type}`)
+  })
+
+  await check('short card public page returns 200', async () => {
+    if (!shortCard?.slug) throw new Error('short card was not created')
+    const res = await fetch(`${WEB}/c/${encodeURIComponent(shortCard.slug)}`, { redirect: 'follow' })
+    if (!res.ok) throw new Error(`public short page -> ${res.status}`)
+  })
+
+  const qr = await check('QR code is created with a configured public URL', async () => {
+    if (!card?.id) throw new Error('no VCard to attach the QR to')
+    const created = await request('/qr-codes', {
+      method: 'POST',
+      token: ownerToken,
+      body: { card_id: card.id, destination_type: 'VCARD', destination: card.slug },
+    })
+    if (!created?.url?.endsWith(`/qr/${created.id}`)) {
+      throw new Error(`unexpected QR URL ${created?.url}`)
+    }
+    return created
+  })
+
+  await check('QR resolve endpoint routes to the card', async () => {
+    if (!qr?.id) throw new Error('QR was not created')
+    const resolvedQr = await request(`/qr-codes/${qr.id}/resolve`)
+    if (resolvedQr?.destination_type !== 'VCARD' || resolvedQr?.destination !== card.slug) {
+      throw new Error(`unexpected QR resolve ${JSON.stringify(resolvedQr)}`)
+    }
+  })
+
+  await check('public QR route returns 200', async () => {
+    if (!qr?.id) throw new Error('QR was not created')
+    const res = await fetch(`${WEB}/qr/${qr.id}`, { redirect: 'follow' })
+    if (!res.ok) throw new Error(`public QR page -> ${res.status}`)
+  })
+
   console.log(failures === 0 ? '\nSmoke result: PASS' : `\nSmoke result: FAIL (${failures})`)
   process.exit(failures === 0 ? 0 : 1)
 }
