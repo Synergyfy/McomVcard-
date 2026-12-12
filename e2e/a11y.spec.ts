@@ -71,6 +71,22 @@ test('business My VCard has no serious accessibility violations', async ({ page 
   await expectNoBlockingViolations(page, 'business My VCard')
 })
 
+test('business My Card has no serious accessibility violations', async ({ page }) => {
+  await signInPage(page, credentials.ownerEmail, credentials.ownerPassword)
+  await page.goto('/b/cards')
+  await page.waitForLoadState('networkidle')
+  await page.getByText('My Business Cards').first().waitFor()
+  await expectNoBlockingViolations(page, 'business My Card')
+})
+
+test('consumer My Wallet has no serious accessibility violations', async ({ page }) => {
+  await signInPage(page, credentials.consumerEmail, credentials.consumerPassword)
+  await page.goto('/c/wallet')
+  await page.waitForLoadState('networkidle')
+  await page.getByText('My Wallet').first().waitFor()
+  await expectNoBlockingViolations(page, 'consumer My Wallet')
+})
+
 test('consumer My VCard has no serious accessibility violations', async ({ page }) => {
   await signInPage(page, credentials.consumerEmail, credentials.consumerPassword)
   await page.goto('/c/vcard')

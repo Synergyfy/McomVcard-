@@ -79,9 +79,10 @@ Still **manual**, because the browser print dialog cannot be asserted:
 ## 4. Accessibility
 
 `pnpm test:a11y` runs axe on the public long VCard, the public short card,
-business My VCard and consumer My VCard. The gate fails on **serious** or
-**critical** violations (contrast, labels, button/select names, landmarks).
-The JSON reports are written to `test-results/a11y/`.
+business My VCard, business My Card, consumer My VCard and consumer My Wallet.
+The gate fails on **serious** or **critical** violations (contrast, labels,
+button/select names, landmarks). The JSON reports are written to
+`test-results/a11y/`.
 
 The automated gate is supported by a manual pass:
 
