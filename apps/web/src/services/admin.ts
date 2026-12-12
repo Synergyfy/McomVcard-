@@ -7,6 +7,16 @@ import type {
   EmailTemplate, ActivityLog, NewsletterCampaign, FaqItem, AdminBooking,
 } from '../types'
 
+export interface AdminNotice {
+  id: string
+  title: string
+  message: string
+  audience: 'all' | 'business' | 'consumer'
+  recipients: number
+  sent_by: string | null
+  created_at: string
+}
+
 export const adminService = {
   // Dashboard
   async getStats(range?: string): Promise<AdminStats> {
@@ -503,6 +513,16 @@ export const adminService = {
   },
   async clearCache(): Promise<void> {
     await api.post('/admin/system/clear-cache')
+  },
+
+  // Notices & Updates broadcasts
+  async getNotices(): Promise<AdminNotice[]> {
+    const res = await api.get('/admin/notices')
+    return res.data
+  },
+  async sendNotice(data: { title: string; message: string; audience: AdminNotice['audience'] }): Promise<{ id: string; recipients: number; audience: string }> {
+    const res = await api.post('/admin/notices', data)
+    return res.data
   },
 }
 

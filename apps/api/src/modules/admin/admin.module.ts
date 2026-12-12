@@ -47,6 +47,7 @@ import { AdminNewsletterController } from './admin-newsletter.controller'
 import { AdminBookingsController } from './admin-bookings.controller'
 import { AdminSystemController } from './admin-system.controller'
 import { AdminVcardsController } from './admin-vcards.controller'
+import { AdminNoticesController } from './admin-notices.controller'
 import { EnquiriesModule } from '../enquiries/enquiries.module'
 import { FaqsModule } from '../faqs/faqs.module'
 import { EmailTemplatesModule } from '../email-templates/email-templates.module'
@@ -88,6 +89,8 @@ import { Subscriber } from '../newsletter/entities/subscriber.entity'
 import { Country } from '../countries/entities/country.entity'
 import { CouponCode } from '../coupon-codes/entities/coupon-code.entity'
 import { Appointment } from '../appointments/entities/appointment.entity'
+import { Notification } from '../notifications/entities/notification.entity'
+import { AdminNotice } from '../notifications/entities/admin-notice.entity'
 
 @Module({
   imports: [
@@ -142,6 +145,8 @@ import { Appointment } from '../appointments/entities/appointment.entity'
       Country,
       CouponCode,
       Appointment,
+      Notification,
+      AdminNotice,
     ]),
   ],
   providers: [AdminsService],
@@ -182,6 +187,7 @@ import { Appointment } from '../appointments/entities/appointment.entity'
     AdminBookingsController,
     AdminSystemController,
     AdminVcardsController,
+    AdminNoticesController,
   ],
 })
 export class AdminModule {}

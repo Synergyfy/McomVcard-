@@ -45,7 +45,7 @@ export default function CardEditPage() {
       .catch(() => {})
   }, [id])
 
-  const [businessName, setBusinessName] = useState('GreenLeaf Coffee')
+  const [businessName, setBusinessName] = useState('')
   const [title, setTitle] = useState('Premium Coffee & Pastries')
   const [phone, setPhone] = useState('+1 (555) 123-4567')
   const [email, setEmail] = useState('hello@greenleaf.com')

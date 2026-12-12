@@ -3,7 +3,7 @@ import type { FamilyCardMember } from '../../services/familyCards'
 import type { CardProtectionState, ProtectedSectionKey } from '../../services/cardProtection'
 import ProtectedCardGate from './ProtectedCardGate'
 import FamilyAvatar from '../consumer/family/FamilyAvatar'
-import { SectionCard, Row, ProtectedDivider, SECTION_STYLES, SERVICES, APPOINTMENTS, EXCHANGES, REDEEMS, OFFERS } from './sharedCardSections'
+import { SectionCard, Row, ProtectedDivider, SECTION_STYLES } from './sharedCardSections'
 
 interface SharedFamilyCardViewProps {
     member: FamilyCardMember
@@ -45,8 +45,8 @@ export default function SharedFamilyCardView({ member, protection }: SharedFamil
             <div className="grid grid-cols-3 gap-2.5">
                 {[
                     { label: 'Reward Balance', value: `${member.rewardBalance} pts` },
-                    { label: 'Card Type', value: member.cardType },
-                    { label: 'Last Used', value: member.lastUsed },
+                    { label: 'Card Balance', value: `£${member.cardBalance.toFixed(2)}` },
+                    { label: 'E-Card Value', value: `£${member.eCardValue.toFixed(2)}` },
                 ].map((w) => (
                     <div key={w.label} className="rounded-2xl bg-gray-50 dark:bg-gray-800/60 p-3 text-center">
                         <p className="text-sm font-extrabold text-gray-900 dark:text-white leading-tight">{w.value}</p>
@@ -58,11 +58,9 @@ export default function SharedFamilyCardView({ member, protection }: SharedFamil
         { key: 'rewards', ...SECTION_STYLES.rewards, title: 'Wish List', content: member.wishlist.length > 0
             ? member.wishlist.map((w, i) => <Row key={i} title={w.title} desc={w.price || 'No price set'} value="Wish" image={w.image} />)
             : <p className="text-sm text-gray-400 dark:text-gray-500 text-center py-3">No wishes added yet.</p> },
-        { key: 'services', ...SECTION_STYLES.services, title: 'Services', content: SERVICES.map((s, i) => <Row key={i} title={s.name} desc={s.desc} value={s.price} />) },
-        { key: 'appointments', ...SECTION_STYLES.appointments, title: 'Appointments', content: APPOINTMENTS.map((a, i) => <Row key={i} title={a.title} desc={a.when} value={a.business} />) },
-        { key: 'exchange', ...SECTION_STYLES.exchange, title: 'Exchange', content: EXCHANGES.map((e, i) => <Row key={i} title={e.title} desc={e.detail} value={e.value} />) },
-        { key: 'redeem', ...SECTION_STYLES.redeem, title: 'Redeem', content: REDEEMS.map((r, i) => <Row key={i} title={r.title} desc={r.detail} value={r.value} />) },
-        { key: 'offers', ...SECTION_STYLES.offers, title: 'Offers', content: OFFERS.map((o, i) => <Row key={i} title={o.title} desc={o.detail} value={o.value} />) },
+        { key: 'redeem', ...SECTION_STYLES.redeem, title: 'Recent Activity', content: member.recentActivity.length > 0
+            ? member.recentActivity.map((a, i) => <Row key={i} title={a.action} value={a.time} />)
+            : <p className="text-sm text-gray-400 dark:text-gray-500 text-center py-3">No activity yet.</p> },
     ]
 
     const alwaysSections = expired

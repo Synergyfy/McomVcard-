@@ -220,6 +220,7 @@ export default function ConsumerFamilyMemberPage() {
                     cardId={member.cardId}
                     title={`Protect ${member.name}'s Card`}
                     description={`Require a passcode to open ${member.name}'s shared card`}
+                    sectionKeys={['wallet', 'rewards', 'redeem']}
                 />
             </section>
 

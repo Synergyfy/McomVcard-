@@ -225,7 +225,7 @@ describe('AppointmentsService', () => {
     })
 
     it('returns no bookable slots beyond the advance window', async () => {
-      const date = isoDate(31)
+      const date = isoDate(40)
       availabilityRepo.find.mockResolvedValue([
         { dayOfWeek: weekdayOf(date), startTime: '09:00', endTime: '17:00', isClosed: false },
       ])

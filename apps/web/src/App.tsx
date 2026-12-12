@@ -90,6 +90,7 @@ const EmailTemplateFormPage = lazy(() => import('./pages/admin/email-templates/E
 const ActivityLogsPage = lazy(() => import('./pages/admin/activity-logs/ActivityLogsPage'))
 const NewsletterPage = lazy(() => import('./pages/admin/newsletter/NewsletterPage'))
 const SystemInfoPage = lazy(() => import('./pages/admin/system-info/SystemInfoPage'))
+const AdminNoticesPage = lazy(() => import('./pages/admin/notices/NoticesPage'))
 const AdminLoginPage = lazy(() => import('./pages/admin/AdminLoginPage'))
 const BusinessListPage = lazy(() => import('./pages/admin/businesses/BusinessListPage'))
 const BusinessProfilePage = lazy(() => import('./pages/admin/businesses/BusinessProfilePage'))
@@ -463,6 +464,7 @@ export default function App() {
                   <Route path="/admin/activity-logs" element={<ActivityLogsPage />} />
                   <Route path="/admin/newsletter" element={<NewsletterPage />} />
                   <Route path="/admin/system-info" element={<SystemInfoPage />} />
+                  <Route path="/admin/notices" element={<AdminNoticesPage />} />
                 </Route>
                 </Route>
               </Routes>

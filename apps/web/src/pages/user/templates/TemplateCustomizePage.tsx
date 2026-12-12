@@ -29,7 +29,7 @@ export default function TemplateCustomizePage() {
   const [bgStyle, setBgStyle] = useState('gradient')
   const [buttonStyle, setButtonStyle] = useState('rounded')
   const [logoPosition, setLogoPosition] = useState('left')
-  const [businessName, setBusinessName] = useState('GreenLeaf Coffee')
+  const [businessName, setBusinessName] = useState('')
 
   useEffect(() => {
     if (template) {

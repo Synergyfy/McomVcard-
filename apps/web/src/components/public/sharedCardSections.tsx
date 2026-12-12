@@ -17,32 +17,6 @@ export const SECTION_STYLES: Record<string, { icon: string; color: string }> = {
     offers: { icon: 'M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0zM15 11a3 3 0 11-6 0 3 3 0 016 0z', color: 'text-rose-600 bg-rose-50 dark:bg-rose-900/20 dark:text-rose-400' },
 }
 
-export const SERVICES = [
-    { name: 'Business Consultancy', desc: 'Strategy & growth planning', price: 'From £75' },
-    { name: 'Brand Design', desc: 'Logos, identity, guidelines', price: 'From £120' },
-    { name: 'Digital Marketing', desc: 'Social & SEO campaigns', price: 'From £90' },
-]
-
-export const APPOINTMENTS = [
-    { title: 'Strategy Session', when: 'Tomorrow · 10:30', business: 'GreenLeaf Coffee' },
-    { title: 'Brand Review', when: 'Fri · 14:00', business: 'GreenLeaf Coffee' },
-]
-
-export const EXCHANGES = [
-    { title: 'Coffee Voucher', detail: '2 vouchers available', value: '2 for 1' },
-    { title: 'Salon Treat', detail: '1 voucher available', value: 'Free cut' },
-]
-
-export const REDEEMS = [
-    { title: 'Free Coffee', detail: 'Bronze reward', value: 'Redeem' },
-    { title: '10% Off Lunch', detail: 'Weekly offer', value: 'Redeem' },
-]
-
-export const OFFERS = [
-    { title: 'GreenLeaf Coffee', detail: 'Free pastry with any drink', value: '2km' },
-    { title: 'Bloom Beauty Salon', detail: '20% off first visit', value: '1.2km' },
-]
-
 export function SectionCard({ title, icon, color, children, locked }: { title: string; icon: string; color: string; children: ReactNode; locked: boolean }) {
     return (
         <section className="rounded-3xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm p-5">

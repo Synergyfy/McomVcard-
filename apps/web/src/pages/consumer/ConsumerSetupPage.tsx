@@ -264,7 +264,7 @@ export default function ConsumerSetupPage() {
                         type="text"
                         value={business}
                         onChange={(e) => setBusiness(e.target.value)}
-                        placeholder="GreenLeaf Coffee"
+                        placeholder="Business name"
                         title="The business that invited you or issued your card"
                         className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-accent-500"
                       />
