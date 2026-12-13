@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 /**
- * Fails when demo/seed content leaks back into customer-facing views.
+ * Fails when demo/seed content leaks back into runtime views and services.
  *
- * The public components and the business dashboard must render API data only.
- * Marketing showcases and Admin mock screens are allowed to carry sample
- * names, so they are deliberately outside the scanned paths.
+ * The public components, services, admin, business, and consumer dashboards
+ * must render API data only. Marketing showcases are outside the scanned paths.
  *
  * Usage: node scripts/check-demo-data.mjs
  */
@@ -14,13 +13,27 @@ import { join } from 'node:path'
 const ROOT = new URL('..', import.meta.url).pathname
 const SCANNED = [
   'apps/web/src/components/public',
+  'apps/web/src/components/admin',
+  'apps/web/src/components/business',
+  'apps/web/src/components/consumer',
+  'apps/web/src/pages/admin',
   'apps/web/src/pages/business',
   'apps/web/src/pages/consumer',
+  'apps/web/src/services',
 ]
 const FORBIDDEN = [
   /GreenLeaf/i,
   /Bloom Beauty Salon/i,
+  /PseudoQR/i,
+  /Spring 2026/i,
+  /\bmockData\b/,
 ]
+
+function stripComments(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[ \t])\/\/.*$/gm, '$1')
+}
 
 function walk(dir) {
   const out = []
@@ -42,7 +55,7 @@ for (const relative of SCANNED) {
     continue
   }
   for (const file of files) {
-    const text = readFileSync(file, 'utf8')
+    const text = stripComments(readFileSync(file, 'utf8'))
     for (const pattern of FORBIDDEN) {
       const match = text.match(pattern)
       if (match) hits.push(`${file.replace(ROOT, '')}: ${match[0]}`)
@@ -51,7 +64,7 @@ for (const relative of SCANNED) {
 }
 
 if (hits.length) {
-  console.error('Demo data found in customer-facing views:')
+  console.error('Demo data found in scanned runtime views/services:')
   for (const hit of hits) console.error(`  ${hit}`)
   process.exit(1)
 }
