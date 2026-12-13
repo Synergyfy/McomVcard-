@@ -8,7 +8,10 @@ const ALGO = 'aes-256-gcm'
 const IV_LENGTH = 12
 
 function normalizeKey(secret: string | undefined): Buffer {
-  const raw = secret || process.env.JWT_SECRET || 'mcom-default-dev-key'
+  const raw = secret || process.env.MCOM_TOKEN_ENCRYPTION_KEY || process.env.JWT_SECRET
+  if (!raw || !raw.trim()) {
+    throw new Error('MCOM_TOKEN_ENCRYPTION_KEY or JWT_SECRET must be configured')
+  }
   // Derive a fixed 32-byte key from whatever secret is provided.
   return createHash('sha256').update(raw).digest()
 }

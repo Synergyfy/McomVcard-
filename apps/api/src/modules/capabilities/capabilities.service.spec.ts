@@ -244,12 +244,15 @@ describe('CapabilitiesService enforcement', () => {
     expect(result.capabilities.rewards?.mode).toBe('disabled')
   })
 
-  it('allows unknown feature flags but denies quota creation without a plan', async () => {
+  it('allows unknown feature flags when allowed, and denies feature & quota creation without a plan', async () => {
     jest.spyOn(service, 'resolveForUser').mockResolvedValue(resolved())
     await expect(service.assertFeature('user-1', 'unknownFeature')).resolves.toBeTruthy()
 
     jest.spyOn(service, 'resolveForUser').mockResolvedValue(
       resolved({ allowed: false, source: 'none', capabilities: {} }),
+    )
+    await expect(service.assertFeature('user-1', 'rewards')).rejects.toBeInstanceOf(
+      ForbiddenException,
     )
     await expect(service.assertQuota('user-1', 'maxVCards', 999)).rejects.toBeInstanceOf(
       ForbiddenException,

@@ -131,10 +131,6 @@ export class CashbackService {
   }
 
   async createTransaction(userId: string, dto: CreateCashbackTransactionDto) {
-    const account = await this.getOwnedAccount(userId)
-
-    if (account.status !== 'active') throw new BadRequestException('Cashback account is not active')
-
     let delta: number
 
     switch (dto.type) {
@@ -154,12 +150,17 @@ export class CashbackService {
         break
     }
 
-    const balanceAfter = Number((account.balance + delta).toFixed(2))
-
-    if (balanceAfter < 0) throw new BadRequestException('Insufficient cashback balance for this transaction')
-
-    // The transaction table is the history ledger — balance and ledger row must be written atomically (spec §33).
     const saved = await this.dataSource.transaction(async (manager) => {
+      const account = await manager.findOne(CashbackAccount, {
+        where: { userId },
+        lock: { mode: 'pessimistic_write' },
+      })
+      if (!account) throw new NotFoundException('Cashback account not found. Create one first.')
+      if (account.status !== 'active') throw new BadRequestException('Cashback account is not active')
+
+      const balanceAfter = Number((account.balance + delta).toFixed(2))
+      if (balanceAfter < 0) throw new BadRequestException('Insufficient cashback balance for this transaction')
+
       const transaction = await manager.save(
         this.transactionsRepo.create({
           cashbackAccountId: account.id,

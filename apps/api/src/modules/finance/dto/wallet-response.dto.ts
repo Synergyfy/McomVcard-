@@ -58,6 +58,22 @@ export class WalletResponseDto {
 
     return dto
   }
+
+  /** Local account that has not linked an MCOM Solutions wallet yet. */
+  static fromUnlinked(userId: string): WalletResponseDto {
+    const dto = new WalletResponseDto()
+
+    dto.id = null
+    dto.user_id = userId
+    dto.balance = 0
+    dto.available_balance = 0
+    dto.currency = 'MCOM'
+    dto.status = 'unlinked'
+    dto.created_at = null
+    dto.updated_at = null
+
+    return dto
+  }
 }
 
 export class WalletTransactionResponseDto {

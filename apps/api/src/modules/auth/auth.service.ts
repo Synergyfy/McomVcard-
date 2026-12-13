@@ -1,6 +1,6 @@
-import { Injectable, BadRequestException, UnauthorizedException, Logger, Inject, forwardRef } from '@nestjs/common'
+import { Injectable, BadRequestException, ForbiddenException, UnauthorizedException, Logger, Inject, forwardRef } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { QueryFailedError, Repository } from 'typeorm'
+import { IsNull, QueryFailedError, Repository } from 'typeorm'
 import { ConfigService } from '@nestjs/config'
 import * as bcrypt from 'bcryptjs'
 import * as crypto from 'crypto'
@@ -17,6 +17,9 @@ import { User } from '../users/entities/user.entity'
 import { RefreshToken } from './entities/refresh-token.entity'
 import { SubscribedPlan } from '../subscriptions/entities/subscribed-plan.entity'
 import { AccessPassPurchase } from '../access-passes/entities/access-pass-purchase.entity'
+import { VerificationCode } from '../email-verification/entities/verification-code.entity'
+import { ActivityLog } from '../activity/entities/activity-log.entity'
+import { Business } from '../businesses/entities/business.entity'
 import { EmailVerificationService } from '../email-verification/email-verification.service'
 import { type McomEntitlement, type McomUserInfo, hasVcardAccess } from '../mcom/mcom.service'
 import { decideAccess, isDecisionExpired, type McomAccessDecision } from '../mcom/access-decision'
@@ -33,6 +36,7 @@ interface TokenMeta {
 interface PasswordResetJwt {
   sub: string
   type: 'password_reset'
+  jti?: string
 }
 
 // Re-exported for existing imports (controllers/tests) that read it from here.
@@ -58,6 +62,8 @@ export class AuthService {
     @InjectRepository(SubscribedPlan) private subscribedPlansRepo: Repository<SubscribedPlan>,
     @InjectRepository(AccessPassPurchase)
     private accessPassPurchasesRepo: Repository<AccessPassPurchase>,
+    @InjectRepository(VerificationCode)
+    private verificationCodesRepo: Repository<VerificationCode>,
     private config: ConfigService,
     private emailVerificationService: EmailVerificationService,
     private rolesService: RolesService,
@@ -184,7 +190,7 @@ export class AuthService {
   }
 
 
-  async impersonate(userId: string, meta?: TokenMeta) {
+  async impersonate(userId: string, meta?: TokenMeta & { impersonatedBy?: string }) {
     const user = await this.usersService.findById(userId)
     if (!user) throw new UnauthorizedException('User not found')
 
@@ -192,13 +198,45 @@ export class AuthService {
       throw new UnauthorizedException('Account is deactivated')
     }
 
-    const auth = await this.issueTokens(user.id, meta)
+    const targetRoles = await this.rolesService.getRoleNamesForUser(user.id)
+    if (targetRoles.includes('ADMIN')) {
+      throw new ForbiddenException('Admin accounts cannot be impersonated')
+    }
+
+    const impersonatedBy = meta?.impersonatedBy ?? 'admin'
+    const auth = await this.issueTokens(user.id, meta, { impersonated_by: impersonatedBy })
+
+    await this.recordImpersonationActivity(
+      user.id,
+      'ADMIN_IMPERSONATION',
+      'Admin impersonation started',
+      `User impersonated by ${impersonatedBy}`,
+      { target_user_id: user.id, impersonated_by: impersonatedBy },
+    )
+    this.logger.log(`Admin impersonation started for user ${user.id} by ${impersonatedBy}`)
 
     return ApiResponse.success(
       { token: auth.accessToken, refresh_token: auth.refreshToken, user: UserResponseDto.fromEntity(user) },
       'Impersonation successful',
       200,
     )
+  }
+
+  async stopImpersonating(refreshToken?: string, meta?: { actorUserId?: string; impersonatedBy?: string }) {
+    await this.logout(refreshToken)
+
+    if (meta?.actorUserId) {
+      await this.recordImpersonationActivity(
+        meta.actorUserId,
+        'ADMIN_IMPERSONATION_STOP',
+        'Admin impersonation stopped',
+        `Impersonation session ended by ${meta.impersonatedBy ?? 'admin'}`,
+        { actor_user_id: meta.actorUserId, impersonated_by: meta.impersonatedBy ?? 'admin' },
+      )
+    }
+    this.logger.log(`Admin impersonation stopped (actor=${meta?.actorUserId ?? 'unknown'})`)
+
+    return ApiResponse.message('Impersonation stopped', 200)
   }
 
 
@@ -275,9 +313,20 @@ export class AuthService {
     const user = await this.usersService.findByEmail(email)
 
     if (user) {
-      const token = this.jwtService.sign({ sub: user.id, type: 'password_reset' } satisfies PasswordResetJwt, {
-        expiresIn: PASSWORD_RESET_TTL,
-      })
+      const jti = crypto.randomUUID()
+      const token = this.jwtService.sign(
+        { sub: user.id, type: 'password_reset', jti } satisfies PasswordResetJwt,
+        { expiresIn: PASSWORD_RESET_TTL },
+      )
+
+      await this.verificationCodesRepo.save(
+        this.verificationCodesRepo.create({
+          userId: user.id,
+          codeHash: this.hashToken(token),
+          type: 'password_reset',
+          expiresAt: new Date(Date.now() + 30 * 60 * 1000),
+        }),
+      )
 
       const webUrl = this.config.get('WEB_PUBLIC_URL') || 'http://localhost:3000'
       const link = `${webUrl}/reset-password?token=${token}&email=${encodeURIComponent(user.email)}`
@@ -317,6 +366,28 @@ export class AuthService {
     if (!user || user.email !== email) {
       throw new BadRequestException('Invalid or expired password reset link')
     }
+
+    const tokenHash = this.hashToken(token)
+    const record = await this.verificationCodesRepo.findOne({
+      where: { userId: user.id, type: 'password_reset', codeHash: tokenHash, consumedAt: IsNull() },
+    })
+    if (!record || record.expiresAt.getTime() < Date.now()) {
+      throw new BadRequestException('Invalid or expired password reset link')
+    }
+
+    const consumeResult = await this.verificationCodesRepo.update(
+      { id: record.id, consumedAt: IsNull() },
+      { consumedAt: new Date() },
+    )
+    if (!consumeResult.affected) {
+      throw new BadRequestException('Invalid or expired password reset link')
+    }
+
+    // Invalidate any other outstanding reset links for this user.
+    await this.verificationCodesRepo.update(
+      { userId: user.id, type: 'password_reset', consumedAt: IsNull() },
+      { consumedAt: new Date() },
+    )
 
     const hashed = await bcrypt.hash(password, 10)
 
@@ -656,12 +727,40 @@ async syncMcomSession(
     }
   }
 
-  async issueTokens(userId: string, meta?: TokenMeta) {
+  async issueTokens(userId: string, meta?: TokenMeta, extraClaims?: Record<string, unknown>) {
     const roles = await this.rolesService.getRoleNamesForUser(userId)
-    const accessToken = this.jwtService.sign({ user_id: userId, roles })
+    const accessToken = this.jwtService.sign({ user_id: userId, roles, ...(extraClaims ?? {}) })
     const { token } = await this.createRefreshToken(userId, meta)
 
     return { accessToken, refreshToken: token }
+  }
+
+  private async recordImpersonationActivity(
+    userId: string,
+    type: string,
+    title: string,
+    description: string,
+    metadata: Record<string, unknown>,
+  ): Promise<void> {
+    try {
+      const manager = this.refreshTokensRepo.manager
+      if (!manager || typeof manager.getRepository !== 'function') return
+      const business = await manager.getRepository(Business).findOne({ where: { ownerId: userId } })
+      if (!business) return
+      const activityRepo = manager.getRepository(ActivityLog)
+      await activityRepo.save(
+        activityRepo.create({
+          businessId: business.id,
+          userId,
+          type,
+          title,
+          description,
+          metadata,
+        }),
+      )
+    } catch {
+      // ActivityLog recording must not block impersonation when no business context exists.
+    }
   }
 
 

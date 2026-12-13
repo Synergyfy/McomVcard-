@@ -96,6 +96,15 @@ export class Card {
   @Column({ type: 'int', default: 0 })
   shares!: number
 
+  @Column({ name: 'acquisition_source', type: 'varchar', length: 40, nullable: true })
+  acquisitionSource!: string | null
+
+  @Column({ name: 'acquisition_reference_id', type: 'uuid', nullable: true })
+  acquisitionReferenceId!: string | null
+
+  @Column({ name: 'issued_by_business_id', type: 'uuid', nullable: true })
+  issuedByBusinessId!: string | null
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date
 

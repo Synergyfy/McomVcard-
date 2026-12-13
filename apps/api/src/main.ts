@@ -27,7 +27,20 @@ async function bootstrap() {
   app.getHttpAdapter().getInstance().set('etag', false)
 
   // Serve uploaded media files (spec §45): bytes live on disk, metadata in DB.
-  app.use('/media/uploads', express.static(join(process.cwd(), 'uploads', 'media')))
+  app.use(
+    '/media/uploads',
+    express.static(join(process.cwd(), 'uploads', 'media'), {
+      setHeaders: (res, filePath) => {
+        res.setHeader('X-Content-Type-Options', 'nosniff')
+        const lower = filePath.toLowerCase()
+        if (lower.endsWith('.pdf')) {
+          res.setHeader('Content-Disposition', 'attachment')
+        } else {
+          res.setHeader('Content-Disposition', 'inline')
+        }
+      },
+    }),
+  )
 
   const config = app.get(ConfigService)
   const nodeEnv = config.get('NODE_ENV') || process.env.NODE_ENV
@@ -35,7 +48,11 @@ async function bootstrap() {
   // CORS config driven by env; default to permissive in development.
   // credentials: true is required for the HttpOnly refresh-token cookie flow.
   if (nodeEnv === 'production') {
-    const origins = config.get('CORS_ORIGINS') ? config.get('CORS_ORIGINS').split(',') : []
+    const rawOrigins = config.get<string>('CORS_ORIGINS') || ''
+    const origins = rawOrigins
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean)
     app.enableCors({ origin: origins, credentials: true })
   } else {
     app.enableCors({ origin: true, credentials: true })
@@ -48,7 +65,7 @@ async function bootstrap() {
   // compression (gzip/deflate for large responses)
   app.use(compression())
   // security headers
-  app.use(helmet())
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }))
   // HttpOnly refresh-token cookie parsing
   app.use(cookieParser())
 

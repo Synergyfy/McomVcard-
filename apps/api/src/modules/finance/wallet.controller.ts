@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common'
+import { Body, Controller, ForbiddenException, Get, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common'
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -92,8 +92,8 @@ export class WalletController {
 
   @Post('wallet/transactions')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Create a wallet transaction', description: 'Credits or debits the authenticated user\'s wallet. Each transaction writes a ledger row and updates the balance atomically (spec §34). Debits above the balance are rejected. Per-user scoped.' })
-  @ApiBody({ type: CreateWalletTransactionDto, examples: { default: { summary: 'Credit top-up', value: { type: 'CREDIT', amount: 25.5, description: 'Wallet top-up' } } } })
+  @ApiOperation({ summary: 'Create a wallet transaction', description: 'Records a wallet debit (or ADMIN-only CREDIT). Balance and ledger row are written atomically.' })
+  @ApiBody({ type: CreateWalletTransactionDto, examples: { default: { summary: 'Debit', value: { type: 'DEBIT', amount: 25.5, description: 'Purchase' } } } })
   @ApiCreatedResponse({
     description: 'Wallet transaction recorded',
     schema: {
@@ -104,9 +104,14 @@ export class WalletController {
     },
   })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
+  @ApiForbiddenResponse({ description: 'Only administrators can credit a wallet directly' })
   @ApiNotFoundResponse({ description: 'Wallet not found' })
   @ApiBadRequestResponse({ description: 'Invalid input, inactive wallet, or insufficient balance' })
-  async createTransaction(@CurrentUser() user: UserResponseDto, @Body() body: CreateWalletTransactionDto) {
+  async createTransaction(@CurrentUser() user: UserResponseDto & { roles?: string[] }, @Body() body: CreateWalletTransactionDto) {
+    const isAdmin = Array.isArray(user.roles) && user.roles.some((r) => String(r).toUpperCase() === 'ADMIN')
+    if (body.type === 'CREDIT' && !isAdmin) {
+      throw new ForbiddenException('Only administrators can credit a wallet directly')
+    }
     return this.walletService.createTransaction(user.id, body)
   }
 

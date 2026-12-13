@@ -1,6 +1,6 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { IsNull, Repository } from 'typeorm'
+import { DataSource, In, IsNull, Repository } from 'typeorm'
 import { UsersService } from '../users/users.service'
 import { User } from '../users/entities/user.entity'
 import { MembershipTier } from '../memberships/entities/membership-tier.entity'
@@ -22,16 +22,22 @@ import { RewardBalance } from '../finance/entities/reward-balance.entity'
 import { RewardTransaction } from '../finance/entities/reward-transaction.entity'
 import { CashbackAccount } from '../finance/entities/cashback-account.entity'
 import { Voucher } from '../vouchers/entities/voucher.entity'
+import { VoucherTransaction } from '../vouchers/entities/voucher-transaction.entity'
 import { Referral } from '../affiliates/entities/referral.entity'
 import { Share } from '../shares/entities/share.entity'
+import { ContactExchange } from '../shares/entities/contact-exchange.entity'
 import { Notification } from '../notifications/entities/notification.entity'
 import { Appointment } from '../appointments/entities/appointment.entity'
 import { Campaign, CampaignStatus } from '../campaigns/entities/campaign.entity'
 import { Offer } from '../campaigns/entities/offer.entity'
+import { Business } from '../businesses/entities/business.entity'
 import { McomWalletService } from '../mcom/mcom-wallet.service'
 import { CacheService } from '../../lib/cache/cache.service'
 import { MailService } from '../mail/mail.service'
+import { escapeHtml } from '../mail/html-escape.util'
 import { ConsumerWishlistItem } from './entities/consumer-wishlist-item.entity'
+import { ProgressionRule } from './entities/progression-rule.entity'
+import { ConsumerProgressionEvent } from './entities/consumer-progression-event.entity'
 import {
   ConsumerActivityQueryDto,
   ConsumerClaimCardDto,
@@ -91,13 +97,19 @@ export class ConsumerService {
     @InjectRepository(RewardTransaction) private readonly rewardTxRepo: Repository<RewardTransaction>,
     @InjectRepository(CashbackAccount) private readonly cashbackRepo: Repository<CashbackAccount>,
     @InjectRepository(Voucher) private readonly vouchersRepo: Repository<Voucher>,
+    @InjectRepository(VoucherTransaction) private readonly voucherTxRepo: Repository<VoucherTransaction>,
     @InjectRepository(Referral) private readonly referralsRepo: Repository<Referral>,
     @InjectRepository(Share) private readonly sharesRepo: Repository<Share>,
+    @InjectRepository(ContactExchange) private readonly contactExchangesRepo: Repository<ContactExchange>,
     @InjectRepository(Notification) private readonly notificationsRepo: Repository<Notification>,
     @InjectRepository(Appointment) private readonly appointmentsRepo: Repository<Appointment>,
     @InjectRepository(Campaign) private readonly campaignsRepo: Repository<Campaign>,
     @InjectRepository(Offer) private readonly offersRepo: Repository<Offer>,
+    @InjectRepository(Business) private readonly businessesRepo: Repository<Business>,
     @InjectRepository(ConsumerWishlistItem) private readonly wishlistRepo: Repository<ConsumerWishlistItem>,
+    @InjectRepository(ProgressionRule) private readonly progressionRulesRepo: Repository<ProgressionRule>,
+    @InjectRepository(ConsumerProgressionEvent) private readonly progressionEventsRepo: Repository<ConsumerProgressionEvent>,
+    @Optional() private readonly dataSource?: DataSource,
   ) {}
 
   async getProfile(userId: string) {
@@ -180,17 +192,23 @@ export class ConsumerService {
     ])
 
     const wallet = await this.loadWallet(user)
-    const [rewardBalance, referrals, recentActivity] = await Promise.all([
+    const [rewardBalance, rewardFeed, referrals, recentActivity, progression] = await Promise.all([
       this.rewardBalancesRepo.findOne({ where: { userId } }),
+      this.getRewards(userId, { page: 1, limit: 20 } as ConsumerRewardQueryDto).catch(() => ({ items: [] })),
       this.loadReferrals(userId, 1, 5),
       this.loadActivity(userId, user, 1, 10),
+      this.getProgression(userId).catch(() => null),
     ])
 
     const activeMembership = memberships.find((m) => m.status === 'active') ?? memberships[0] ?? null
     const plan = subscription?.plan ?? null
     const primary = cards[0] ?? null
-    const familyMembers = childCards.filter((c) => String(c.relationship ?? '').toLowerCase() !== 'friend')
-    const friendMembers = childCards.filter((c) => String(c.relationship ?? '').toLowerCase() === 'friend')
+    const familyMembers = childCards.filter(
+      (c) => (c.relationshipType ?? (String(c.relationship ?? '').toLowerCase() === 'friend' ? 'FRIEND' : 'FAMILY')) === 'FAMILY',
+    )
+    const friendMembers = childCards.filter(
+      (c) => (c.relationshipType ?? (String(c.relationship ?? '').toLowerCase() === 'friend' ? 'FRIEND' : 'FAMILY')) === 'FRIEND',
+    )
 
     const entitlements = await this.resolveFamilyEntitlements(user, memberships)
     const familyQuota = entitlements.familyCards
@@ -209,6 +227,7 @@ export class ConsumerService {
 
     const cardId = primary?.slug ?? primary?.urlSlug ?? ''
     const businessName = primary?.business?.name ?? user.companyName ?? ''
+    const firstECard = wallet.eCards?.[0] ?? null
 
     return {
       id: user.id,
@@ -246,7 +265,8 @@ export class ConsumerService {
         scans: cards.reduce((sum, card) => sum + (Number(card.scans) || 0), 0),
       },
       savedCards: cards.map((card) => this.mapCard(card)),
-      rewardHistory: [],
+      rewardHistory: rewardFeed.items,
+      progression,
       referrals: referrals.items,
       recentActivity: recentActivity.items,
       cardId,
@@ -254,25 +274,27 @@ export class ConsumerService {
       cardCreated: iso(primary?.createdAt),
       cardUpdated: iso(primary?.updatedAt),
       cardSource: primary?.business ? 'Business' : 'MCOMVCard',
-      cardAcquisitionMethod: primary?.businessId ? 'Issued' : 'Self-created',
+      cardAcquisitionMethod: primary?.acquisitionSource ?? (primary?.businessId ? 'Issued' : 'Self-created'),
       cardSourcePlatform: primary?.business?.name ?? '',
       qrStatus: primary ? 'Active' : 'Not issued',
       qrId: primary ? `QR-${primary.id.slice(0, 6).toUpperCase()}` : '',
       qrLastScanned: '',
       qrUpdateFrequency: 'On change',
       qrLastContentUpdate: iso(primary?.updatedAt),
-      eCardStatus: wallet.giftCards > 0 ? 'Available' : 'None',
-      eCardFaceValue: wallet.giftCards > 0 ? `£${wallet.giftCards.toFixed(2)}` : '',
-      eCardSource: '',
-      eCardId: '',
-      eCardIssueDate: '',
-      eCardExpiryDate: '',
+      eCardStatus: firstECard ? firstECard.status : 'None',
+      eCardFaceValue: firstECard ? `£${money(firstECard.faceValue).toFixed(2)}` : '',
+      eCardSource: firstECard?.businessName ?? '',
+      eCardId: firstECard?.id ?? '',
+      eCardIssueDate: firstECard?.assignedAt ?? '',
+      eCardExpiryDate: firstECard?.expiresAt ?? '',
       additionalCards: childCards.map((child) => ({
         id: child.id,
         name: [child.child?.firstName, child.child?.lastName].filter(Boolean).join(' ') || child.child?.email || 'Family member',
         relationship: child.relationship ?? 'Family',
+        relationshipType: child.relationshipType ?? (String(child.relationship ?? '').toLowerCase() === 'friend' ? 'FRIEND' : 'FAMILY'),
         status: child.canUseWallet ? 'Active' : 'Suspended',
-        locked: !child.canManage,
+        locked: Boolean(child.isLocked),
+        unlockStatus: child.unlockStatus ?? 'none',
         allocatedAt: iso(child.createdAt),
       })),
       shareContent: await this.loadShareContent(userId, cards),
@@ -304,18 +326,45 @@ export class ConsumerService {
 
     if (dto.card_id) {
       source = await this.cardsRepo.findOne({ where: [{ id: dto.card_id }, { slug: dto.card_id }] })
+      if (!source) throw new NotFoundException('Card not found')
+      if (source.status !== 'active') {
+        throw new BadRequestException('This card is not active and cannot be claimed')
+      }
+      if (
+        (source.type === CardType.CONSUMER_VCARD || source.type === CardType.CONSUMER_STORE_CARD) &&
+        source.ownerId !== userId &&
+        !source.businessId
+      ) {
+        throw new ForbiddenException('Cannot claim another consumer\'s personal card')
+      }
     }
 
     if (!source && dto.template_id) {
       template = await this.templatesRepo.findOne({ where: { id: dto.template_id } })
       if (!template) template = await this.templatesRepo.findOne({ where: { slug: dto.template_id } })
       if (!template) throw new NotFoundException('Template not found')
+      if (template.status !== 'published') {
+        throw new BadRequestException('This template is not published')
+      }
     }
 
     if (!source && !template) throw new NotFoundException('Card not found')
 
     const templateId = source?.templateId ?? template?.id ?? null
     const businessId = source?.businessId ?? dto.business_id ?? null
+
+    if (!source && template && !businessId) {
+      throw new ForbiddenException(
+        'Consumer cards must be issued via a participating business, campaign, or verified invite',
+      )
+    }
+
+    if (businessId) {
+      const biz = await this.businessesRepo.findOne({ where: { id: businessId } })
+      if (!biz || biz.status !== 'active') {
+        throw new BadRequestException('Issuing business is not active or does not exist')
+      }
+    }
 
     const name = source?.name ?? template?.name ?? 'My MCOM card'
     const where: Record<string, unknown> = { ownerId: userId }
@@ -343,6 +392,9 @@ export class ConsumerService {
         name,
         description: source?.description ?? null,
         category: source?.category ?? template?.category ?? null,
+        acquisitionSource: 'business_issuance',
+        acquisitionReferenceId: source?.id ?? template?.id ?? businessId ?? null,
+        issuedByBusinessId: businessId,
         status: 'active',
         assignedAt: new Date(),
       }),
@@ -439,13 +491,91 @@ export class ConsumerService {
     return this.loadWallet(user)
   }
 
+  private mapECard(voucher: Voucher) {
+    const faceValue = money(voucher.value)
+    const remainingBalance = voucher.remainingBalance != null ? money(voucher.remainingBalance) : faceValue
+    return {
+      id: voucher.id,
+      code: voucher.code,
+      title: voucher.title,
+      description: voucher.description ?? '',
+      faceValue,
+      remainingBalance,
+      minimumSpend: money(voucher.minimumSpend ?? 0),
+      currency: voucher.currency ?? 'GBP',
+      status: voucher.status,
+      validFrom: voucher.validFrom ? iso(voucher.validFrom) : null,
+      expiresAt: voucher.expiresAt ? iso(voucher.expiresAt) : null,
+      assignedAt: voucher.assignedAt ? iso(voucher.assignedAt) : null,
+      businessId: voucher.businessId ?? null,
+      businessName: voucher.business?.name ?? '',
+      allowedBusinessIds: voucher.allowedBusinessIds ?? [],
+      allowedProductIds: voucher.allowedProductIds ?? [],
+      allowedLocationIds: voucher.allowedLocationIds ?? [],
+      allowFamilySubcard: voucher.allowFamilySubcard !== false,
+      allowFriendSubcard: voucher.allowFriendSubcard !== false,
+      assignedChildCardId: voucher.assignedChildCardId ?? null,
+    }
+  }
+
   private async loadWallet(user: User) {
-    const [localWallet, reward, cashback, vouchers] = await Promise.all([
+    const now = Date.now()
+    const [localWallet, reward, cashback, assignedVouchers, ownedSubcards, primaryCard, memberships, offersCount] = await Promise.all([
       this.walletsRepo.findOne({ where: { userId: user.id } }),
       this.rewardBalancesRepo.findOne({ where: { userId: user.id } }),
       this.cashbackRepo.findOne({ where: { userId: user.id } }),
-      this.vouchersRepo.count({ where: { assignedToUserId: user.id, status: 'AVAILABLE' } }),
+      this.vouchersRepo.find({
+        where: {
+          assignedToUserId: user.id,
+          status: In(['AVAILABLE', 'ASSIGNED', 'PARTIALLY_REDEEMED', 'partially_redeemed']),
+        },
+        relations: { business: true },
+        order: { createdAt: 'DESC' },
+      }),
+      this.childCardsRepo.find({
+        where: { card: { ownerId: user.id } },
+        relations: { card: true, child: true },
+        order: { createdAt: 'DESC' },
+      }),
+      this.cardsRepo.findOne({ where: { ownerId: user.id }, order: { createdAt: 'ASC' } }),
+      this.membershipsRepo.find({ where: { userId: user.id }, relations: { tier: true }, order: { createdAt: 'DESC' } }),
+      this.offersRepo.count({ where: { isActive: true } }),
     ])
+
+    const activeECards = assignedVouchers
+      .filter((v) => (!v.expiresAt || v.expiresAt.getTime() > now) && (v.remainingBalance ?? v.value) > 0)
+      .map((v) => this.mapECard(v))
+
+    const entitlements = await this.resolveFamilyEntitlements(user, memberships)
+    const subcards = ownedSubcards.map((child) => {
+      const relType = child.relationshipType ?? (String(child.relationship ?? '').toLowerCase() === 'friend' ? 'FRIEND' : 'FAMILY')
+      const attachedECards = activeECards.filter((e) => e.assignedChildCardId === child.id)
+      return {
+        id: child.id,
+        cardId: child.cardId,
+        childId: child.childId,
+        childName: [child.child?.firstName, child.child?.lastName].filter(Boolean).join(' ') || child.child?.email || 'Member',
+        childEmail: child.child?.email ?? '',
+        relationship: child.relationship ?? 'Family',
+        relationshipType: relType,
+        canView: child.canView,
+        canUseWallet: child.canUseWallet,
+        canManage: child.canManage,
+        walletAllocation: money(child.walletAllocation ?? 0),
+        isLocked: Boolean(child.isLocked),
+        lockedAt: child.lockedAt ? iso(child.lockedAt) : null,
+        unlockStatus: child.unlockStatus ?? 'none',
+        unlockReason: child.unlockReason ?? null,
+        attachedECardsCount: attachedECards.length,
+        attachedECards,
+      }
+    })
+
+    const familyUsed = subcards.filter((s) => s.relationshipType === 'FAMILY').length
+    const friendUsed = subcards.filter((s) => s.relationshipType === 'FRIEND').length
+    const lockedAllocation = money(
+      subcards.filter((s) => s.isLocked).reduce((sum, s) => sum + s.walletAllocation, 0),
+    )
 
     let centralBalance = 0
     let centralAvailable = 0
@@ -464,6 +594,7 @@ export class ConsumerService {
 
     const balance = centralBalance || money(localWallet?.balance ?? 0)
     const cardBalance = money(localWallet?.balance ?? 0)
+    const eCardsTotalBalance = money(activeECards.reduce((sum, e) => sum + e.remainingBalance, 0))
 
     return {
       balance,
@@ -471,12 +602,320 @@ export class ConsumerService {
       currency: centralCurrency || localWallet?.currency || 'GBP',
       points: money(reward?.balance ?? 0),
       cashback: money(cashback?.balance ?? 0),
-      giftCards: 0,
-      coupons: 0,
-      vouchers,
+      giftCards: activeECards.length,
+      coupons: offersCount,
+      vouchers: activeECards.length,
+      eCardsBalance: eCardsTotalBalance,
+      eCards: activeECards,
+      subcards,
+      unallocatedSubcardAllowance: {
+        familyLimit: entitlements.familyCards,
+        familyUsed,
+        familyRemaining: Math.max(0, entitlements.familyCards - familyUsed),
+        friendLimit: entitlements.friendCards,
+        friendUsed,
+        friendRemaining: Math.max(0, entitlements.friendCards - friendUsed),
+      },
+      mainCard: primaryCard
+        ? {
+            id: primaryCard.id,
+            slug: primaryCard.slug,
+            type: primaryCard.type,
+            status: primaryCard.status,
+            name: primaryCard.name ?? primaryCard.slug,
+          }
+        : null,
       pending: centralBalance ? Math.max(centralBalance - centralAvailable, 0) : 0,
-      locked: 0,
+      locked: lockedAllocation,
       cardBalance,
+    }
+  }
+
+  async attachECardToSubcard(userId: string, voucherId: string, childCardId: string) {
+    const voucher = await this.vouchersRepo.findOne({
+      where: { id: voucherId },
+      relations: { business: true },
+    })
+    if (!voucher) throw new NotFoundException('eCard not found')
+    if (voucher.assignedToUserId !== userId) {
+      throw new ForbiddenException('You do not own this eCard')
+    }
+    const activeStatuses = new Set(['AVAILABLE', 'ASSIGNED', 'PARTIALLY_REDEEMED', 'partially_redeemed'])
+    if (!activeStatuses.has(voucher.status)) {
+      throw new BadRequestException('Only active eCards can be attached to a subcard')
+    }
+    if (voucher.expiresAt && voucher.expiresAt.getTime() <= Date.now()) {
+      throw new BadRequestException('Expired eCards cannot be attached to a subcard')
+    }
+    const remaining = voucher.remainingBalance != null ? money(voucher.remainingBalance) : money(voucher.value)
+    if (remaining <= 0) {
+      throw new BadRequestException('eCard has no remaining balance')
+    }
+
+    const childCard = await this.childCardsRepo.findOne({
+      where: { id: childCardId },
+      relations: { card: true },
+    })
+    if (!childCard) throw new NotFoundException('Subcard not found')
+    if (childCard.card.ownerId !== userId) {
+      throw new ForbiddenException('You do not own the target subcard')
+    }
+
+    const relType = childCard.relationshipType ?? (String(childCard.relationship ?? '').toLowerCase() === 'friend' ? 'FRIEND' : 'FAMILY')
+    if (relType === 'FRIEND' && voucher.allowFriendSubcard === false) {
+      throw new ForbiddenException('This eCard does not allow attachment to Friend subcards')
+    }
+    if (relType === 'FAMILY' && voucher.allowFamilySubcard === false) {
+      throw new ForbiddenException('This eCard does not allow attachment to Family subcards')
+    }
+
+    await this.vouchersRepo.update({ id: voucher.id }, { assignedChildCardId: childCard.id })
+    await this.invalidate(userId)
+    const updated = await this.vouchersRepo.findOne({ where: { id: voucher.id }, relations: { business: true } })
+    return this.mapECard(updated ?? voucher)
+  }
+
+  async detachECardFromSubcard(userId: string, voucherId: string) {
+    const voucher = await this.vouchersRepo.findOne({
+      where: { id: voucherId },
+      relations: { business: true },
+    })
+    if (!voucher) throw new NotFoundException('eCard not found')
+    if (voucher.assignedToUserId !== userId) {
+      throw new ForbiddenException('You do not own this eCard')
+    }
+
+    await this.vouchersRepo.update({ id: voucher.id }, { assignedChildCardId: null })
+    await this.invalidate(userId)
+    const updated = await this.vouchersRepo.findOne({ where: { id: voucher.id }, relations: { business: true } })
+    return this.mapECard(updated ?? voucher)
+  }
+
+  private async computeProgressionMetrics(userId: string): Promise<Record<string, number>> {
+    const [rewardBalance, sharesCount, cards, referralsCount, redeemsCount, exchangesCount, rewardTxCount] = await Promise.all([
+      this.rewardBalancesRepo.findOne({ where: { userId } }),
+      this.sharesRepo.count({ where: { userId } }),
+      this.cardsRepo.find({ where: { ownerId: userId } }),
+      this.referralsRepo
+        .createQueryBuilder('r')
+        .innerJoin('r.affiliate', 'a')
+        .where('a.userId = :userId', { userId })
+        .getCount()
+        .catch(() => 0),
+      this.voucherTxRepo
+        .createQueryBuilder('vt')
+        .innerJoin('vt.voucher', 'v')
+        .where('v.assignedToUserId = :userId', { userId })
+        .andWhere('vt.type IN (:...types)', { types: ['REDEEM', 'REDEEMED', 'PARTIALLY_REDEEMED'] })
+        .getCount()
+        .catch(() => 0),
+      this.contactExchangesRepo
+        .createQueryBuilder('ce')
+        .where('(ce.initiatorUserId = :userId OR ce.recipientUserId = :userId)', { userId })
+        .andWhere('ce.status = :status', { status: 'completed' })
+        .getCount()
+        .catch(() => 0),
+      this.rewardTxRepo
+        .createQueryBuilder('rt')
+        .innerJoin('rt.balance', 'rb')
+        .where('rb.userId = :userId', { userId })
+        .andWhere('rt.type = :type', { type: 'EARN' })
+        .getCount()
+        .catch(() => 0),
+    ])
+
+    const scans = cards.reduce((sum, c) => sum + (Number(c.scans) || 0), 0)
+    const connectedBusinesses = new Set(cards.map((c) => c.businessId).filter(Boolean)).size
+
+    return {
+      points: Math.floor(money(rewardBalance?.balance ?? 0)),
+      stamps: rewardTxCount,
+      scans,
+      shares: sharesCount,
+      exchanges: exchangesCount,
+      redeems: redeemsCount,
+      referrals: referralsCount,
+      connected_businesses: connectedBusinesses,
+    }
+  }
+
+  async getProgression(userId: string) {
+    const user = await this.requireUser(userId)
+    const [memberships, tiers, rules, events, metrics] = await Promise.all([
+      this.membershipsRepo.find({ where: { userId }, relations: { tier: true }, order: { createdAt: 'DESC' } }),
+      this.membershipTiersRepo.find({ where: { isActive: true }, order: { displayOrder: 'ASC', sortOrder: 'ASC' } }),
+      this.progressionRulesRepo.find({
+        where: { isActive: true },
+        relations: { sourceTier: true, targetTier: true },
+        order: { threshold: 'ASC' },
+      }),
+      this.progressionEventsRepo.find({
+        where: { userId },
+        relations: { fromTier: true, toTier: true },
+        order: { createdAt: 'DESC' },
+        take: 20,
+      }),
+      this.computeProgressionMetrics(userId),
+    ])
+
+    const activeMembership = memberships.find((m) => m.status === 'active') ?? memberships[0] ?? null
+    let currentTier: MembershipTier | null = activeMembership?.tier ?? null
+    if (!currentTier && user.mcomMembershipLevel) {
+      currentTier = tiers.find((t) => t.name.toLowerCase() === user.mcomMembershipLevel!.toLowerCase()) ?? null
+    }
+    if (!currentTier && tiers.length > 0) {
+      currentTier = tiers[0]
+    }
+
+    const currentOrder = currentTier ? Number(currentTier.displayOrder ?? currentTier.sortOrder ?? 0) : -1
+    const nextTier = tiers.find((t) => Number(t.displayOrder ?? t.sortOrder ?? 0) > currentOrder) ?? null
+
+    const mappedRules = rules.map((rule) => {
+      const currentValue = metrics[rule.metric] ?? 0
+      const threshold = Math.max(1, Number(rule.threshold) || 1)
+      const applicable = !rule.sourceTierId || rule.sourceTierId === currentTier?.id
+      return {
+        id: rule.id,
+        source_tier_id: rule.sourceTierId,
+        source_tier_name: rule.sourceTier?.name ?? null,
+        target_tier_id: rule.targetTierId,
+        target_tier_name: rule.targetTier?.name ?? null,
+        metric: rule.metric,
+        threshold,
+        current_value: currentValue,
+        progress_percent: Math.min(100, Math.round((currentValue / threshold) * 100)),
+        met: currentValue >= threshold,
+        applicable,
+        auto_upgrade: Boolean(rule.autoUpgrade),
+      }
+    })
+
+    return {
+      current_tier: currentTier
+        ? {
+            id: currentTier.id,
+            name: currentTier.name,
+            slug: currentTier.slug,
+            family_card_limit: currentTier.familyCardLimit,
+            friend_card_limit: currentTier.friendCardLimit,
+            e_card_allowed: currentTier.eCardAllowed,
+            max_e_cards: currentTier.maxECards,
+            e_card_max_value: currentTier.eCardMaxValue,
+          }
+        : null,
+      next_tier: nextTier
+        ? {
+            id: nextTier.id,
+            name: nextTier.name,
+            slug: nextTier.slug,
+          }
+        : null,
+      tiers: tiers.map((t) => ({
+        id: t.id,
+        name: t.name,
+        slug: t.slug,
+        display_order: t.displayOrder ?? t.sortOrder,
+        family_card_limit: t.familyCardLimit,
+        friend_card_limit: t.friendCardLimit,
+        e_card_allowed: t.eCardAllowed,
+        max_e_cards: t.maxECards,
+        e_card_max_value: t.eCardMaxValue,
+      })),
+      metrics,
+      rules: mappedRules,
+      events: events.map((e) => ({
+        id: e.id,
+        from_tier_id: e.fromTierId,
+        from_tier_name: e.fromTier?.name ?? null,
+        to_tier_id: e.toTierId,
+        to_tier_name: e.toTier?.name ?? null,
+        method: e.method,
+        reason: e.reason,
+        created_at: iso(e.createdAt),
+      })),
+    }
+  }
+
+  async evaluateProgression(userId: string) {
+    const before = await this.getProgression(userId)
+    const currentTierId = before.current_tier?.id ?? null
+    const currentTierMeta = before.tiers.find((t) => t.id === currentTierId)
+    const currentOrder = currentTierMeta ? currentTierMeta.display_order : -1
+
+    const eligibleRules = before.rules.filter(
+      (r) =>
+        r.applicable &&
+        r.auto_upgrade &&
+        r.met &&
+        (before.tiers.find((t) => t.id === r.target_tier_id)?.display_order ?? 0) > currentOrder,
+    )
+
+    if (eligibleRules.length === 0) {
+      return {
+        upgraded: false,
+        previous_tier: before.current_tier,
+        current_tier: before.current_tier,
+        event: null,
+        progression: before,
+      }
+    }
+
+    // Pick the highest target tier whose auto-upgrade rule threshold is met.
+    eligibleRules.sort((a, b) => {
+      const orderA = before.tiers.find((t) => t.id === a.target_tier_id)?.display_order ?? 0
+      const orderB = before.tiers.find((t) => t.id === b.target_tier_id)?.display_order ?? 0
+      return orderB - orderA
+    })
+    const winningRule = eligibleRules[0]
+
+    const event = await this.membershipsRepo.manager.transaction(async (manager) => {
+      const existingMembership = await manager.findOne(Membership, {
+        where: { userId, status: 'active' },
+        order: { startedAt: 'DESC' },
+      })
+
+      if (existingMembership) {
+        await manager.update(Membership, { id: existingMembership.id }, { membershipTierId: winningRule.target_tier_id })
+      } else {
+        await manager.save(
+          manager.create(Membership, {
+            userId,
+            membershipTierId: winningRule.target_tier_id,
+            status: 'active',
+            startedAt: new Date(),
+            expiresAt: null,
+          }),
+        )
+      }
+
+      return manager.save(
+        manager.create(ConsumerProgressionEvent, {
+          userId,
+          fromTierId: currentTierId,
+          toTierId: winningRule.target_tier_id,
+          method: 'auto',
+          reason: `Met progression threshold (${winningRule.metric} >= ${winningRule.threshold})`,
+          approvedByUserId: null,
+        }),
+      )
+    })
+
+    await this.invalidate(userId)
+    const after = await this.getProgression(userId)
+
+    return {
+      upgraded: true,
+      previous_tier: before.current_tier,
+      current_tier: after.current_tier,
+      event: {
+        id: event.id,
+        from_tier_id: event.fromTierId,
+        to_tier_id: event.toTierId,
+        method: event.method,
+        reason: event.reason,
+        created_at: iso(event.createdAt),
+      },
+      progression: after,
     }
   }
 
@@ -1252,13 +1691,16 @@ export class ConsumerService {
     const link = this.familyInviteUrl(invitation.token)
     const inviterName = [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email
 
+    const safeInviter = escapeHtml(inviterName)
+    const safeLink = escapeHtml(link)
+
     /* Email is best-effort: the invitation is valid even when mail is not
        configured, and the consumer can copy the link from the dashboard. */
     this.mail.sendMail({
       to: invitation.email,
       subject: `${inviterName} invited you to MCOM VCard`,
       text: `${inviterName} invited you to join their Friends & Family on MCOM VCard.\n\nAccept the invitation: ${link}\n\nThis link expires in 14 days.`,
-      html: `<p>${inviterName} invited you to join their Friends &amp; Family on MCOM VCard.</p><p><a href="${link}">Accept the invitation</a></p><p>This link expires in 14 days.</p>`,
+      html: `<p>${safeInviter} invited you to join their Friends &amp; Family on MCOM VCard.</p><p><a href="${safeLink}">Accept the invitation</a></p><p>This link expires in 14 days.</p>`,
     }).catch(() => undefined)
 
     await this.invalidate(userId)
@@ -1295,58 +1737,104 @@ export class ConsumerService {
   }
 
   async acceptFamilyInvitation(userId: string, token: string) {
-    const user = await this.requireUser(userId)
-    const invitation = await this.familyInvitationsRepo.findOne({ where: { token } })
+    const runTx = this.dataSource
+      ? this.dataSource.transaction.bind(this.dataSource)
+      : this.familyInvitationsRepo.manager.transaction.bind(this.familyInvitationsRepo.manager)
 
-    if (!invitation) throw new NotFoundException('Invitation not found')
-    if (invitation.status !== 'pending') throw new BadRequestException('This invitation is no longer active')
-    if (invitation.expiresAt.getTime() <= Date.now()) throw new BadRequestException('This invitation has expired')
+    const { invitation, inviter } = await runTx(async (manager) => {
+      const user = await manager.findOne(User, { where: { id: userId } })
+      if (!user) throw new NotFoundException('Customer account not found')
 
-    if (invitation.email.trim().toLowerCase() !== user.email.trim().toLowerCase()) {
-      throw new BadRequestException(`This invitation is for ${invitation.email}. Sign in with that account to accept it.`)
-    }
+      const invitation = await manager.findOne(FamilyInvitation, {
+        where: { token },
+        lock: { mode: 'pessimistic_write' },
+      })
 
-    const inviter = await this.requireUser(invitation.inviterUserId)
-    const entitlements = await this.resolveFamilyEntitlements(inviter)
-    const usage = await this.familyUsage(inviter.id, invitation.id)
-    const limit = invitation.kind === 'Friend' ? entitlements.friendCards : entitlements.familyCards
-    const used = invitation.kind === 'Friend' ? usage.friend : usage.family
+      if (!invitation) throw new NotFoundException('Invitation not found')
+      if (invitation.status !== 'pending') throw new BadRequestException('This invitation is no longer active')
+      if (invitation.expiresAt.getTime() <= Date.now()) throw new BadRequestException('This invitation has expired')
 
-    if (used >= limit) {
-      throw new BadRequestException('The inviter has no allowance left for this invitation. Ask them to contact MCOM Support.')
-    }
+      if (invitation.email.trim().toLowerCase() !== user.email.trim().toLowerCase()) {
+        throw new BadRequestException(`This invitation is for ${invitation.email}. Sign in with that account to accept it.`)
+      }
 
-    const primaryCard = await this.cardsRepo.findOne({
-      where: { ownerId: inviter.id },
-      order: { createdAt: 'ASC' },
-    })
+      const inviter = await manager.findOne(User, { where: { id: invitation.inviterUserId } })
+      if (!inviter) throw new NotFoundException('Customer account not found')
 
-    if (!primaryCard) throw new BadRequestException('The inviter does not have a card to share yet')
+      const primaryCard = await manager.findOne(Card, {
+        where: { ownerId: inviter.id },
+        order: { createdAt: 'ASC' },
+        lock: { mode: 'pessimistic_write' },
+      })
 
-    const existing = await this.childCardsRepo.findOne({
-      where: { cardId: primaryCard.id, childId: user.id },
-    })
+      if (!primaryCard) throw new BadRequestException('The inviter does not have a card to share yet')
 
-    if (!existing) {
-      await this.childCardsRepo.save(
-        this.childCardsRepo.create({
-          cardId: primaryCard.id,
-          childId: user.id,
-          relationship: invitation.relationship,
-          canView: true,
-          canUseWallet: true,
-          canManage: false,
-          walletAllocation: 0,
+      const inviterMemberships = await manager.find(Membership, {
+        where: { userId: inviter.id },
+        relations: { tier: true },
+        order: { createdAt: 'DESC' },
+      })
+      const entitlements = await this.resolveFamilyEntitlements(inviter, inviterMemberships)
+
+      const [links, pending] = await Promise.all([
+        manager.find(ChildCard, {
+          where: { card: { ownerId: inviter.id } },
+          relations: { card: true },
         }),
+        manager.find(FamilyInvitation, {
+          where: { inviterUserId: inviter.id, status: 'pending' },
+        }),
+      ])
+
+      const live = pending.filter(
+        (pendingInv) => pendingInv.id !== invitation.id && pendingInv.expiresAt.getTime() > Date.now(),
       )
-    }
+      const familyMembers = links.filter(
+        (link) => (link.relationshipType ?? (String(link.relationship ?? '').toLowerCase() === 'friend' ? 'FRIEND' : 'FAMILY')) === 'FAMILY',
+      ).length
+      const friendMembers = links.filter(
+        (link) => (link.relationshipType ?? (String(link.relationship ?? '').toLowerCase() === 'friend' ? 'FRIEND' : 'FAMILY')) === 'FRIEND',
+      ).length
+      const familyPending = live.filter((pendingInv) => pendingInv.kind !== 'Friend').length
+      const friendPending = live.filter((pendingInv) => pendingInv.kind === 'Friend').length
 
-    invitation.status = 'accepted'
-    invitation.acceptedBy = user.id
-    invitation.acceptedAt = new Date()
-    await this.familyInvitationsRepo.save(invitation)
+      const isFriend = invitation.kind === 'Friend' || String(invitation.relationship || '').trim().toLowerCase() === 'friend'
+      const limit = isFriend ? entitlements.friendCards : entitlements.familyCards
+      const used = isFriend ? friendMembers + friendPending : familyMembers + familyPending
 
-    await Promise.all([this.invalidate(inviter.id), this.invalidate(user.id)])
+      if (used >= limit) {
+        throw new BadRequestException('The inviter has no allowance left for this invitation. Ask them to contact MCOM Support.')
+      }
+
+      const existing = await manager.findOne(ChildCard, {
+        where: { cardId: primaryCard.id, childId: user.id },
+      })
+
+      if (!existing) {
+        await manager.save(
+          ChildCard,
+          manager.create(ChildCard, {
+            cardId: primaryCard.id,
+            childId: user.id,
+            relationship: invitation.relationship,
+            relationshipType: isFriend ? 'FRIEND' : 'FAMILY',
+            canView: true,
+            canUseWallet: !isFriend,
+            canManage: false,
+            walletAllocation: isFriend ? null : 0,
+          }),
+        )
+      }
+
+      invitation.status = 'accepted'
+      invitation.acceptedBy = user.id
+      invitation.acceptedAt = new Date()
+      await manager.save(FamilyInvitation, invitation)
+
+      return { invitation, inviter }
+    })
+
+    await Promise.all([this.invalidate(inviter.id), this.invalidate(userId)])
 
     return {
       accepted: true,

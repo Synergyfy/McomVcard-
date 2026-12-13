@@ -23,13 +23,18 @@ import { RewardBalance } from '../finance/entities/reward-balance.entity'
 import { RewardTransaction } from '../finance/entities/reward-transaction.entity'
 import { CashbackAccount } from '../finance/entities/cashback-account.entity'
 import { Voucher } from '../vouchers/entities/voucher.entity'
+import { VoucherTransaction } from '../vouchers/entities/voucher-transaction.entity'
 import { Referral } from '../affiliates/entities/referral.entity'
 import { Share } from '../shares/entities/share.entity'
+import { ContactExchange } from '../shares/entities/contact-exchange.entity'
 import { Notification } from '../notifications/entities/notification.entity'
 import { Appointment } from '../appointments/entities/appointment.entity'
 import { Campaign } from '../campaigns/entities/campaign.entity'
 import { Offer } from '../campaigns/entities/offer.entity'
+import { Business } from '../businesses/entities/business.entity'
 import { ConsumerWishlistItem } from './entities/consumer-wishlist-item.entity'
+import { ProgressionRule } from './entities/progression-rule.entity'
+import { ConsumerProgressionEvent } from './entities/consumer-progression-event.entity'
 
 const USER_ID = 'user-1'
 
@@ -74,7 +79,18 @@ const makeRepo = () => ({
   update: jest.fn().mockResolvedValue(undefined),
   delete: jest.fn().mockResolvedValue(undefined),
   count: jest.fn().mockResolvedValue(0),
-  createQueryBuilder: jest.fn(),
+  createQueryBuilder: jest.fn((): any => ({
+    innerJoin: jest.fn().mockReturnThis(),
+    leftJoinAndSelect: jest.fn().mockReturnThis(),
+    where: jest.fn().mockReturnThis(),
+    andWhere: jest.fn().mockReturnThis(),
+    orderBy: jest.fn().mockReturnThis(),
+    skip: jest.fn().mockReturnThis(),
+    take: jest.fn().mockReturnThis(),
+    getCount: jest.fn().mockResolvedValue(0),
+    getOne: jest.fn().mockResolvedValue(null),
+    getMany: jest.fn().mockResolvedValue([]),
+  })),
 })
 
 describe('ConsumerService Friends & Family allowances', () => {
@@ -85,7 +101,16 @@ describe('ConsumerService Friends & Family allowances', () => {
   let cardsRepo: ReturnType<typeof makeRepo>
   let childCardsRepo: ReturnType<typeof makeRepo>
   let membershipsRepo: ReturnType<typeof makeRepo>
+  let membershipTiersRepo: ReturnType<typeof makeRepo>
   let familyInvitationsRepo: ReturnType<typeof makeRepo>
+  let vouchersRepo: ReturnType<typeof makeRepo>
+  let progressionRulesRepo: ReturnType<typeof makeRepo>
+  let progressionEventsRepo: ReturnType<typeof makeRepo>
+  let sharesRepo: ReturnType<typeof makeRepo>
+  let rewardBalancesRepo: ReturnType<typeof makeRepo>
+  let rewardTxRepo: ReturnType<typeof makeRepo>
+  let referralsRepo: ReturnType<typeof makeRepo>
+  let voucherTxRepo: ReturnType<typeof makeRepo>
 
   const buildService = async () => {
     const module = await Test.createTestingModule({
@@ -103,22 +128,27 @@ describe('ConsumerService Friends & Family allowances', () => {
         { provide: getRepositoryToken(Template), useValue: makeRepo() },
         { provide: getRepositoryToken(ChildCard), useValue: childCardsRepo },
         { provide: getRepositoryToken(Membership), useValue: membershipsRepo },
-        { provide: getRepositoryToken(MembershipTier), useValue: makeRepo() },
+        { provide: getRepositoryToken(MembershipTier), useValue: membershipTiersRepo },
         { provide: getRepositoryToken(FamilyInvitation), useValue: familyInvitationsRepo },
         { provide: getRepositoryToken(SubscribedPlan), useValue: makeRepo() },
         { provide: getRepositoryToken(Wallet), useValue: makeRepo() },
         { provide: getRepositoryToken(WalletTransaction), useValue: makeRepo() },
-        { provide: getRepositoryToken(RewardBalance), useValue: makeRepo() },
-        { provide: getRepositoryToken(RewardTransaction), useValue: makeRepo() },
+        { provide: getRepositoryToken(RewardBalance), useValue: rewardBalancesRepo },
+        { provide: getRepositoryToken(RewardTransaction), useValue: rewardTxRepo },
         { provide: getRepositoryToken(CashbackAccount), useValue: makeRepo() },
-        { provide: getRepositoryToken(Voucher), useValue: makeRepo() },
-        { provide: getRepositoryToken(Referral), useValue: makeRepo() },
-        { provide: getRepositoryToken(Share), useValue: makeRepo() },
+        { provide: getRepositoryToken(Voucher), useValue: vouchersRepo },
+        { provide: getRepositoryToken(VoucherTransaction), useValue: voucherTxRepo },
+        { provide: getRepositoryToken(Referral), useValue: referralsRepo },
+        { provide: getRepositoryToken(Share), useValue: sharesRepo },
+        { provide: getRepositoryToken(ContactExchange), useValue: makeRepo() },
         { provide: getRepositoryToken(Notification), useValue: makeRepo() },
         { provide: getRepositoryToken(Appointment), useValue: makeRepo() },
         { provide: getRepositoryToken(Campaign), useValue: makeRepo() },
         { provide: getRepositoryToken(Offer), useValue: makeRepo() },
+        { provide: getRepositoryToken(Business), useValue: makeRepo() },
         { provide: getRepositoryToken(ConsumerWishlistItem), useValue: makeRepo() },
+        { provide: getRepositoryToken(ProgressionRule), useValue: progressionRulesRepo },
+        { provide: getRepositoryToken(ConsumerProgressionEvent), useValue: progressionEventsRepo },
       ],
     }).compile()
 
@@ -134,6 +164,15 @@ describe('ConsumerService Friends & Family allowances', () => {
     childCardsRepo = makeRepo()
     membershipsRepo = makeRepo()
     membershipsRepo.find.mockResolvedValue([{ status: 'active', tier: makeTier() }])
+    membershipTiersRepo = makeRepo()
+    vouchersRepo = makeRepo()
+    progressionRulesRepo = makeRepo()
+    progressionEventsRepo = makeRepo()
+    sharesRepo = makeRepo()
+    rewardBalancesRepo = makeRepo()
+    rewardTxRepo = makeRepo()
+    referralsRepo = makeRepo()
+    voucherTxRepo = makeRepo()
     familyInvitationsRepo = makeRepo()
     familyInvitationsRepo.createQueryBuilder.mockReturnValue({
       where: jest.fn().mockReturnThis(),
@@ -225,5 +264,90 @@ describe('ConsumerService Friends & Family allowances', () => {
         kind: 'Family',
       }),
     ).rejects.toThrow('You cannot invite your own email address')
+  })
+
+  it('rejects attaching an eCard to a Friend subcard when allowFriendSubcard is false', async () => {
+    vouchersRepo.findOne.mockResolvedValue({
+      id: 'v-1',
+      assignedToUserId: USER_ID,
+      status: 'ASSIGNED',
+      value: 25,
+      remainingBalance: 25,
+      expiresAt: new Date(Date.now() + 86_400_000),
+      allowFamilySubcard: true,
+      allowFriendSubcard: false,
+    })
+    childCardsRepo.findOne.mockResolvedValue({
+      id: 'cc-1',
+      relationshipType: 'FRIEND',
+      card: { ownerId: USER_ID },
+    })
+
+    await expect(service.attachECardToSubcard(USER_ID, 'v-1', 'cc-1')).rejects.toThrow(
+      'This eCard does not allow attachment to Friend subcards',
+    )
+  })
+
+  it('evaluates progression rules and auto-upgrades when threshold is met', async () => {
+    const bronze = makeTier({ id: 't-bronze', name: 'Bronze', displayOrder: 1, sortOrder: 1 })
+    const silver = makeTier({ id: 't-silver', name: 'Silver', displayOrder: 2, sortOrder: 2 })
+    membershipsRepo.find.mockResolvedValue([{ id: 'm-1', status: 'active', tier: bronze }])
+    membershipTiersRepo.find.mockResolvedValue([bronze, silver])
+    progressionRulesRepo.find.mockResolvedValue([
+      {
+        id: 'rule-1',
+        sourceTierId: 't-bronze',
+        targetTierId: 't-silver',
+        sourceTier: bronze,
+        targetTier: silver,
+        metric: 'shares',
+        threshold: 5,
+        autoUpgrade: true,
+        isActive: true,
+      },
+    ])
+    sharesRepo.count.mockResolvedValue(6)
+    ;(membershipsRepo as any).manager = {
+      transaction: jest.fn(async (cb: any) =>
+        cb({
+          findOne: jest.fn().mockResolvedValue({ id: 'm-1', membershipTierId: 't-bronze' }),
+          update: jest.fn().mockResolvedValue(undefined),
+          create: jest.fn((_cls: any, val: any) => val),
+          save: jest.fn((val: any) => Promise.resolve({ id: 'ev-1', createdAt: new Date(), ...val })),
+        }),
+      ),
+    }
+
+    const res = await service.evaluateProgression(USER_ID)
+    expect(res.upgraded).toBe(true)
+    expect(res.event?.to_tier_id).toBe('t-silver')
+  })
+
+  it('computes progression metrics using valid entity relations (rt.balance, r.affiliate, vt.voucher)', async () => {
+    const makeQb = (count: number) => {
+      const qb: any = {
+        innerJoin: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getCount: jest.fn().mockResolvedValue(count),
+      }
+      return qb
+    }
+
+    const rewardQb = makeQb(4)
+    const referralQb = makeQb(2)
+    const voucherQb = makeQb(3)
+    rewardTxRepo.createQueryBuilder.mockReturnValue(rewardQb)
+    referralsRepo.createQueryBuilder.mockReturnValue(referralQb)
+    voucherTxRepo.createQueryBuilder.mockReturnValue(voucherQb)
+
+    const result = await service.getProgression(USER_ID)
+
+    expect(rewardQb.innerJoin).toHaveBeenCalledWith('rt.balance', 'rb')
+    expect(referralQb.innerJoin).toHaveBeenCalledWith('r.affiliate', 'a')
+    expect(voucherQb.innerJoin).toHaveBeenCalledWith('vt.voucher', 'v')
+    expect(result.metrics.stamps).toBe(4)
+    expect(result.metrics.referrals).toBe(2)
+    expect(result.metrics.redeems).toBe(3)
   })
 })

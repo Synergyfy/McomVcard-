@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Repository } from 'typeorm'
+import { DataSource, Repository } from 'typeorm'
 import { Campaign, CampaignStatus, CampaignType } from './entities/campaign.entity'
 import { Offer } from './entities/offer.entity'
 import { Coupon, CouponStatus } from './entities/coupon.entity'
@@ -36,6 +36,7 @@ export class CampaignsService {
     @InjectRepository(Coupon) private couponsRepo: Repository<Coupon>,
     @InjectRepository(CampaignTemplate) private templatesRepo: Repository<CampaignTemplate>,
     private readonly businessesService: BusinessesService,
+    private readonly dataSource: DataSource,
   ) {}
 
   // --- Campaigns (spec §42: Business ─── N Campaign) ---
@@ -233,31 +234,48 @@ export class CampaignsService {
   // --- Redemption ---
 
   // Public redemption: enforces the coupon is active, unexpired, and under its
-  // usage cap, then increments used_count atomically.
+  // usage cap, then increments used_count atomically with pessimistic locking.
   async redeemCoupon(offerId: string, code: string) {
     const offer = await this.offersRepo.findOne({ where: { id: offerId }, relations: { campaign: true } })
     if (!offer || !offer.isActive) throw new NotFoundException('Offer not found or inactive')
 
-    const coupon = await this.couponsRepo.findOne({ where: { code, offerId } })
-    if (!coupon) throw new NotFoundException('Coupon not found')
+    const saved = await this.dataSource.transaction(async (manager) => {
+      const coupon = await manager.findOne(Coupon, {
+        where: { code, offerId },
+        lock: { mode: 'pessimistic_write' },
+      })
+      if (!coupon) throw new NotFoundException('Coupon not found')
 
-    if (coupon.status !== CouponStatus.ACTIVE) {
-      throw new ConflictException('Coupon is not active')
-    }
+      if (coupon.status !== CouponStatus.ACTIVE) {
+        throw new ConflictException('Coupon is not active')
+      }
 
-    if (coupon.expiresAt && coupon.expiresAt.getTime() < Date.now()) {
-      coupon.status = CouponStatus.EXPIRED
-      await this.couponsRepo.save(coupon)
+      if (coupon.expiresAt && coupon.expiresAt.getTime() < Date.now()) {
+        coupon.status = CouponStatus.EXPIRED
+        await manager.save(coupon)
+        throw new ConflictException('Coupon has expired')
+      }
 
-      throw new ConflictException('Coupon has expired')
-    }
+      if (coupon.maxUses > 0 && coupon.usedCount >= coupon.maxUses) {
+        throw new ConflictException('Coupon usage limit reached')
+      }
 
-    if (coupon.maxUses > 0 && coupon.usedCount >= coupon.maxUses) {
-      throw new ConflictException('Coupon usage limit reached')
-    }
+      const updateRes = await manager
+        .createQueryBuilder()
+        .update(Coupon)
+        .set({ usedCount: () => '"used_count" + 1' })
+        .where('id = :id AND status = :status AND (max_uses = 0 OR used_count < max_uses)', {
+          id: coupon.id,
+          status: CouponStatus.ACTIVE,
+        })
+        .execute()
 
-    coupon.usedCount += 1
-    const saved = await this.couponsRepo.save(coupon)
+      if (!updateRes.affected) {
+        throw new ConflictException('Coupon usage limit reached')
+      }
+
+      return manager.findOneOrFail(Coupon, { where: { id: coupon.id } })
+    })
 
     return ApiResponse.success(CouponRedemptionResponseDto.fromCoupon(saved), 'Coupon redeemed', 200)
   }

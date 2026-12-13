@@ -5,6 +5,7 @@ export class CardSectionResponseDto {
   @ApiProperty() id!: string
   @ApiProperty() card_id!: string
   @ApiProperty() schema_id!: string
+  @ApiProperty() face!: string
   @ApiProperty() name!: string
   @ApiProperty() locked!: boolean
   @ApiProperty() enabled!: boolean
@@ -18,6 +19,7 @@ export class CardSectionResponseDto {
     dto.id = s.id
     dto.card_id = s.cardId
     dto.schema_id = s.schemaId
+    dto.face = s.face ?? (typeof s.content?.face === 'string' ? s.content.face : 'front')
     dto.name = s.name
     dto.locked = s.locked
     dto.enabled = s.enabled

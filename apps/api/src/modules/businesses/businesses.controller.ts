@@ -19,7 +19,7 @@ import { CurrentUser } from '../auth/current-user.decorator'
 import { UserResponseDto } from '../../lib/utils/dto/user-response.dto'
 import { ApiResponse } from '../../lib/utils/api-response'
 import { BusinessesService } from './businesses.service'
-import { BusinessResponseDto, BusinessLocationResponseDto, BusinessHourResponseDto, BrandResponseDto, BusinessCategoryResponseDto } from './dto/business-response.dto'
+import { BusinessResponseDto, PublicBusinessResponseDto, BusinessLocationResponseDto, BusinessHourResponseDto, BrandResponseDto, BusinessCategoryResponseDto } from './dto/business-response.dto'
 import { CreateBusinessDto } from './dto/create-business.dto'
 import { UpdateBusinessDto } from './dto/update-business.dto'
 import { CreateLocationDto } from './dto/create-location.dto'
@@ -31,14 +31,14 @@ import { UpdateBrandDto } from './dto/update-brand.dto'
 
 
 @ApiTags('businesses')
-@ApiExtraModels(ApiResponse, BusinessResponseDto, BusinessLocationResponseDto, BusinessHourResponseDto, BrandResponseDto, BusinessCategoryResponseDto)
+@ApiExtraModels(ApiResponse, BusinessResponseDto, PublicBusinessResponseDto, BusinessLocationResponseDto, BusinessHourResponseDto, BrandResponseDto, BusinessCategoryResponseDto)
 @Controller()
 export class BusinessesController {
   constructor(private readonly businessesService: BusinessesService) {}
 
 
   @Get('businesses/directory')
-  @ApiOperation({ summary: 'Public business directory', description: 'Returns active businesses with optional search and category filtering. No authentication required.' })
+  @ApiOperation({ summary: 'Public business directory', description: 'Returns active businesses with optional search, category, and featured filtering. No authentication required; omits private owner fields.' })
   @ApiOkResponse({
     description: 'Business directory',
     schema: {
@@ -46,7 +46,7 @@ export class BusinessesController {
         { $ref: getSchemaPath(ApiResponse) },
         {
           properties: {
-            data: { type: 'array', items: { $ref: getSchemaPath(BusinessResponseDto) } },
+            data: { type: 'array', items: { $ref: getSchemaPath(PublicBusinessResponseDto) } },
           },
         },
       ],
@@ -55,8 +55,27 @@ export class BusinessesController {
   async listDirectory(
     @Query('search') search?: string,
     @Query('category') category?: string,
+    @Query('featured') featured?: string,
   ) {
-    return this.businessesService.listDirectory(search, category)
+    const featuredOnly = featured === 'true' || featured === '1' ? true : undefined
+    return this.businessesService.listDirectory(search, category, featuredOnly)
+  }
+
+
+  @Get('businesses/public/:slug')
+  @ApiOperation({ summary: 'Public business profile by slug', description: 'Returns an active business profile without private owner fields. No authentication required.' })
+  @ApiOkResponse({
+    description: 'Public business profile',
+    schema: {
+      allOf: [
+        { $ref: getSchemaPath(ApiResponse) },
+        { properties: { data: { $ref: getSchemaPath(PublicBusinessResponseDto) } } },
+      ],
+    },
+  })
+  @ApiNotFoundResponse({ description: 'Business not found' })
+  async getPublicBySlug(@Param('slug') slug: string) {
+    return ApiResponse.success(await this.businessesService.getPublicBySlug(slug), 'Business retrieved', 200)
   }
 
 
@@ -81,10 +100,10 @@ export class BusinessesController {
   }
 
 
-  @Get('businesses/:id')
+  @Get('businesses/by-slug/:slug')
   @UseGuards(JwtAuthGuard, BusinessAccessGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Get a business', description: 'Returns a business by ID with its category, locations, hours, and brands.' })
+  @ApiOperation({ summary: 'Get a business by slug', description: 'Returns a business owned by the authenticated user (or ADMIN), with its category, locations, hours, and brands.' })
   @ApiOkResponse({
     description: 'Business found',
     schema: {
@@ -97,15 +116,22 @@ export class BusinessesController {
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
   @ApiForbiddenResponse({ description: 'You do not own this business' })
   @ApiNotFoundResponse({ description: 'Business not found' })
-  async findOne(@Param('id', new ParseUUIDPipe()) id: string) {
-    return ApiResponse.success(BusinessResponseDto.fromEntity(await this.businessesService.findOne(id)), 'Business retrieved', 200)
+  async findBySlug(
+    @Param('slug') slug: string,
+    @CurrentUser() user: UserResponseDto & { roles?: string[] },
+  ) {
+    return ApiResponse.success(
+      BusinessResponseDto.fromEntity(await this.businessesService.findBySlugOwnedOrAdmin(slug, user)),
+      'Business retrieved',
+      200,
+    )
   }
 
 
-  @Get('businesses/by-slug/:slug')
+  @Get('businesses/:id')
   @UseGuards(JwtAuthGuard, BusinessAccessGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Get a business by slug', description: 'Returns a business for a public storefront URL slug, with its category, locations, hours, and brands.' })
+  @ApiOperation({ summary: 'Get a business', description: 'Returns a business by ID owned by the authenticated user (or ADMIN), with its category, locations, hours, and brands.' })
   @ApiOkResponse({
     description: 'Business found',
     schema: {
@@ -116,9 +142,17 @@ export class BusinessesController {
     },
   })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
+  @ApiForbiddenResponse({ description: 'You do not own this business' })
   @ApiNotFoundResponse({ description: 'Business not found' })
-  async findBySlug(@Param('slug') slug: string) {
-    return ApiResponse.success(BusinessResponseDto.fromEntity(await this.businessesService.findBySlug(slug)), 'Business retrieved', 200)
+  async findOne(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() user: UserResponseDto & { roles?: string[] },
+  ) {
+    return ApiResponse.success(
+      BusinessResponseDto.fromEntity(await this.businessesService.findOwnedOrAdmin(id, user)),
+      'Business retrieved',
+      200,
+    )
   }
 
 

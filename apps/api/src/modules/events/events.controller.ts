@@ -26,6 +26,7 @@ import {
   getSchemaPath,
 } from '@nestjs/swagger'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
+import { Public } from '../auth/public.decorator'
 import { RolesGuard } from '../roles/guards/roles.guard'
 import { Roles } from '../roles/decorators/roles.decorator'
 import { CurrentUser } from '../auth/current-user.decorator'
@@ -135,6 +136,7 @@ export class EventsController {
     return this.eventsService.create(dto.business_id, user.id, dto)
   }
 
+  @Public()
   @Get('public')
   @ApiOperation({ summary: 'List public events', description: 'Returns published upcoming events, optionally paginated.' })
   @ApiQuery({ name: 'page', required: false, example: 1 })
@@ -169,14 +171,15 @@ export class EventsController {
 
   @Get(':id')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Get an event by ID', description: 'Returns event details including tickets and registrations.' })
+  @ApiOperation({ summary: 'Get an event by ID', description: 'Returns event details including tickets (and registrations for owners/admins).' })
   @ApiOkResponse({ description: 'Event retrieved', schema: eventSchema() })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
   @ApiNotFoundResponse({ description: 'Event not found' })
-  async findOne(@CurrentUser() user: UserResponseDto, @Param('id', ParseUUIDPipe) id: string) {
-    return this.eventsService.findOne(id)
+  async findOne(@CurrentUser() user: UserResponseDto & { roles?: string[] }, @Param('id', ParseUUIDPipe) id: string) {
+    return this.eventsService.findOne(id, user)
   }
 
+  @Public()
   @Get('by-slug/:slug')
   @ApiOperation({ summary: 'Get an event by slug', description: 'Public access to event by slug.' })
   @ApiOkResponse({ description: 'Event retrieved', schema: eventSchema() })
@@ -278,6 +281,7 @@ export class EventsController {
 
   // --- Registrations ---
 
+  @Public()
   @Post(':id/register')
   @ApiOperation({ summary: 'Register for an event', description: 'Public registration for an event ticket.' })
   @ApiBody({ type: CreateEventRegistrationDto })

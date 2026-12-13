@@ -83,41 +83,13 @@ export class CardsController {
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
   @ApiBadRequestResponse({ description: 'Invalid input, template or business not found' })
   @ApiForbiddenResponse({ description: 'You do not own the linked business' })
-  async create(@CurrentUser() user: UserResponseDto, @Body() body: CreateCardDto) {
-    return this.cardsService.create(user.id, body)
-  }
-
-  @Get('cards/:id')
-  @ApiBearerAuth()
-  @ApiOperation({ summary: 'Get a card', description: 'Returns a card by ID with its profile, customization, social links, access settings, and template.' })
-  @ApiOkResponse({
-    description: 'Card found',
-    schema: {
-      allOf: [
-        { $ref: getSchemaPath(ApiResponse) },
-        { properties: { data: { $ref: getSchemaPath(CardResponseDto) } } },
-      ],
-    },
-  })
-  @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
-  @ApiNotFoundResponse({ description: 'Card not found' })
-  async findOne(@Param('id', new ParseUUIDPipe()) id: string) {
-    return ApiResponse.success(CardResponseDto.fromEntity(await this.cardsService.findOne(id)), 'Card retrieved', 200)
-  }
-
-  @Get('cards/:id/resolved')
-  @ApiBearerAuth()
-  @ApiOperation({ summary: 'Get a card with personalisation resolved', description: 'Resolves {placeholders} using the card owner, business, profile, card URL and active season.' })
-  @ApiOkResponse({ description: 'Resolved card found' })
-  @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
-  @ApiNotFoundResponse({ description: 'Card not found' })
-  async findResolved(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.cardsService.findResolvedOne(id)
+  async create(@CurrentUser() user: UserResponseDto & { roles?: string[] }, @Body() body: CreateCardDto) {
+    return this.cardsService.create(user.id, body, { roles: user.roles })
   }
 
   @Get('cards/by-slug/:slug')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Get a card by slug', description: 'Returns a card for a public card URL slug, with its profile, customization, social links, access settings, and template.' })
+  @ApiOperation({ summary: 'Get a card by slug', description: 'Returns a card owned by the authenticated user (or ADMIN) by slug.' })
   @ApiOkResponse({
     description: 'Card found',
     schema: {
@@ -128,9 +100,57 @@ export class CardsController {
     },
   })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
+  @ApiForbiddenResponse({ description: 'You do not own this card' })
   @ApiNotFoundResponse({ description: 'Card not found' })
-  async findBySlug(@Param('slug') slug: string) {
-    return ApiResponse.success(CardResponseDto.fromEntity(await this.cardsService.findBySlug(slug)), 'Card retrieved', 200)
+  async findBySlug(
+    @Param('slug') slug: string,
+    @CurrentUser() user: UserResponseDto & { roles?: string[] },
+  ) {
+    return ApiResponse.success(
+      CardResponseDto.fromEntity(await this.cardsService.findBySlugOwnedOrAdmin(slug, user)),
+      'Card retrieved',
+      200,
+    )
+  }
+
+  @Get('cards/:id')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get a card', description: 'Returns a card owned by the authenticated user (or ADMIN) by ID.' })
+  @ApiOkResponse({
+    description: 'Card found',
+    schema: {
+      allOf: [
+        { $ref: getSchemaPath(ApiResponse) },
+        { properties: { data: { $ref: getSchemaPath(CardResponseDto) } } },
+      ],
+    },
+  })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
+  @ApiForbiddenResponse({ description: 'You do not own this card' })
+  @ApiNotFoundResponse({ description: 'Card not found' })
+  async findOne(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() user: UserResponseDto & { roles?: string[] },
+  ) {
+    return ApiResponse.success(
+      CardResponseDto.fromEntity(await this.cardsService.findOwnedOrAdmin(id, user)),
+      'Card retrieved',
+      200,
+    )
+  }
+
+  @Get('cards/:id/resolved')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get a card with personalisation resolved', description: 'Resolves {placeholders} for a card owned by the authenticated user (or ADMIN).' })
+  @ApiOkResponse({ description: 'Resolved card found' })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
+  @ApiForbiddenResponse({ description: 'You do not own this card' })
+  @ApiNotFoundResponse({ description: 'Card not found' })
+  async findResolved(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() user: UserResponseDto & { roles?: string[] },
+  ) {
+    return this.cardsService.findResolvedOne(id, user)
   }
 
   @Get('users/me/cards')
@@ -221,7 +241,7 @@ export class CardsController {
 
   @Get('cards/:id/profile')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Get a card profile', description: 'Returns the profile of a card. Readable by any authenticated user.' })
+  @ApiOperation({ summary: 'Get a card profile', description: 'Returns the profile of a card owned by the authenticated user (or ADMIN).' })
   @ApiOkResponse({
     description: 'Card profile found',
     schema: {
@@ -232,9 +252,13 @@ export class CardsController {
     },
   })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
+  @ApiForbiddenResponse({ description: 'You do not own this card' })
   @ApiNotFoundResponse({ description: 'Card profile not found' })
-  async getProfile(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.cardsService.getProfile(id)
+  async getProfile(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() user: UserResponseDto & { roles?: string[] },
+  ) {
+    return this.cardsService.getProfile(id, user)
   }
 
   @Patch('card-profiles/:profileId')
@@ -304,7 +328,7 @@ export class CardsController {
 
   @Get('cards/:id/customization')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Get a card customization', description: 'Returns the customization of a card. Readable by any authenticated user.' })
+  @ApiOperation({ summary: 'Get a card customization', description: 'Returns the customization of a card owned by the authenticated user (or ADMIN).' })
   @ApiOkResponse({
     description: 'Card customization found',
     schema: {
@@ -315,9 +339,13 @@ export class CardsController {
     },
   })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
+  @ApiForbiddenResponse({ description: 'You do not own this card' })
   @ApiNotFoundResponse({ description: 'Card customization not found' })
-  async getCustomization(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.cardsService.getCustomization(id)
+  async getCustomization(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() user: UserResponseDto & { roles?: string[] },
+  ) {
+    return this.cardsService.getCustomization(id, user)
   }
 
   @Patch('cards/:cardId/customization')
@@ -407,7 +435,7 @@ export class CardsController {
 
   @Get('cards/:id/social-links')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'List a card social links', description: 'Returns the social links of a card ordered by display order. Readable by any authenticated user.' })
+  @ApiOperation({ summary: 'List a card social links', description: 'Returns the social links of a card owned by the authenticated user (or ADMIN).' })
   @ApiOkResponse({
     description: 'Card social links',
     schema: {
@@ -422,8 +450,12 @@ export class CardsController {
     },
   })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
-  async listSocialLinks(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.cardsService.listSocialLinks(id)
+  @ApiForbiddenResponse({ description: 'You do not own this card' })
+  async listSocialLinks(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() user: UserResponseDto & { roles?: string[] },
+  ) {
+    return this.cardsService.listSocialLinks(id, user)
   }
 
   @Patch('social-links/:linkId')
@@ -494,7 +526,7 @@ export class CardsController {
   @Get('cards/:id/access')
   @RequireCapability('passwordAccess')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Get a card access settings', description: 'Returns the access settings of a card. Readable by any authenticated user.' })
+  @ApiOperation({ summary: 'Get a card access settings', description: 'Returns the access settings of a card owned by the authenticated user (or ADMIN).' })
   @ApiOkResponse({
     description: 'Card access found',
     schema: {
@@ -505,9 +537,13 @@ export class CardsController {
     },
   })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
+  @ApiForbiddenResponse({ description: 'You do not own this card' })
   @ApiNotFoundResponse({ description: 'Card access not found' })
-  async getAccess(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.cardsService.getAccess(id)
+  async getAccess(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() user: UserResponseDto & { roles?: string[] },
+  ) {
+    return this.cardsService.getAccess(id, user)
   }
 
   @Patch('card-access/:cardId')
@@ -698,12 +734,16 @@ export class CardsController {
 
   @Get('cards/:id/stats')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Get card stats', description: 'Returns aggregated analytics stats (views, scans, shares, events) for a card.' })
+  @ApiOperation({ summary: 'Get card stats', description: 'Returns aggregated analytics stats for a card owned by the authenticated user (or ADMIN).' })
   @ApiOkResponse({ description: 'Card stats' })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
+  @ApiForbiddenResponse({ description: 'You do not own this card' })
   @ApiNotFoundResponse({ description: 'Card not found' })
-  async getCardStats(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.cardsService.getCardStats(id)
+  async getCardStats(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() user: UserResponseDto & { roles?: string[] },
+  ) {
+    return this.cardsService.getCardStats(id, user)
   }
 
   // ---- Card activity feed ----
@@ -712,7 +752,7 @@ export class CardsController {
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Get card activity feed',
-    description: 'Returns the 50 most recent activity log entries for the business linked to this card.',
+    description: 'Returns the 50 most recent activity log entries for a card owned by the authenticated user (or ADMIN).',
   })
   @ApiOkResponse({
     description: 'Card activity feed',
@@ -728,16 +768,20 @@ export class CardsController {
     },
   })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
+  @ApiForbiddenResponse({ description: 'You do not own this card' })
   @ApiNotFoundResponse({ description: 'Card not found' })
-  async getCardActivity(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.cardsService.getCardActivity(id)
+  async getCardActivity(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() user: UserResponseDto & { roles?: string[] },
+  ) {
+    return this.cardsService.getCardActivity(id, user)
   }
 
   // ---- Sections ----
 
   @Get('cards/:id/sections')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'List card sections', description: 'Returns all sections for a card, ordered by sort order.' })
+  @ApiOperation({ summary: 'List card sections', description: 'Returns all sections for a card owned by the authenticated user (or ADMIN).' })
   @ApiOkResponse({
     description: 'Card sections',
     schema: {
@@ -752,8 +796,12 @@ export class CardsController {
     },
   })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
-  async listSections(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.cardsService.listSections(id)
+  @ApiForbiddenResponse({ description: 'You do not own this card' })
+  async listSections(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() user: UserResponseDto & { roles?: string[] },
+  ) {
+    return this.cardsService.listSections(id, user)
   }
 
   @Patch('cards/:id/sections')
@@ -804,7 +852,7 @@ export class CardsController {
 
   @Get('cards/:id/centre-controls')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'List card centre controls', description: 'Returns all centre controls for a card.' })
+  @ApiOperation({ summary: 'List card centre controls', description: 'Returns all centre controls for a card owned by the authenticated user (or ADMIN).' })
   @ApiOkResponse({
     description: 'Centre controls',
     schema: {
@@ -819,8 +867,12 @@ export class CardsController {
     },
   })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
-  async listCentreControls(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.cardsService.listCentreControls(id)
+  @ApiForbiddenResponse({ description: 'You do not own this card' })
+  async listCentreControls(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() user: UserResponseDto & { roles?: string[] },
+  ) {
+    return this.cardsService.listCentreControls(id, user)
   }
 
   @Patch('cards/:id/centre-controls')
@@ -853,14 +905,18 @@ export class CardsController {
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Get consumer store card data',
-    description: 'Returns the composite store data for a consumer store card, including the card owner\'s membership tier/benefits, wallet balance, reward balance, and the current active season.',
+    description: 'Returns the composite store data for a consumer store card owned by the authenticated user (or ADMIN).',
   })
   @ApiOkResponse({ description: 'Store data retrieved' })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
+  @ApiForbiddenResponse({ description: 'You do not own this card' })
   @ApiNotFoundResponse({ description: 'Card not found' })
   @ApiBadRequestResponse({ description: 'Card is not a consumer store card' })
-  async getStoreData(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.cardsService.getStoreData(id)
+  async getStoreData(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() user: UserResponseDto & { roles?: string[] },
+  ) {
+    return this.cardsService.getStoreData(id, user)
   }
 
   // ---- Template membership gating ----

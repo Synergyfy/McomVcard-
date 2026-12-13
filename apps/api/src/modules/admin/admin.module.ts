@@ -48,6 +48,9 @@ import { AdminBookingsController } from './admin-bookings.controller'
 import { AdminSystemController } from './admin-system.controller'
 import { AdminVcardsController } from './admin-vcards.controller'
 import { AdminNoticesController } from './admin-notices.controller'
+import { AdminSubcardsController } from './admin-subcards.controller'
+import { AdminComingSoonController } from './admin-coming-soon.controller'
+import { AdminQrController } from './admin-qr.controller'
 import { EnquiriesModule } from '../enquiries/enquiries.module'
 import { FaqsModule } from '../faqs/faqs.module'
 import { EmailTemplatesModule } from '../email-templates/email-templates.module'
@@ -91,6 +94,15 @@ import { CouponCode } from '../coupon-codes/entities/coupon-code.entity'
 import { Appointment } from '../appointments/entities/appointment.entity'
 import { Notification } from '../notifications/entities/notification.entity'
 import { AdminNotice } from '../notifications/entities/admin-notice.entity'
+import { ComingSoonModuleEntity } from './entities/coming-soon-module.entity'
+import { ChildCard } from '../child-cards/entities/child-card.entity'
+import { ProgressionRule } from '../consumer/entities/progression-rule.entity'
+import { ConsumerProgressionEvent } from '../consumer/entities/consumer-progression-event.entity'
+import { QrCode } from '../qr-codes/entities/qr-code.entity'
+import { Plan } from '../plans/entities/plan.entity'
+import { ShareableContent } from '../shares/entities/shareable-content.entity'
+import { ContactExchange } from '../shares/entities/contact-exchange.entity'
+import { McomWebhookEvent } from '../mcom/webhooks/mcom-webhook-event.entity'
 
 @Module({
   imports: [
@@ -147,6 +159,15 @@ import { AdminNotice } from '../notifications/entities/admin-notice.entity'
       Appointment,
       Notification,
       AdminNotice,
+      ComingSoonModuleEntity,
+      ChildCard,
+      ProgressionRule,
+      ConsumerProgressionEvent,
+      QrCode,
+      Plan,
+      ShareableContent,
+      ContactExchange,
+      McomWebhookEvent,
     ]),
   ],
   providers: [AdminsService],
@@ -188,6 +209,9 @@ import { AdminNotice } from '../notifications/entities/admin-notice.entity'
     AdminSystemController,
     AdminVcardsController,
     AdminNoticesController,
+    AdminSubcardsController,
+    AdminComingSoonController,
+    AdminQrController,
   ],
 })
 export class AdminModule {}

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, UseGuards } from '@nestjs/common'
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common'
 import { ApiTags, ApiOperation, ApiResponse as SwaggerApiResponse, ApiBearerAuth, ApiParam, ApiBody } from '@nestjs/swagger'
 import { SystemApiKeyGuard } from './system-api-key.guard'
 import { SystemPlansService } from './system-plans.service'
@@ -28,17 +28,21 @@ export interface PlanSchema {
  * surfaces configure exactly the same business-dashboard modules and limits.
  */
 export const VCARD_PLAN_SCHEMA: PlanSchema = {
-  quotas: PLAN_CAPABILITY_SCHEMA.quotas.map(({ key, label, unlimited }) => ({
-    key,
-    label,
-    type: 'number',
-    unlimited,
-  })),
-  featureFlags: PLAN_CAPABILITY_SCHEMA.featureFlags.map(({ key, label }) => ({
-    key,
-    label,
-    type: 'boolean',
-  })),
+  quotas: PLAN_CAPABILITY_SCHEMA.quotas
+    .filter((f: { audience?: string }) => f.audience !== 'consumer')
+    .map(({ key, label, unlimited }) => ({
+      key,
+      label,
+      type: 'number',
+      unlimited,
+    })),
+  featureFlags: PLAN_CAPABILITY_SCHEMA.featureFlags
+    .filter((f: { audience?: string }) => f.audience !== 'consumer')
+    .map(({ key, label }) => ({
+      key,
+      label,
+      type: 'boolean',
+    })),
 }
 
 /**
@@ -98,7 +102,7 @@ export class SystemPlansController {
   @SwaggerApiResponse({ status: 200, type: SystemPlanResponseDto })
   @SwaggerApiResponse({ status: 401, description: 'Invalid or missing API key' })
   @SwaggerApiResponse({ status: 404, description: 'Plan not found' })
-  async findOne(@Param('id') id: string) {
+  async findOne(@Param('id', new ParseUUIDPipe()) id: string) {
     return this.toResponse(await this.systemPlansService.findOne(id))
   }
 
@@ -109,7 +113,7 @@ export class SystemPlansController {
   @SwaggerApiResponse({ status: 200, type: SystemPlanResponseDto })
   @SwaggerApiResponse({ status: 401, description: 'Invalid or missing API key' })
   @SwaggerApiResponse({ status: 404, description: 'Plan not found' })
-  async update(@Param('id') id: string, @Body() dto: UpdateSystemPlanDto) {
+  async update(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: UpdateSystemPlanDto) {
     return this.toResponse(await this.systemPlansService.update(id, dto))
   }
 
@@ -119,7 +123,7 @@ export class SystemPlansController {
   @SwaggerApiResponse({ status: 200, description: 'Plan deleted' })
   @SwaggerApiResponse({ status: 401, description: 'Invalid or missing API key' })
   @SwaggerApiResponse({ status: 404, description: 'Plan not found' })
-  async remove(@Param('id') id: string) {
+  async remove(@Param('id', new ParseUUIDPipe()) id: string) {
     await this.systemPlansService.remove(id)
     return ApiResponse.message('Plan deleted')
   }

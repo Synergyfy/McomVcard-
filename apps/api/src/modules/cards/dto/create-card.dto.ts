@@ -2,6 +2,17 @@ import { Matches, IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-va
 import { ApiPropertyOptional } from '@nestjs/swagger'
 import { CardType, CardProduct, CardAudience } from '../entities/card.entity'
 
+export const ACQUISITION_SOURCES = [
+  'business_issuance',
+  'campaign',
+  'loyalty_milestone',
+  'competition',
+  'family_invitation',
+  'admin_grant',
+] as const
+
+export type AcquisitionSource = (typeof ACQUISITION_SOURCES)[number]
+
 export class CreateCardDto {
   @ApiPropertyOptional({ example: 'jane-doe', description: 'Public URL slug for the card. Auto-generated if omitted.' })
   @IsOptional()
@@ -36,4 +47,14 @@ export class CreateCardDto {
   @IsOptional()
   @IsUUID()
   business_id?: string
+
+  @ApiPropertyOptional({ enum: ACQUISITION_SOURCES, description: 'Verified source for consumer card acquisition' })
+  @IsOptional()
+  @IsIn(ACQUISITION_SOURCES)
+  acquisition_source?: AcquisitionSource
+
+  @ApiPropertyOptional({ example: 'b3f2c1d4-...-uuid', description: 'Reference UUID (campaign, offer, invitation, or business)' })
+  @IsOptional()
+  @IsUUID()
+  acquisition_reference_id?: string
 }

@@ -54,6 +54,9 @@ function makePlan(overrides: Partial<PlanResponseDto> = {}): PlanResponseDto {
     type: 'STANDARD',
     seasonId: null,
     isDefault: false,
+    isPurchasableByConsumer: false,
+    displayOrder: 0,
+    audienceRules: {},
     variants: [
       makeVariant('standard', 'Standard', 90, 27),
       makeVariant('pro', 'Pro', 180, 54),

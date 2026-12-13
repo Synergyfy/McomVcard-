@@ -57,7 +57,7 @@ function safeStateEqual(a: string, b: string): boolean {
 /** Accept only internal, non-protocol-relative paths for post-login redirects. */
 function safeReturnPath(path?: string): string | null {
   if (!path) return null
-  if (!path.startsWith('/') || path.startsWith('//')) return null
+  if (!/^\/(?![/\\])/.test(path)) return null
   return path
 }
 

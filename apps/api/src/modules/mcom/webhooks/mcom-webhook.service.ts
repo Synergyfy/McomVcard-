@@ -1,14 +1,16 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { ConfigService } from '@nestjs/config'
-import { Repository } from 'typeorm'
+import { EntityManager, QueryFailedError, Repository } from 'typeorm'
 import { createHash } from 'crypto'
 import { UsersService } from '../../users/users.service'
 import { McomWebhookEvent } from './mcom-webhook-event.entity'
 import { McomWebhookDto } from '../dto/mcom-webhook.dto'
 import { McomPackagesService } from '../packages/mcom-packages.service'
 import { McomService } from '../mcom.service'
-import { decideAccess, type McomEntitlement } from '../access-decision'
+import { decideAccess } from '../access-decision'
+import { SubscribedPlan } from '../../subscriptions/entities/subscribed-plan.entity'
+import { AccessPassPurchase } from '../../access-passes/entities/access-pass-purchase.entity'
 
 export interface WebhookProcessResult {
   handled: boolean
@@ -58,21 +60,25 @@ export class McomWebhookService {
 
     const eventHash = createHash('sha256').update(rawBody).digest('hex')
 
-    const alreadyProcessed = await this.eventsRepo.exist({ where: { eventHash } })
-    if (alreadyProcessed) {
-      return { handled: true, alreadyProcessed: true }
-    }
+    return this.eventsRepo.manager.transaction(async (manager) => {
+      try {
+        await manager.getRepository(McomWebhookEvent).insert({
+          eventHash,
+          event: dto.event,
+          platform: dto.platform,
+          packageId: dto.data?.packageId ?? dto.data?.chargeId ?? null,
+        })
+      } catch (err) {
+        if (err instanceof QueryFailedError && (err.driverError as { code?: string } | undefined)?.code === '23505') {
+          return { handled: true, alreadyProcessed: true }
+        }
+        throw err
+      }
 
-    await this.applyEvent(dto)
+      await this.applyEvent(dto, manager)
 
-    await this.eventsRepo.insert({
-      eventHash,
-      event: dto.event,
-      platform: dto.platform,
-      packageId: dto.data?.packageId ?? dto.data?.chargeId ?? null,
+      return { handled: true, alreadyProcessed: false, action: dto.event }
     })
-
-    return { handled: true, alreadyProcessed: false, action: dto.event }
   }
 
   // ── per-event application logic ───────────────────────────────────────────
@@ -111,7 +117,23 @@ export class McomWebhookService {
     )
   }
 
-  private async applyEvent(dto: McomWebhookDto): Promise<void> {
+  private async hasActiveLocalPlan(userId: string, manager: EntityManager): Promise<boolean> {
+    const [activePlan, activePass] = await Promise.all([
+      manager.getRepository(SubscribedPlan).findOne({
+        where: { userId, status: 'active' },
+        order: { expiresAt: 'DESC' },
+      }),
+      manager.getRepository(AccessPassPurchase).findOne({
+        where: { userId, status: 'active' },
+        order: { expiresAt: 'DESC' },
+      }),
+    ])
+    const planActive = activePlan ? !activePlan.expiresAt || activePlan.expiresAt.getTime() > Date.now() : false
+    const passActive = activePass ? activePass.expiresAt.getTime() > Date.now() : false
+    return planActive || passActive
+  }
+
+  private async applyEvent(dto: McomWebhookDto, manager: EntityManager): Promise<void> {
     const user =
       (dto.data.externalCustomerId
         ? await this.usersService.findById(dto.data.externalCustomerId).catch(() => null)
@@ -162,11 +184,20 @@ export class McomWebhookService {
       }
 
       case 'package.expired': {
-        await this.usersService.update(user.id, {
-          mcomCanAccessVcard: false,
-          mcomMembershipStatus: 'inactive',
-        })
-        this.logger.log(`package.expired revoked VCard access for ${dto.data.mcomUserId}`)
+        const localPlanActive = await this.hasActiveLocalPlan(user.id, manager)
+        if (localPlanActive) {
+          await this.usersService.update(user.id, {
+            mcomCanAccessVcard: true,
+            mcomMembershipStatus: 'active',
+          })
+          this.logger.log(`package.expired preserved VCard access for ${user.id} due to active local plan`)
+        } else {
+          await this.usersService.update(user.id, {
+            mcomCanAccessVcard: false,
+            mcomMembershipStatus: 'inactive',
+          })
+          this.logger.log(`package.expired revoked VCard access for ${dto.data.mcomUserId}`)
+        }
         break
       }
 

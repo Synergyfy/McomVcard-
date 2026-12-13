@@ -481,7 +481,7 @@ export class McomPackagesService {
       if (!user) return false
 
       const plan = await this.plansService.findOne(parsed.planId).catch(() => null)
-      if (!plan) return false
+      if (!plan || plan.audience !== 'business' || plan.isPurchasableByConsumer) return false
 
       const variant = (plan.variants ?? []).find((candidate) => candidate.key === parsed.variant)
       if (!variant) return false
@@ -628,6 +628,9 @@ export class McomPackagesService {
     const plan = await this.plansService.findOne(planId)
     if (plan.status !== 'active') {
       throw new BadRequestException('This plan is not available for purchase')
+    }
+    if (plan.audience !== 'business' || plan.isPurchasableByConsumer) {
+      throw new BadRequestException('Only business plans are eligible for purchase')
     }
 
     let resolved = variant

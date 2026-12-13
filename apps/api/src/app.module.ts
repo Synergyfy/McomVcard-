@@ -43,6 +43,7 @@ import { ContactModule } from './modules/contact/contact.module'
 import { SystemPlansModule } from './modules/system-plans/system-plans.module'
 import { McomModule } from './modules/mcom/mcom.module'
 import { PaymentsModule } from './modules/payments/payments.module'
+import { ComingSoonModule } from './modules/coming-soon/coming-soon.module'
 import { CacheModule } from './lib/cache/cache.module'
 import { APP_GUARD } from '@nestjs/core'
 
@@ -106,6 +107,7 @@ import { APP_GUARD } from '@nestjs/core'
     SystemPlansModule,
     McomModule,
     PaymentsModule,
+    ComingSoonModule,
   ],
   controllers: [],
   providers: [

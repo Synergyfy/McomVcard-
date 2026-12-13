@@ -127,4 +127,21 @@ describe('AdminUsersController consumer card status', () => {
     expect(result.statusCode).toBe(404)
     expect(cardRepo.find).not.toHaveBeenCalled()
   })
+
+  it('ignores prototype keys like sort=constructor in listUsers', async () => {
+    const qb: any = {
+      leftJoinAndSelect: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      getCount: jest.fn().mockResolvedValue(0),
+      orderBy: jest.fn().mockReturnThis(),
+      skip: jest.fn().mockReturnThis(),
+      take: jest.fn().mockReturnThis(),
+      getMany: jest.fn().mockResolvedValue([]),
+    }
+    ;(userRepo as any).createQueryBuilder = jest.fn(() => qb)
+
+    await controller.listUsers({ page: 1, limit: 20, sort: 'constructor', order: 'DESC' } as any)
+
+    expect(qb.orderBy).toHaveBeenCalledWith('u.createdAt', 'DESC')
+  })
 })

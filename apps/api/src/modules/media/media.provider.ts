@@ -45,17 +45,33 @@ export class LocalMediaStorageProvider implements MediaStorageProvider {
     await fs.mkdir(this.uploadsDir, { recursive: true })
   }
 
-  private safeName(originalname: string): string {
-    const base = originalname.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-80)
+  private safeExtension(mimetype: string): string {
+    switch (mimetype) {
+      case 'image/jpeg':
+        return '.jpg'
+      case 'image/png':
+        return '.png'
+      case 'image/webp':
+        return '.webp'
+      case 'application/pdf':
+        return '.pdf'
+      default:
+        return ''
+    }
+  }
 
-    return base || 'file'
+  private safeName(originalname: string, mimetype: string): string {
+    const ext = this.safeExtension(mimetype)
+    const stripped = originalname.replace(/\.[^.]+$/, '')
+    const base = stripped.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-60) || 'file'
+    return `${base}${ext}`
   }
 
   async save(file: MediaFileInput): Promise<SavedMediaFile> {
     await this.ensureDir()
 
     const id = randomBytes(12).toString('hex')
-    const filename = `${id}-${this.safeName(file.originalname)}`
+    const filename = `${id}-${this.safeName(file.originalname, file.mimetype)}`
     const absolute = join(this.uploadsDir, filename)
 
     await fs.writeFile(absolute, file.buffer)

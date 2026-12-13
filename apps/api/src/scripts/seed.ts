@@ -10,9 +10,13 @@ import { BusinessCategory } from '../modules/businesses/entities/business-catego
 import { Template } from '../modules/cards/entities/template.entity'
 import { TemplateField } from '../modules/cards/entities/template-field.entity'
 import { Plan, PlanLevel, PlanTierPricingMap, PlanFeature, PricingSections, AnnualDiscount, PlanConfiguration } from '../modules/plans/entities/plan.entity'
+import { MembershipTier } from '../modules/memberships/entities/membership-tier.entity'
+import { ProgressionRule } from '../modules/consumer/entities/progression-rule.entity'
+import { ComingSoonModuleEntity } from '../modules/admin/entities/coming-soon-module.entity'
 
 const DEFAULT_ROLES = [
   { name: 'USER', description: 'Standard authenticated user' },
+  { name: 'CUSTOMER', description: 'MCOM customer / consumer dashboard account' },
   { name: 'ADMIN', description: 'Administrator with full access' },
   { name: 'BUSINESS_OWNER', description: 'Owns and manages a business on the platform' },
   { name: 'STAFF', description: 'Staff member with limited business access' },
@@ -52,8 +56,8 @@ const BUSINESS_PLANS: Array<{
     isDefault: true,
     monthly: 49,
     features: ['10 Business VCards', 'Standard QR codes', 'Email support'],
-    quotas: { maxVCards: 10, maxTeamMembers: 1 },
-    featureFlags: { allowNfc: false, customDomains: false },
+    quotas: { maxVCards: 10, maxBusinessCards: 10, maxCards: 10, maxFriendsFamily: 5, maxTeamMembers: 1 },
+    featureFlags: { allowNfc: false, customDomains: false, share: true, exchange: true, redeem: true, dynamicQr: true, eCards: false },
   },
   {
     level: 'Silver',
@@ -63,8 +67,8 @@ const BUSINESS_PLANS: Array<{
     isDefault: false,
     monthly: 149,
     features: ['50 Business VCards', 'Custom QR codes', 'Priority support'],
-    quotas: { maxVCards: 50, maxTeamMembers: 5 },
-    featureFlags: { allowNfc: true, customDomains: false },
+    quotas: { maxVCards: 50, maxBusinessCards: 50, maxCards: 50, maxFriendsFamily: 15, maxTeamMembers: 5 },
+    featureFlags: { allowNfc: true, customDomains: false, share: true, exchange: true, redeem: true, dynamicQr: true, eCards: true },
   },
   {
     level: 'Gold',
@@ -74,8 +78,8 @@ const BUSINESS_PLANS: Array<{
     isDefault: false,
     monthly: 449,
     features: ['Unlimited Business VCards', 'Analytics dashboard', 'Custom domains'],
-    quotas: { maxVCards: 999, maxTeamMembers: 20 },
-    featureFlags: { allowNfc: true, customDomains: true },
+    quotas: { maxVCards: 999, maxBusinessCards: 999, maxCards: 999, maxFriendsFamily: 50, maxTeamMembers: 20 },
+    featureFlags: { allowNfc: true, customDomains: true, share: true, exchange: true, redeem: true, dynamicQr: true, eCards: true },
   },
 ]
 
@@ -104,6 +108,130 @@ const DEFAULT_SECTIONS: PricingSections = {
 
 const DEFAULT_ANNUAL_DISCOUNT: AnnualDiscount = { type: 'months', value: 2 }
 
+const DEFAULT_COMING_SOON_MODULES = [
+  {
+    key: 'mcom_rewards',
+    title: 'MCOM Rewards / 247GBS Rewards',
+    badgeText: 'Coming Soon',
+    customMessage: 'Earn and sync MCOM Rewards and 247GBS loyalty points directly with your VCard wallet.',
+    ctaLabel: 'Notify Me',
+    isVisible: true,
+    targetAudiences: ['consumer', 'business'],
+    sortOrder: 1,
+  },
+  {
+    key: 'mcommall_cashback',
+    title: 'MCOMMall Cashback',
+    badgeText: 'Coming Soon',
+    customMessage: 'Connect your MCOMMall Cashback account to track and redeem cashback across partner stores.',
+    ctaLabel: 'Notify Me',
+    isVisible: true,
+    targetAudiences: ['consumer', 'business'],
+    sortOrder: 2,
+  },
+  {
+    key: 'mcom_spin',
+    title: 'MCOMSpin Gamification',
+    badgeText: 'Coming Soon',
+    customMessage: 'Interactive spin-to-win loyalty campaigns and instant reward drops for your customers.',
+    ctaLabel: 'Notify Me',
+    isVisible: true,
+    targetAudiences: ['consumer', 'business'],
+    sortOrder: 3,
+  },
+  {
+    key: 'fund_or_donate',
+    title: 'FundOrDonate',
+    badgeText: 'Coming Soon',
+    customMessage: 'Support community causes and charitable pledges directly from your VCard profile.',
+    ctaLabel: 'Notify Me',
+    isVisible: true,
+    targetAudiences: ['consumer', 'business'],
+    sortOrder: 4,
+  },
+  {
+    key: 'audit_247gbs',
+    title: '247GBS Business Audit',
+    badgeText: 'Coming Soon',
+    customMessage: 'Automated business health, digital presence, and audit score insights powered by 247GBS.',
+    ctaLabel: 'Learn More',
+    isVisible: true,
+    targetAudiences: ['business'],
+    sortOrder: 5,
+  },
+]
+
+const DEFAULT_MEMBERSHIP_TIERS = [
+  {
+    name: 'Bronze',
+    slug: 'bronze',
+    description: 'Entry consumer VCard level with core sharing, wallet, and starter subcard allowances.',
+    discountType: 'percentage',
+    discountValue: 5,
+    sortOrder: 0,
+    displayOrder: 0,
+    status: 'active',
+    isActive: true,
+    familyCardLimit: 2,
+    friendCardLimit: 1,
+    eCardAllowed: true,
+    maxECards: 3,
+    eCardMaxValue: 50,
+    permissionsJson: { share: true, exchange: true, redeem: true },
+  },
+  {
+    name: 'Silver',
+    slug: 'silver',
+    description: 'Growing consumer level with expanded Friends & Family subcards and higher eCard limits.',
+    discountType: 'percentage',
+    discountValue: 10,
+    sortOrder: 1,
+    displayOrder: 1,
+    status: 'active',
+    isActive: true,
+    familyCardLimit: 4,
+    friendCardLimit: 3,
+    eCardAllowed: true,
+    maxECards: 6,
+    eCardMaxValue: 150,
+    permissionsJson: { share: true, exchange: true, redeem: true },
+  },
+  {
+    name: 'Gold',
+    slug: 'gold',
+    description: 'Premium consumer level with generous subcard allocations and priority offers.',
+    discountType: 'percentage',
+    discountValue: 15,
+    sortOrder: 2,
+    displayOrder: 2,
+    status: 'active',
+    isActive: true,
+    familyCardLimit: 6,
+    friendCardLimit: 5,
+    eCardAllowed: true,
+    maxECards: 12,
+    eCardMaxValue: 500,
+    permissionsJson: { share: true, exchange: true, redeem: true },
+  },
+  {
+    name: 'Platinum',
+    slug: 'platinum',
+    description: 'Top-tier consumer membership level with maximum subcards and VIP eCard privileges.',
+    discountType: 'percentage',
+    discountValue: 20,
+    sortOrder: 3,
+    displayOrder: 3,
+    status: 'active',
+    isActive: true,
+    familyCardLimit: 10,
+    friendCardLimit: 10,
+    eCardAllowed: true,
+    maxECards: 25,
+    eCardMaxValue: 1000,
+    permissionsJson: { share: true, exchange: true, redeem: true },
+  },
+]
+
 async function seed() {
   await appDataSource.initialize()
 
@@ -128,15 +256,16 @@ async function seed() {
 
     const adminRole = await queryRunner.manager.findOneBy(Role, { name: 'ADMIN' })
     const userRole = await queryRunner.manager.findOneBy(Role, { name: 'USER' })
+    const customerRole = await queryRunner.manager.findOneBy(Role, { name: 'CUSTOMER' })
     const ownerRole = await queryRunner.manager.findOneBy(Role, { name: 'BUSINESS_OWNER' })
     const staffRole = await queryRunner.manager.findOneBy(Role, { name: 'STAFF' })
 
     // Seed users for each role (idempotent — skips existing emails)
     const seedUsers = [
-      { email: 'admin@centralhubsolution.com', password: 'AdminPass2026!', firstName: 'Central Hub', lastName: 'Administrator', role: adminRole },
-      { email: 'user@example.com', password: 'user123', firstName: 'Regular', lastName: 'User', role: userRole },
-      { email: 'owner@example.com', password: 'owner123', firstName: 'Business', lastName: 'Owner', role: ownerRole },
-      { email: 'staff@example.com', password: 'staff123', firstName: 'Staff', lastName: 'Member', role: staffRole },
+      { email: 'admin@centralhubsolution.com', password: 'AdminPass2026!', firstName: 'Central Hub', lastName: 'Administrator', roles: [adminRole] },
+      { email: 'user@example.com', password: 'user123', firstName: 'Regular', lastName: 'User', roles: [userRole, customerRole] },
+      { email: 'owner@example.com', password: 'owner123', firstName: 'Business', lastName: 'Owner', roles: [ownerRole] },
+      { email: 'staff@example.com', password: 'staff123', firstName: 'Staff', lastName: 'Member', roles: [staffRole] },
     ]
 
     for (const seed of seedUsers) {
@@ -162,12 +291,14 @@ async function seed() {
         await queryRunner.manager.save(user)
       }
 
-      if (seed.role) {
-        await queryRunner.manager.upsert(
-          UserRole,
-          { userId: user.id, roleId: seed.role.id },
-          ['userId', 'roleId'],
-        )
+      for (const role of seed.roles) {
+        if (role) {
+          await queryRunner.manager.upsert(
+            UserRole,
+            { userId: user.id, roleId: role.id },
+            ['userId', 'roleId'],
+          )
+        }
       }
     }
 
@@ -207,11 +338,50 @@ async function seed() {
       }
     }
 
+    // Seed consumer membership tiers (guarded — only when empty to avoid duplicating Admin tiers)
+    let orderedTiers = await queryRunner.manager.find(MembershipTier, {
+      order: { displayOrder: 'ASC', sortOrder: 'ASC', createdAt: 'ASC' },
+    })
+    if (orderedTiers.length === 0) {
+      for (const tierSpec of DEFAULT_MEMBERSHIP_TIERS) {
+        const tier = queryRunner.manager.create(MembershipTier, tierSpec)
+        await queryRunner.manager.save(tier)
+      }
+      orderedTiers = await queryRunner.manager.find(MembershipTier, {
+        order: { displayOrder: 'ASC', sortOrder: 'ASC', createdAt: 'ASC' },
+      })
+    }
+
+    // Seed default progression rules (guarded — only when empty)
+    const existingRulesCount = await queryRunner.manager.count(ProgressionRule)
+    if (existingRulesCount === 0 && orderedTiers.length >= 2) {
+      const thresholds = [250, 1000, 2500]
+      for (let i = 0; i < orderedTiers.length - 1; i++) {
+        const rule = queryRunner.manager.create(ProgressionRule, {
+          sourceTierId: orderedTiers[i].id,
+          targetTierId: orderedTiers[i + 1].id,
+          metric: 'points',
+          threshold: thresholds[i] ?? (i + 1) * 1000,
+          autoUpgrade: true,
+          isActive: true,
+        })
+        await queryRunner.manager.save(rule)
+      }
+    }
+
+    // Seed default Coming Soon modules (idempotent by key; preserves existing Admin edits)
+    for (const modSpec of DEFAULT_COMING_SOON_MODULES) {
+      const existingMod = await queryRunner.manager.findOneBy(ComingSoonModuleEntity, { key: modSpec.key })
+      if (!existingMod) {
+        await queryRunner.manager.save(queryRunner.manager.create(ComingSoonModuleEntity, modSpec))
+      }
+    }
+
     await queryRunner.commitTransaction()
 
     console.log('\n=== Seeded users ===')
     for (const seed of seedUsers) {
-      console.log(`  ${seed.email} / ${seed.password}  [${seed.role?.name}]`)
+      console.log(`  ${seed.email} / ${seed.password}  [${seed.roles.filter(Boolean).map((r) => r!.name).join(', ')}]`)
     }
     console.log('\n=== Seeded business plans ===')
     if (existingPlans > 0) {

@@ -1,8 +1,9 @@
-import { Controller, Get, Param, UseGuards } from '@nestjs/common'
+import { Controller, ForbiddenException, Get, Param, ParseUUIDPipe, UseGuards } from '@nestjs/common'
 import {
   ApiTags,
   ApiOperation,
   ApiOkResponse,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiBearerAuth,
   ApiExtraModels,
@@ -22,7 +23,7 @@ import { ShareContentResponseDto } from './dto/share-content-response.dto'
 @ApiTags('users')
 @ApiExtraModels(ApiResponse, UserBasicResponseDto, FamilyCardResponseDto, ShareContentResponseDto)
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('CUSTOMER')
+@Roles('CUSTOMER', 'ADMIN')
 @Controller('users')
 export class UsersController {
   constructor(private readonly userActionsService: UserActionsService) {}
@@ -53,7 +54,7 @@ export class UsersController {
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Get family/child cards for a user',
-    description: 'Returns child cards shared with the specified user (where child_id = :id). Includes card details and permission flags (can_view, can_use_wallet, can_manage, wallet_allocation).',
+    description: 'Returns child cards shared with the specified user (self or ADMIN).',
   })
   @ApiOkResponse({
     description: 'Family cards',
@@ -68,8 +69,16 @@ export class UsersController {
       ],
     },
   })
+  @ApiForbiddenResponse({ description: 'You can only access your own records' })
   @ApiNotFoundResponse({ description: 'User not found' })
-  async getFamilyCards(@Param('id') id: string) {
+  async getFamilyCards(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() user: UserResponseDto & { roles?: string[] },
+  ) {
+    const isAdmin = Array.isArray(user.roles) && user.roles.some((r) => String(r).toUpperCase() === 'ADMIN')
+    if (id !== user.id && !isAdmin) {
+      throw new ForbiddenException('You can only access your own family cards')
+    }
     return this.userActionsService.getFamilyCards(id)
   }
 
@@ -78,7 +87,7 @@ export class UsersController {
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Get share content for a user',
-    description: 'Returns the cards shared by the specified user with card title, source (platform), status, and timestamp.',
+    description: 'Returns the cards shared by the specified user (self or ADMIN).',
   })
   @ApiOkResponse({
     description: 'Share content',
@@ -93,8 +102,16 @@ export class UsersController {
       ],
     },
   })
+  @ApiForbiddenResponse({ description: 'You can only access your own records' })
   @ApiNotFoundResponse({ description: 'User not found' })
-  async getShareContent(@Param('id') id: string) {
+  async getShareContent(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() user: UserResponseDto & { roles?: string[] },
+  ) {
+    const isAdmin = Array.isArray(user.roles) && user.roles.some((r) => String(r).toUpperCase() === 'ADMIN')
+    if (id !== user.id && !isAdmin) {
+      throw new ForbiddenException('You can only access your own share content')
+    }
     return this.userActionsService.getShareContent(id)
   }
 }

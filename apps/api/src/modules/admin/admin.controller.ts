@@ -1,7 +1,7 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common'
+import { Controller, Get, Optional, Query, UseGuards } from '@nestjs/common'
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiOkResponse, ApiExtraModels } from '@nestjs/swagger'
 import { InjectRepository } from '@nestjs/typeorm'
-import { MoreThanOrEqual, Repository } from 'typeorm'
+import { In, IsNull, MoreThanOrEqual, Not, Repository } from 'typeorm'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
 import { RolesGuard } from '../roles/guards/roles.guard'
 import { Roles } from '../roles/decorators/roles.decorator'
@@ -13,6 +13,10 @@ import { Card, CardType } from '../cards/entities/card.entity'
 import { Template } from '../cards/entities/template.entity'
 import { Membership } from '../memberships/entities/membership.entity'
 import { ActivityLog } from '../activity/entities/activity-log.entity'
+import { ChildCard } from '../child-cards/entities/child-card.entity'
+import { Voucher } from '../vouchers/entities/voucher.entity'
+import { QrCode } from '../qr-codes/entities/qr-code.entity'
+import { McomWebhookEvent } from '../mcom/webhooks/mcom-webhook-event.entity'
 
 type TrendRow = { day: string; count: string }
 type DateRange = 'today' | '7d' | '30d' | '90d'
@@ -41,6 +45,10 @@ export class AdminController {
     @InjectRepository(Membership) private membershipRepo: Repository<Membership>,
     @InjectRepository(ActivityLog) private activityRepo: Repository<ActivityLog>,
     private readonly cache: CacheService,
+    @Optional() @InjectRepository(ChildCard) private readonly childCardRepo?: Repository<ChildCard>,
+    @Optional() @InjectRepository(Voucher) private readonly voucherRepo?: Repository<Voucher>,
+    @Optional() @InjectRepository(QrCode) private readonly qrCodeRepo?: Repository<QrCode>,
+    @Optional() @InjectRepository(McomWebhookEvent) private readonly webhookEventRepo?: Repository<McomWebhookEvent>,
   ) {}
 
   @Get()
@@ -60,6 +68,114 @@ export class AdminController {
     const dateRange = this.normalizeRange(range)
     const stats = await this.cache.getOrSet(`admin:dashboard:${dateRange}`, 30, () => this.buildDashboard(dateRange))
     return ApiResponse.success(stats, 'Dashboard stats retrieved', 200)
+  }
+
+  @Get('integrations/activity')
+  @ApiOperation({
+    summary: 'Get MCOM ecosystem integration activity (Admin)',
+    description: 'Reads live mcom_webhook_events and linked users.mcom_user_id stats.',
+  })
+  async getIntegrationActivity(@Query('limit') limit?: string) {
+    const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 200)
+
+    const [events, totalEvents, linkedUsersCount, activeMcomAccessCount, recentLinkedUsers] = await Promise.all([
+      this.webhookEventRepo
+        ? this.webhookEventRepo.find({ order: { createdAt: 'DESC' }, take: safeLimit })
+        : Promise.resolve([]),
+      this.webhookEventRepo ? this.webhookEventRepo.count() : Promise.resolve(0),
+      this.userRepo.count({ where: { mcomUserId: Not(IsNull()) } }),
+      this.userRepo.count({ where: { mcomUserId: Not(IsNull()), mcomCanAccessVcard: true } }),
+      this.userRepo.find({
+        where: { mcomUserId: Not(IsNull()) },
+        order: { mcomLastSyncAt: 'DESC', createdAt: 'DESC' },
+        take: 15,
+        select: [
+          'id',
+          'email',
+          'firstName',
+          'lastName',
+          'mcomUserId',
+          'mcomRole',
+          'mcomProfileType',
+          'mcomMembershipLevel',
+          'mcomMembershipStatus',
+          'mcomCanAccessVcard',
+          'mcomLastSyncAt',
+        ],
+      }),
+    ])
+
+    return ApiResponse.success(
+      {
+        summary: {
+          total_webhook_events: totalEvents,
+          linked_users: linkedUsersCount,
+          active_entitled_users: activeMcomAccessCount,
+          mcom_central_configured: Boolean(process.env.MCOM_SOLUTIONS_URL),
+        },
+        webhook_events: events.map((e) => ({
+          event_hash: e.eventHash,
+          event: e.event,
+          platform: e.platform,
+          package_id: e.packageId,
+          created_at: e.createdAt,
+        })),
+        recent_linked_users: recentLinkedUsers.map((u) => ({
+          id: u.id,
+          email: u.email,
+          name: [u.firstName, u.lastName].filter(Boolean).join(' ') || u.email,
+          mcom_user_id: u.mcomUserId,
+          mcom_role: u.mcomRole,
+          mcom_profile_type: u.mcomProfileType,
+          membership_level: u.mcomMembershipLevel,
+          membership_status: u.mcomMembershipStatus,
+          can_access_vcard: u.mcomCanAccessVcard,
+          last_sync_at: u.mcomLastSyncAt,
+        })),
+      },
+      'Integration activity retrieved',
+      200,
+    )
+  }
+
+  @Get('integrations/connected')
+  @ApiOperation({ summary: 'Get connected ecosystem integrations status (Admin)' })
+  async getConnectedIntegrations() {
+    const [linkedUsersCount, webhookCount] = await Promise.all([
+      this.userRepo.count({ where: { mcomUserId: Not(IsNull()) } }),
+      this.webhookEventRepo ? this.webhookEventRepo.count() : Promise.resolve(0),
+    ])
+
+    return ApiResponse.success(
+      {
+        integrations: [
+          {
+            key: 'mcom_central_sso',
+            name: 'MCOM Solutions Central SSO',
+            status: process.env.MCOM_SOLUTIONS_URL ? 'connected' : 'not-configured',
+            linked_users: linkedUsersCount,
+          },
+          {
+            key: 'mcom_webhooks',
+            name: 'MCOM Lifecycle Webhooks',
+            status: webhookCount > 0 || process.env.MCOM_WEBHOOK_SECRET ? 'connected' : 'ready',
+            events_processed: webhookCount,
+          },
+          {
+            key: 'resend_email',
+            name: 'Resend / SMTP Email',
+            status: process.env.RESEND_API_KEY || process.env.MAIL_HOST ? 'connected' : 'not-configured',
+          },
+          {
+            key: 'redis_cache',
+            name: 'Redis Response Cache',
+            status: this.cache.isRedisConnected() ? 'connected' : 'in-memory',
+          },
+        ],
+      },
+      'Connected integrations retrieved',
+      200,
+    )
   }
 
   private normalizeRange(range?: string): DateRange {
@@ -133,6 +249,63 @@ export class AdminController {
       this.cardTrend(since, granularity),
     ])
 
+    const [
+      allocatedChildCards,
+      activeChildCards,
+      pendingUnlockChildCards,
+      activeMembershipsWithTiers,
+      totalECards,
+      activeECards,
+      redeemedECards,
+      totalQrCodes,
+      activeQrCodes,
+      qrScanAgg,
+    ] = await Promise.all([
+      this.childCardRepo ? this.childCardRepo.count() : Promise.resolve(0),
+      this.childCardRepo ? this.childCardRepo.count({ where: { canView: true, isLocked: false } }) : Promise.resolve(0),
+      this.childCardRepo ? this.childCardRepo.count({ where: { unlockStatus: 'requested' } }) : Promise.resolve(0),
+      this.membershipRepo.find({ where: { status: 'active' }, relations: { tier: true } }),
+      this.voucherRepo ? this.voucherRepo.count() : Promise.resolve(0),
+      this.voucherRepo ? this.voucherRepo.count({ where: { status: In(['AVAILABLE', 'ASSIGNED', 'partially_redeemed', 'PARTIALLY_REDEEMED']) } }) : Promise.resolve(0),
+      this.voucherRepo ? this.voucherRepo.count({ where: { status: 'REDEEMED' } }) : Promise.resolve(0),
+      this.qrCodeRepo ? this.qrCodeRepo.count() : Promise.resolve(0),
+      this.qrCodeRepo ? this.qrCodeRepo.count({ where: { isActive: true } }) : Promise.resolve(0),
+      this.cardRepo
+        .createQueryBuilder('c')
+        .select('COALESCE(SUM(c.scans), 0)', 'totalScans')
+        .getRawOne<{ totalScans: string }>(),
+    ])
+
+    const totalAllowance = activeMembershipsWithTiers.reduce((sum, m) => {
+      const fam = Number(m.tier?.familyCardLimit ?? 0)
+      const fri = Number(m.tier?.friendCardLimit ?? 0)
+      return sum + fam + fri
+    }, 0)
+    const availableEntitlements = Math.max(0, totalAllowance - allocatedChildCards)
+
+    const consumerIds = recentConsumers.map((c) => c.id)
+    const consumerCards =
+      consumerIds.length > 0
+        ? await this.cardRepo.find({
+            where: { ownerId: In(consumerIds) },
+            select: ['id', 'ownerId', 'type', 'status', 'slug'],
+          })
+        : []
+
+    const consumerCardIds = consumerCards.map((c) => c.id)
+    const consumerSubcards =
+      this.childCardRepo && consumerCardIds.length > 0
+        ? await this.childCardRepo.find({
+            where: { cardId: In(consumerCardIds) },
+            select: ['id', 'cardId'],
+          })
+        : []
+
+    const cardCountByCardId = new Map<string, number>()
+    for (const sc of consumerSubcards) {
+      cardCountByCardId.set(sc.cardId, (cardCountByCardId.get(sc.cardId) ?? 0) + 1)
+    }
+
     const userTrendByDay = this.indexTrend(registrationTrend.users)
     const businessTrendByDay = this.indexTrend(registrationTrend.businesses)
     const cardTrendByDay = this.indexCardTrend(cardTrend)
@@ -167,7 +340,23 @@ export class AdminController {
       consumerVCards: { total: conVcards, active: activeConVcards, pending: pendingConVcards },
       businessCards: { total: bizCards, active: activeBizCards, pending: pendingBizCards },
       consumerCards: { total: conCards, active: activeConCards, pending: pendingConCards },
-      additionalEntitlements: { available: 0, allocated: 0, active: 0, pending: 0 },
+      additionalEntitlements: {
+        available: availableEntitlements,
+        allocated: allocatedChildCards,
+        active: activeChildCards,
+        pending: pendingUnlockChildCards,
+      },
+      eCards: {
+        total: totalECards,
+        active: activeECards,
+        redeemed: redeemedECards,
+      },
+      qrCodes: {
+        total: totalQrCodes,
+        active: activeQrCodes,
+        totalScans: Number(qrScanAgg?.totalScans ?? 0),
+      },
+      subcardUnlockRequests: pendingUnlockChildCards,
       regTrend: buckets.map((bucket) => ({
         period: bucket.label,
         businesses: businessTrendByDay.get(bucket.key) ?? 0,
@@ -187,16 +376,22 @@ export class AdminController {
         created_at: u.createdAt,
       })),
       recent_businesses: recentBusinesses.map((b) => ({ id: b.id, name: b.name, slug: b.slug, created_at: b.createdAt })),
-      recentConsumers: recentConsumers.map((u) => ({
-        id: u.id,
-        name: [u.firstName, u.lastName].filter(Boolean).join(' ') || u.email,
-        membership: u.mcomMembershipLevel ?? '—',
-        vcard: '—',
-        card: '—',
-        additional: '—',
-        status: u.status,
-        registered: u.createdAt,
-      })),
+      recentConsumers: recentConsumers.map((u) => {
+        const ownedCards = consumerCards.filter((c) => c.ownerId === u.id)
+        const vcard = ownedCards.find((c) => c.type === CardType.CONSUMER_VCARD)
+        const storeCard = ownedCards.find((c) => c.type === CardType.CONSUMER_STORE_CARD)
+        const subcardTotal = ownedCards.reduce((sum, c) => sum + (cardCountByCardId.get(c.id) ?? 0), 0)
+        return {
+          id: u.id,
+          name: [u.firstName, u.lastName].filter(Boolean).join(' ') || u.email,
+          membership: u.mcomMembershipLevel ?? 'None',
+          vcard: vcard ? (vcard.status === 'active' ? 'Active' : vcard.status) : 'None',
+          card: storeCard ? (storeCard.status === 'active' ? 'Active' : storeCard.status) : 'None',
+          additional: String(subcardTotal),
+          status: u.status,
+          registered: u.createdAt,
+        }
+      }),
       businessActivity: activity.filter((a) => a.type === 'business'),
       consumerActivity: activity.filter((a) => a.type === 'consumer' || a.type === 'user'),
       vcardActivity: activity.filter((a) => a.type === 'vcard' || a.type === 'card'),

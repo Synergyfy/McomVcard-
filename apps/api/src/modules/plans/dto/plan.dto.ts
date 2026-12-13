@@ -333,6 +333,22 @@ export class CreatePlanDto {
   @IsBoolean()
   isDefault?: boolean
 
+  @ApiPropertyOptional({ example: false, description: 'Whether consumers can directly purchase this plan (must be false for consumer audience)' })
+  @IsOptional()
+  @IsBoolean()
+  isPurchasableByConsumer?: boolean
+
+  @ApiPropertyOptional({ example: 0 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  displayOrder?: number
+
+  @ApiPropertyOptional({ example: {} })
+  @IsOptional()
+  @IsObject()
+  audienceRules?: Record<string, unknown>
+
   @ApiPropertyOptional({ example: 'active' })
   @IsOptional()
   @IsString()
@@ -468,6 +484,22 @@ export class UpdatePlanDto {
   @IsOptional()
   @IsBoolean()
   isDefault?: boolean
+
+  @ApiPropertyOptional({ example: false })
+  @IsOptional()
+  @IsBoolean()
+  isPurchasableByConsumer?: boolean
+
+  @ApiPropertyOptional({ example: 0 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  displayOrder?: number
+
+  @ApiPropertyOptional({ example: {} })
+  @IsOptional()
+  @IsObject()
+  audienceRules?: Record<string, unknown>
 
   @ApiPropertyOptional({ example: 'active' })
   @IsOptional()

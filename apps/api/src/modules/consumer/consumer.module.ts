@@ -30,6 +30,13 @@ import { Campaign } from '../campaigns/entities/campaign.entity'
 import { Offer } from '../campaigns/entities/offer.entity'
 import { ConsumerWishlistItem } from './entities/consumer-wishlist-item.entity'
 import { FamilyInvitation } from './entities/family-invitation.entity'
+import { ProgressionRule } from './entities/progression-rule.entity'
+import { ConsumerProgressionEvent } from './entities/consumer-progression-event.entity'
+import { ShareableContent } from '../shares/entities/shareable-content.entity'
+import { ContactExchange } from '../shares/entities/contact-exchange.entity'
+import { ComingSoonModuleEntity } from '../admin/entities/coming-soon-module.entity'
+import { Business } from '../businesses/entities/business.entity'
+import { VoucherTransaction } from '../vouchers/entities/voucher-transaction.entity'
 import { ConsumerController } from './consumer.controller'
 import { ConsumerService } from './consumer.service'
 
@@ -66,6 +73,13 @@ import { ConsumerService } from './consumer.service'
       Offer,
       ConsumerWishlistItem,
       FamilyInvitation,
+      ProgressionRule,
+      ConsumerProgressionEvent,
+      ShareableContent,
+      ContactExchange,
+      ComingSoonModuleEntity,
+      Business,
+      VoucherTransaction,
     ]),
   ],
   controllers: [ConsumerController],

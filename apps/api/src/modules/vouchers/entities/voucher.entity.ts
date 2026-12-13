@@ -10,8 +10,17 @@ import {
 } from 'typeorm'
 import { VoucherVendor } from './voucher-vendor.entity'
 import { VoucherTransaction } from './voucher-transaction.entity'
+import { Business } from '../../businesses/entities/business.entity'
+import { ChildCard } from '../../child-cards/entities/child-card.entity'
 
-export type VoucherStatus = 'AVAILABLE' | 'ASSIGNED' | 'REDEEMED' | 'EXPIRED' | 'CANCELLED'
+export type VoucherStatus =
+  | 'AVAILABLE'
+  | 'ASSIGNED'
+  | 'PARTIALLY_REDEEMED'
+  | 'partially_redeemed'
+  | 'REDEEMED'
+  | 'EXPIRED'
+  | 'CANCELLED'
 
 @Entity({ name: 'vouchers' })
 export class Voucher {
@@ -28,7 +37,7 @@ export class Voucher {
   @Column({ type: 'varchar', length: 50, unique: true })
   code!: string
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar', length: 160 })
   title!: string
 
   @Column({ type: 'text', nullable: true })
@@ -39,6 +48,67 @@ export class Voucher {
     from: (value: string) => Number(value),
   } })
   value!: number
+
+  @Column({ name: 'business_id', type: 'uuid', nullable: true })
+  businessId!: string | null
+
+  @ManyToOne(() => Business, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'business_id' })
+  business!: Business | null
+
+  @Column({ name: 'issuer_user_id', type: 'uuid', nullable: true })
+  issuerUserId!: string | null
+
+  @Column({ name: 'assigned_child_card_id', type: 'uuid', nullable: true })
+  assignedChildCardId!: string | null
+
+  @ManyToOne(() => ChildCard, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'assigned_child_card_id' })
+  assignedChildCard!: ChildCard | null
+
+  @Column({
+    name: 'remaining_balance',
+    type: 'numeric',
+    precision: 12,
+    scale: 2,
+    nullable: true,
+    transformer: {
+      to: (value: number | null) => value,
+      from: (value: string | null) => (value === null ? null : Number(value)),
+    },
+  })
+  remainingBalance!: number | null
+
+  @Column({
+    name: 'minimum_spend',
+    type: 'numeric',
+    precision: 12,
+    scale: 2,
+    default: 0,
+    transformer: {
+      to: (value: number) => value,
+      from: (value: string) => Number(value),
+    },
+  })
+  minimumSpend!: number
+
+  @Column({ name: 'valid_from', type: 'timestamptz', nullable: true })
+  validFrom!: Date | null
+
+  @Column({ name: 'allowed_business_ids', type: 'jsonb', default: '[]' })
+  allowedBusinessIds!: string[]
+
+  @Column({ name: 'allowed_product_ids', type: 'jsonb', default: '[]' })
+  allowedProductIds!: string[]
+
+  @Column({ name: 'allowed_location_ids', type: 'jsonb', default: '[]' })
+  allowedLocationIds!: string[]
+
+  @Column({ name: 'allow_family_subcard', type: 'boolean', default: true })
+  allowFamilySubcard!: boolean
+
+  @Column({ name: 'allow_friend_subcard', type: 'boolean', default: true })
+  allowFriendSubcard!: boolean
 
   @Column({ type: 'varchar', length: 10, default: 'GBP' })
   currency!: string

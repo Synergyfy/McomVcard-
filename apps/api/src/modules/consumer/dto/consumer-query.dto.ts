@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
 import { Type } from 'class-transformer'
-import { IsBoolean, IsEmail, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator'
+import { IsBoolean, IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator'
 
 export class ConsumerPageQueryDto {
   @ApiPropertyOptional({ example: 1, description: 'Page number (1-based)', minimum: 1, default: 1 })
@@ -84,4 +84,10 @@ export class ConsumerNotificationUpdateDto {
   @IsOptional()
   @IsBoolean()
   read?: boolean
+}
+
+export class AttachECardSubcardDto {
+  @ApiProperty({ example: 'c9e0e8d4-6f1a-4c4e-9b1d-2c3d4e5f6a7b', description: 'ChildCard ID to attach this eCard to' })
+  @IsUUID('4', { message: 'child_card_id must be a valid UUID' })
+  child_card_id!: string
 }

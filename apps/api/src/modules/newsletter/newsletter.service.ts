@@ -34,8 +34,25 @@ export class NewsletterService {
     }
     if (status) qb.andWhere('c.status = :status', { status })
 
+    const sortMap: Record<string, string> = {
+      created_at: 'c.createdAt',
+      createdAt: 'c.createdAt',
+      updated_at: 'c.updatedAt',
+      updatedAt: 'c.updatedAt',
+      name: 'c.name',
+      subject: 'c.subject',
+      status: 'c.status',
+      scheduled_at: 'c.scheduledAt',
+      scheduledAt: 'c.scheduledAt',
+      sent_count: 'c.sentCount',
+      sentCount: 'c.sentCount',
+      id: 'c.id',
+    }
+    const sortField = typeof sort === 'string' && Object.prototype.hasOwnProperty.call(sortMap, sort) ? sortMap[sort] : 'c.createdAt'
+    const sortOrder: 'ASC' | 'DESC' = String(order).toUpperCase() === 'ASC' ? 'ASC' : 'DESC'
+
     const total = await qb.getCount()
-    const data = await qb.orderBy(`c.${sort}`, order).skip((page - 1) * limit).take(limit).getMany()
+    const data = await qb.orderBy(sortField, sortOrder).skip((page - 1) * limit).take(limit).getMany()
 
     return { data, meta: { total, page, limit, totalPages: Math.ceil(total / limit) } }
   }

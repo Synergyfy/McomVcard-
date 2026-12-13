@@ -16,12 +16,12 @@ import { CreateBrandDto } from './dto/create-brand.dto'
 import { UpdateBrandDto } from './dto/update-brand.dto'
 import { ApiResponse } from '../../lib/utils/api-response'
 import { slugify } from '../../lib/utils/slug.util'
-import { BusinessResponseDto, BusinessLocationResponseDto, BusinessHourResponseDto, BrandResponseDto, BusinessCategoryResponseDto } from './dto/business-response.dto'
+import { BusinessResponseDto, PublicBusinessResponseDto, BusinessLocationResponseDto, BusinessHourResponseDto, BrandResponseDto, BusinessCategoryResponseDto } from './dto/business-response.dto'
 import { Membership } from '../memberships/entities/membership.entity'
 import { MembershipTier } from '../memberships/entities/membership-tier.entity'
 import { Card, CardType } from '../cards/entities/card.entity'
 import { CacheService } from '../../lib/cache/cache.service'
-import { PLAN_LIMIT_MATRIX, resolvePlanLevel, resolvePlanTier, tierIndex } from './plan-limit-matrix'
+import { CapabilitiesService } from '../capabilities/capabilities.service'
 
 @Injectable()
 export class BusinessesService {
@@ -35,6 +35,7 @@ export class BusinessesService {
     @InjectRepository(MembershipTier) private membershipTiersRepo: Repository<MembershipTier>,
     @InjectRepository(Card) private cardsRepo: Repository<Card>,
     private readonly cache: CacheService,
+    private readonly capabilitiesService: CapabilitiesService,
   ) {}
 
   // --- Businesses ---
@@ -84,39 +85,72 @@ export class BusinessesService {
     return business
   }
 
+  async findOwnedOrAdmin(id: string, user: { id: string; roles?: string[] }) {
+    const business = await this.findOne(id)
+    const isAdmin = Array.isArray(user.roles) && user.roles.some((r) => String(r).toUpperCase() === 'ADMIN')
+    if (!isAdmin && business.ownerId !== user.id) {
+      throw new ForbiddenException('You do not have access to this business')
+    }
+    return business
+  }
+
+  async findBySlugOwnedOrAdmin(slug: string, user: { id: string; roles?: string[] }) {
+    const business = await this.findBySlug(slug)
+    const isAdmin = Array.isArray(user.roles) && user.roles.some((r) => String(r).toUpperCase() === 'ADMIN')
+    if (!isAdmin && business.ownerId !== user.id) {
+      throw new ForbiddenException('You do not have access to this business')
+    }
+    return business
+  }
+
+  async getPublicBySlug(slug: string) {
+    const business = await this.businessesRepo.findOne({
+      where: { slug, status: 'active' },
+      relations: { category: true, locations: true, hours: true, brands: true },
+    })
+
+    if (!business) throw new NotFoundException('Business not found')
+
+    return PublicBusinessResponseDto.fromEntity(business)
+  }
+
   // --- Permissions ---
 
   /**
-   * Resolves the authenticated user's plan limits and current allocation.
-   * Plan level is derived from the latest membership's tier name; the
-   * limit matrix mirrors the default pricing catalogue. null = Unlimited.
+   * Resolves the authenticated user's plan limits and current allocation via
+   * CapabilitiesService (single source of truth). null = Unlimited.
    */
   async getPermissionsForUser(userId: string) {
     return this.cache.getOrSet(`business:permissions:${userId}`, 60, () => this.computePermissionsForUser(userId))
   }
 
   private async computePermissionsForUser(userId: string) {
-    const business = await this.businessesRepo.findOne({
-      where: { ownerId: userId },
-      order: { createdAt: 'DESC' },
-    })
+    const [business, membership, resolved] = await Promise.all([
+      this.businessesRepo.findOne({
+        where: { ownerId: userId },
+        order: { createdAt: 'DESC' },
+      }),
+      this.membershipsRepo.findOne({
+        where: { userId },
+        order: { startedAt: 'DESC' },
+        relations: { tier: true },
+      }),
+      this.capabilitiesService.resolveForUser(userId),
+    ])
 
-    const membership = await this.membershipsRepo.findOne({
-      where: { userId },
-      order: { startedAt: 'DESC' },
-      relations: { tier: true },
-    })
-    const tierName = membership?.tier?.name ?? ''
-    const planLevel = resolvePlanLevel(tierName)
-    const planTier = resolvePlanTier(tierName)
-    const index = tierIndex(planTier)
+    const limitOf = (key: string): number | null => {
+      if (!resolved.allowed) return 0
+      const cap = resolved.capabilities[key]
+      if (!cap) return null
+      if (cap.mode === 'disabled') return 0
+      return cap.limit
+    }
 
-    const matrix = PLAN_LIMIT_MATRIX[planLevel]
     const limits = {
-      vcards: matrix.vcards[index],
-      business_cards: matrix.businessCards[index],
-      friends_family: matrix.friendsFamily[index],
-      qr_routing_rules: matrix.qrRoutingRules[index],
+      vcards: limitOf('maxVCards'),
+      business_cards: limitOf('maxBusinessCards'),
+      friends_family: limitOf('maxFriendsFamily'),
+      qr_routing_rules: limitOf('qrRoutingRules'),
     }
 
     const allocatedVcards = await this.cardsRepo.count({ where: { ownerId: userId, type: CardType.BUSINESS_VCARD } })
@@ -128,11 +162,13 @@ export class BusinessesService {
 
     return {
       business: business ? { id: business.id, name: business.name } : null,
-      has_membership: !!membership,
-      tier_name: tierName || null,
-      plan_level: planLevel,
-      plan_tier: planTier,
+      has_membership: resolved.allowed || !!membership,
+      source: resolved.source,
+      tier_name: resolved.planName ?? membership?.tier?.name ?? null,
+      plan_level: resolved.planName ?? null,
+      plan_tier: resolved.variantName ?? null,
       limits,
+      capabilities: resolved.capabilities,
       allocated: {
         vcards: allocatedVcards,
         business_cards: allocatedBusinessCards,
@@ -161,14 +197,19 @@ export class BusinessesService {
     return ApiResponse.success(categories.map(BusinessCategoryResponseDto.fromEntity), 'Business categories retrieved', 200)
   }
 
-  async listDirectory(search?: string, category?: string) {
+  async listDirectory(search?: string, category?: string, featured?: boolean) {
     const qb = this.businessesRepo
       .createQueryBuilder('b')
       .leftJoinAndSelect('b.category', 'category')
       .leftJoinAndSelect('b.locations', 'locations')
       .where('b.status = :status', { status: 'active' })
-      .orderBy('b.createdAt', 'DESC')
+      .orderBy('b.isFeatured', 'DESC')
+      .addOrderBy('b.createdAt', 'DESC')
       .take(100)
+
+    if (featured === true) {
+      qb.andWhere('b.isFeatured = :featured', { featured: true })
+    }
 
     if (search) {
       qb.andWhere('(LOWER(b.name) LIKE :search OR LOWER(b.description) LIKE :search)', {
@@ -183,7 +224,7 @@ export class BusinessesService {
     const businesses = await qb.getMany()
 
     return ApiResponse.success(
-      businesses.map(b => BusinessResponseDto.fromEntity(b)),
+      businesses.map((b) => PublicBusinessResponseDto.fromEntity(b)),
       'Business directory retrieved',
       200,
     )

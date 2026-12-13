@@ -16,6 +16,7 @@ import { JwtAuthGuard } from './jwt-auth.guard'
 import { RefreshToken } from './entities/refresh-token.entity'
 import { SubscribedPlan } from '../subscriptions/entities/subscribed-plan.entity'
 import { AccessPassPurchase } from '../access-passes/entities/access-pass-purchase.entity'
+import { VerificationCode } from '../email-verification/entities/verification-code.entity'
 
 
 @Module({
@@ -25,7 +26,7 @@ import { AccessPassPurchase } from '../access-passes/entities/access-pass-purcha
     EmailVerificationModule,
     RolesModule,
     forwardRef(() => AffiliatesModule),
-    TypeOrmModule.forFeature([RefreshToken, SubscribedPlan, AccessPassPurchase]),
+    TypeOrmModule.forFeature([RefreshToken, SubscribedPlan, AccessPassPurchase, VerificationCode]),
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.registerAsync({
       imports: [ConfigModule],

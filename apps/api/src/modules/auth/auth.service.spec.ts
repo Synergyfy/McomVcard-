@@ -10,6 +10,7 @@ import { AuthService } from './auth.service'
 import { RefreshToken } from './entities/refresh-token.entity'
 import { SubscribedPlan } from '../subscriptions/entities/subscribed-plan.entity'
 import { AccessPassPurchase } from '../access-passes/entities/access-pass-purchase.entity'
+import { VerificationCode } from '../email-verification/entities/verification-code.entity'
 import { UsersService } from '../users/users.service'
 import { RolesService } from '../roles/roles.service'
 import { MailService } from '../mail/mail.service'
@@ -58,6 +59,7 @@ describe('AuthService', () => {
   let usersService: { findByEmail: jest.Mock; findById: jest.Mock; create: jest.Mock; update: jest.Mock }
   let jwtService: { sign: jest.Mock; verify: jest.Mock }
   let refreshTokensRepo: MockRepo
+  let verificationCodesRepo: MockRepo
   let rolesService: { ensureDefaultRole: jest.Mock; assignDefaultRole: jest.Mock; getRoleNamesForUser: jest.Mock }
   let mailService: { sendPasswordResetLink: jest.Mock }
   let affiliatesService: { recordReferral: jest.Mock }
@@ -73,6 +75,10 @@ describe('AuthService', () => {
     }
     jwtService = { sign: jest.fn().mockReturnValue('jwt-token'), verify: jest.fn() }
     refreshTokensRepo = createMockRepo()
+    verificationCodesRepo = createMockRepo()
+    verificationCodesRepo.create!.mockImplementation((val: any) => val)
+    verificationCodesRepo.save!.mockImplementation((val: any) => Promise.resolve({ id: 'vc-1', ...val }))
+    verificationCodesRepo.update!.mockResolvedValue({ affected: 1 })
     rolesService = {
       ensureDefaultRole: jest.fn().mockResolvedValue(undefined),
       assignDefaultRole: jest.fn().mockResolvedValue(undefined),
@@ -91,6 +97,7 @@ describe('AuthService', () => {
         { provide: getRepositoryToken(RefreshToken), useValue: refreshTokensRepo },
         { provide: getRepositoryToken(SubscribedPlan), useValue: createMockRepo() },
         { provide: getRepositoryToken(AccessPassPurchase), useValue: createMockRepo() },
+        { provide: getRepositoryToken(VerificationCode), useValue: verificationCodesRepo },
         { provide: ConfigService, useValue: configService },
         { provide: EmailVerificationService, useValue: emailVerificationService },
         { provide: RolesService, useValue: rolesService },
@@ -330,9 +337,10 @@ describe('AuthService', () => {
       const result = await service.forgotPassword('test@example.com')
 
       expect(jwtService.sign).toHaveBeenCalledWith(
-        { sub: 'u1', type: 'password_reset' },
+        { sub: 'u1', type: 'password_reset', jti: expect.any(String) },
         { expiresIn: '30m' },
       )
+      expect(verificationCodesRepo.save).toHaveBeenCalled()
       expect(mailService.sendPasswordResetLink).toHaveBeenCalled()
       expect(result.message).toContain('If an account exists')
     })
@@ -386,16 +394,60 @@ describe('AuthService', () => {
       const user = createMockUser()
       usersService.findById.mockResolvedValue(user)
       usersService.update.mockResolvedValue(user)
+      verificationCodesRepo.findOne!.mockResolvedValue({
+        id: 'vc-1',
+        userId: 'u1',
+        type: 'password_reset',
+        expiresAt: new Date(Date.now() + 60_000),
+        consumedAt: null,
+      })
+      verificationCodesRepo.update!.mockResolvedValue({ affected: 1 })
       refreshTokensRepo.update!.mockResolvedValue(undefined)
 
       const result = await service.resetPassword('test@example.com', 'token', 'newpw', 'newpw')
 
+      expect(verificationCodesRepo.update).toHaveBeenCalled()
       expect(usersService.update).toHaveBeenCalledWith('u1', { passwordHash: 'hashed-pw' })
       expect(refreshTokensRepo.update).toHaveBeenCalledWith(
         { userId: 'u1' },
         { revokedAt: expect.any(Date) },
       )
       expect(result.message).toContain('Password has been reset')
+    })
+
+    it('throws BadRequestException when reset token was already consumed', async () => {
+      jwtService.verify.mockReturnValue({ sub: 'u1', type: 'password_reset' })
+      usersService.findById.mockResolvedValue(createMockUser())
+      verificationCodesRepo.findOne!.mockResolvedValue(null)
+
+      await expect(service.resetPassword('test@example.com', 'token', 'newpw', 'newpw')).rejects.toThrow(
+        BadRequestException,
+      )
+    })
+  })
+
+  describe('impersonate', () => {
+    it('forbids impersonating an ADMIN account', async () => {
+      usersService.findById.mockResolvedValue(createMockUser({ id: 'admin-2', status: 'active' }))
+      rolesService.getRoleNamesForUser.mockResolvedValue(['ADMIN'])
+
+      await expect(service.impersonate('admin-2', { impersonatedBy: 'admin-1' })).rejects.toThrow(
+        'Admin accounts cannot be impersonated',
+      )
+    })
+
+    it('issues tokens with impersonated_by claim for active non-admin user', async () => {
+      usersService.findById.mockResolvedValue(createMockUser({ id: 'u2', status: 'active' }))
+      rolesService.getRoleNamesForUser.mockResolvedValue(['CUSTOMER'])
+      refreshTokensRepo.create!.mockReturnValue({ id: 'rt-imp' })
+      refreshTokensRepo.save!.mockResolvedValue({ id: 'rt-imp' })
+
+      const res = await service.impersonate('u2', { impersonatedBy: 'admin-1' })
+
+      expect(res.success).toBe(true)
+      expect(jwtService.sign).toHaveBeenCalledWith(
+        expect.objectContaining({ user_id: 'u2', impersonated_by: 'admin-1' }),
+      )
     })
   })
 

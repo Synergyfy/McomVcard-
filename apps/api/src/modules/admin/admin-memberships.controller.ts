@@ -1,44 +1,74 @@
 import {
-  Controller,
-  Get,
-  Post,
-  Patch,
-  Delete,
-  Param,
+  BadRequestException,
   Body,
-  Query,
-  ParseUUIDPipe,
-  UseGuards,
+  Controller,
+  Delete,
+  Get,
   NotFoundException,
+  Optional,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
 } from '@nestjs/common'
 import {
-  ApiTags,
   ApiBearerAuth,
-  ApiOperation,
-  ApiOkResponse,
-  ApiCreatedResponse,
-  ApiNotFoundResponse,
-  ApiUnauthorizedResponse,
-  ApiForbiddenResponse,
   ApiBody,
+  ApiCreatedResponse,
   ApiExtraModels,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
   ApiProperty,
   ApiPropertyOptional,
-  ApiParam,
+  ApiTags,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Repository } from 'typeorm'
-import { IsIn, IsNumber, IsOptional, IsString, MaxLength } from 'class-validator'
+import { DataSource, Repository } from 'typeorm'
+import {
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsNumber,
+  IsObject,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+  Min,
+} from 'class-validator'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
 import { RolesGuard } from '../roles/guards/roles.guard'
 import { Roles } from '../roles/decorators/roles.decorator'
+import { CurrentUser } from '../auth/current-user.decorator'
+import { UserResponseDto } from '../../lib/utils/dto/user-response.dto'
 import { Membership } from '../memberships/entities/membership.entity'
 import { MembershipTier } from '../memberships/entities/membership-tier.entity'
 import { Benefit } from '../memberships/entities/benefit.entity'
 import { User } from '../users/entities/user.entity'
+import { ProgressionRule } from '../consumer/entities/progression-rule.entity'
+import { ConsumerProgressionEvent } from '../consumer/entities/consumer-progression-event.entity'
+import { Business } from '../businesses/entities/business.entity'
+import { ActivityLog } from '../activity/entities/activity-log.entity'
+import { ActivityService } from '../activity/activity.service'
 import { ApiResponse } from '../../lib/utils/api-response'
 import { AdminPaginatedQueryDto } from './dto/admin-paginated-query.dto'
 
+const PROGRESSION_METRICS = [
+  'points',
+  'stamps',
+  'scans',
+  'shares',
+  'exchanges',
+  'redeems',
+  'referrals',
+  'connected_businesses',
+] as const
 
 class UpdateMembershipStatusBodyDto {
   @ApiProperty({ enum: ['active', 'cancelled', 'expired'], example: 'active', description: 'New status for the membership' })
@@ -46,12 +76,17 @@ class UpdateMembershipStatusBodyDto {
   status!: 'active' | 'cancelled' | 'expired'
 }
 
-
 class CreateTierBodyDto {
   @ApiProperty({ example: 'Gold', description: 'Tier name' })
   @IsString()
   @MaxLength(100)
   name!: string
+
+  @ApiPropertyOptional({ example: 'gold', description: 'Tier slug' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  slug?: string
 
   @ApiPropertyOptional({ example: 'Premium tier with exclusive benefits', description: 'Tier description' })
   @IsOptional()
@@ -72,8 +107,57 @@ class CreateTierBodyDto {
   @IsOptional()
   @IsNumber()
   sort_order?: number
-}
 
+  @ApiPropertyOptional({ example: 1, description: 'Display order for consumer progression' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  display_order?: number
+
+  @ApiPropertyOptional({ example: true })
+  @IsOptional()
+  @IsBoolean()
+  is_active?: boolean
+
+  @ApiPropertyOptional({ example: 3 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  family_card_limit?: number
+
+  @ApiPropertyOptional({ example: 5 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  friend_card_limit?: number
+
+  @ApiPropertyOptional({ example: true })
+  @IsOptional()
+  @IsBoolean()
+  e_card_allowed?: boolean
+
+  @ApiPropertyOptional({ example: 5 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  max_e_cards?: number
+
+  @ApiPropertyOptional({ example: 250, nullable: true })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  e_card_max_value?: number | null
+
+  @ApiPropertyOptional({ example: {} })
+  @IsOptional()
+  @IsObject()
+  permissions_json?: Record<string, unknown>
+
+  @ApiPropertyOptional({ enum: ['active', 'inactive'] })
+  @IsOptional()
+  @IsIn(['active', 'inactive'])
+  status?: string
+}
 
 class UpdateTierBodyDto {
   @ApiPropertyOptional({ example: 'Platinum', description: 'Tier name' })
@@ -81,6 +165,12 @@ class UpdateTierBodyDto {
   @IsString()
   @MaxLength(100)
   name?: string
+
+  @ApiPropertyOptional({ example: 'platinum' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  slug?: string
 
   @ApiPropertyOptional({ example: 'Updated description', description: 'Tier description' })
   @IsOptional()
@@ -101,8 +191,57 @@ class UpdateTierBodyDto {
   @IsOptional()
   @IsNumber()
   sort_order?: number
-}
 
+  @ApiPropertyOptional({ example: 2 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  display_order?: number
+
+  @ApiPropertyOptional({ example: true })
+  @IsOptional()
+  @IsBoolean()
+  is_active?: boolean
+
+  @ApiPropertyOptional({ example: 3 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  family_card_limit?: number
+
+  @ApiPropertyOptional({ example: 5 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  friend_card_limit?: number
+
+  @ApiPropertyOptional({ example: true })
+  @IsOptional()
+  @IsBoolean()
+  e_card_allowed?: boolean
+
+  @ApiPropertyOptional({ example: 5 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  max_e_cards?: number
+
+  @ApiPropertyOptional({ example: 500, nullable: true })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  e_card_max_value?: number | null
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject()
+  permissions_json?: Record<string, unknown>
+
+  @ApiPropertyOptional({ enum: ['active', 'inactive'] })
+  @IsOptional()
+  @IsIn(['active', 'inactive'])
+  status?: string
+}
 
 class CreateBenefitBodyDto {
   @ApiProperty({ example: 'Free Shipping', description: 'Benefit name' })
@@ -120,7 +259,6 @@ class CreateBenefitBodyDto {
   @IsIn(['perk', 'discount', 'access', 'gift'])
   benefit_type?: string
 }
-
 
 class UpdateBenefitBodyDto {
   @ApiPropertyOptional({ example: 'Priority Support', description: 'Benefit name' })
@@ -140,6 +278,80 @@ class UpdateBenefitBodyDto {
   benefit_type?: string
 }
 
+class CreateProgressionRuleDto {
+  @ApiPropertyOptional({ description: 'Optional source tier UUID' })
+  @IsOptional()
+  @IsUUID('4')
+  source_tier_id?: string | null
+
+  @ApiProperty({ description: 'Target tier UUID' })
+  @IsUUID('4')
+  target_tier_id!: string
+
+  @ApiProperty({ enum: PROGRESSION_METRICS })
+  @IsIn(PROGRESSION_METRICS)
+  metric!: (typeof PROGRESSION_METRICS)[number]
+
+  @ApiProperty({ example: 100 })
+  @IsInt()
+  @Min(1)
+  threshold!: number
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  auto_upgrade?: boolean
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  is_active?: boolean
+}
+
+class UpdateProgressionRuleDto {
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsUUID('4')
+  source_tier_id?: string | null
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID('4')
+  target_tier_id?: string
+
+  @ApiPropertyOptional({ enum: PROGRESSION_METRICS })
+  @IsOptional()
+  @IsIn(PROGRESSION_METRICS)
+  metric?: (typeof PROGRESSION_METRICS)[number]
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  threshold?: number
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  auto_upgrade?: boolean
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  is_active?: boolean
+}
+
+class PromoteConsumerDto {
+  @ApiProperty({ description: 'Target MembershipTier UUID' })
+  @IsUUID('4')
+  target_tier_id!: string
+
+  @ApiPropertyOptional({ description: 'Audit reason for promotion' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string
+}
 
 @ApiTags('admin-memberships')
 @ApiBearerAuth()
@@ -157,8 +369,17 @@ export class AdminMembershipsController {
     private readonly benefitRepo: Repository<Benefit>,
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
+    @Optional()
+    @InjectRepository(ProgressionRule)
+    private readonly progressionRuleRepo?: Repository<ProgressionRule>,
+    @Optional()
+    @InjectRepository(ConsumerProgressionEvent)
+    private readonly progressionEventRepo?: Repository<ConsumerProgressionEvent>,
+    @Optional()
+    private readonly activityService?: ActivityService,
+    @Optional()
+    private readonly dataSource?: DataSource,
   ) {}
-
 
   @Get()
   @ApiOperation({
@@ -170,10 +391,19 @@ export class AdminMembershipsController {
   @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN)' })
   async listMemberships(@Query() query: AdminPaginatedQueryDto) {
     const { page = 1, limit = 20, search, status, sort = 'created_at', order = 'DESC' } = query
-    const sortMap: Record<string, string> = { created_at: 'm.createdAt', updated_at: 'm.updatedAt', id: 'm.id', status: 'm.status', started_at: 'm.startedAt', expires_at: 'm.expiresAt' }
+    const sortMap: Record<string, string> = {
+      created_at: 'm.createdAt',
+      updated_at: 'm.updatedAt',
+      id: 'm.id',
+      status: 'm.status',
+      started_at: 'm.startedAt',
+      expires_at: 'm.expiresAt',
+    }
     const sortField = sortMap[sort] || 'm.createdAt'
+    const sortOrder: 'ASC' | 'DESC' = String(order).toUpperCase() === 'ASC' ? 'ASC' : 'DESC'
 
-    const qb = this.membershipRepo.createQueryBuilder('m')
+    const qb = this.membershipRepo
+      .createQueryBuilder('m')
       .leftJoinAndSelect('m.user', 'u')
       .leftJoinAndSelect('m.tier', 't')
 
@@ -191,7 +421,7 @@ export class AdminMembershipsController {
     const total = await qb.getCount()
 
     const memberships = await qb
-      .orderBy(sortField, order as 'ASC' | 'DESC')
+      .orderBy(sortField, sortOrder)
       .skip((page - 1) * limit)
       .take(limit)
       .getMany()
@@ -199,19 +429,16 @@ export class AdminMembershipsController {
     const data = memberships.map((m) => ({
       id: m.id,
       user_id: m.userId,
-      user: m.user ? {
-        id: m.user.id,
-        email: m.user.email,
-        first_name: m.user.firstName ?? null,
-        last_name: m.user.lastName ?? null,
-      } : null,
+      user: m.user
+        ? {
+            id: m.user.id,
+            email: m.user.email,
+            first_name: m.user.firstName ?? null,
+            last_name: m.user.lastName ?? null,
+          }
+        : null,
       tier_id: m.membershipTierId,
-      tier: m.tier ? {
-        id: m.tier.id,
-        name: m.tier.name,
-        discount_type: m.tier.discountType,
-        discount_value: m.tier.discountValue,
-      } : null,
+      tier: m.tier ? this.serializeTier(m.tier) : null,
       status: m.status,
       started_at: m.startedAt,
       expires_at: m.expiresAt,
@@ -234,244 +461,310 @@ export class AdminMembershipsController {
     )
   }
 
-
-  @Patch(':id/status')
-  @ApiOperation({
-    summary: 'Update membership status',
-    description: 'Sets the membership status to active, cancelled, or expired. Requires ADMIN role.',
-  })
-  @ApiParam({ name: 'id', description: 'Membership UUID', type: String })
-  @ApiBody({ type: UpdateMembershipStatusBodyDto })
-  @ApiOkResponse({ description: 'Updated membership with new status' })
-  @ApiNotFoundResponse({ description: 'Membership not found' })
-  @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
-  @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN)' })
-  async updateMembershipStatus(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: UpdateMembershipStatusBodyDto,
-  ) {
-    const membership = await this.membershipRepo.findOne({
-      where: { id },
-      relations: ['user', 'tier'],
-    })
-
-    if (!membership) {
-      throw new NotFoundException('Membership not found')
-    }
-
-    membership.status = body.status
-    await this.membershipRepo.save(membership)
-
-    const data = {
-      id: membership.id,
-      user_id: membership.userId,
-      user: membership.user ? {
-        id: membership.user.id,
-        email: membership.user.email,
-        first_name: membership.user.firstName ?? null,
-        last_name: membership.user.lastName ?? null,
-      } : null,
-      tier_id: membership.membershipTierId,
-      tier: membership.tier ? {
-        id: membership.tier.id,
-        name: membership.tier.name,
-        discount_type: membership.tier.discountType,
-        discount_value: membership.tier.discountValue,
-      } : null,
-      status: membership.status,
-      started_at: membership.startedAt,
-      expires_at: membership.expiresAt,
-      created_at: membership.createdAt,
-      updated_at: membership.updatedAt,
-    }
-
-    return ApiResponse.success(data, 'Membership status updated', 200)
-  }
-
-
-  @Delete(':id')
-  @ApiOperation({
-    summary: 'Delete a membership',
-    description: 'Permanently removes a membership record. Requires ADMIN role.',
-  })
-  @ApiParam({ name: 'id', description: 'Membership UUID', type: String })
-  @ApiOkResponse({ description: 'Deletion confirmation' })
-  @ApiNotFoundResponse({ description: 'Membership not found' })
-  @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
-  @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN)' })
-  async deleteMembership(@Param('id', ParseUUIDPipe) id: string) {
-    const membership = await this.membershipRepo.findOne({ where: { id } })
-
-    if (!membership) {
-      throw new NotFoundException('Membership not found')
-    }
-
-    await this.membershipRepo.remove(membership)
-
-    return ApiResponse.success(
-      { success: true, message: 'Membership deleted' },
-      'Membership deleted',
-      200,
-    )
-  }
-
+  // ── Tiers ──────────────────────────────────────────────────────────────────
 
   @Get('tiers')
   @ApiOperation({
     summary: 'List all membership tiers',
-    description: 'Returns all membership tiers with their benefits. Requires ADMIN role.',
+    description: 'Returns all consumer membership tiers with allowances, permissions_json, and benefits.',
   })
-  @ApiOkResponse({ description: 'List of tiers with benefits' })
-  @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
-  @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN)' })
   async listTiers() {
     const tiers = await this.tierRepo.find({
       relations: ['benefits', 'benefits.benefit'],
-      order: { sortOrder: 'ASC' },
+      order: { displayOrder: 'ASC', sortOrder: 'ASC' },
     })
 
     const data = tiers.map((tier) => ({
-      id: tier.id,
-      name: tier.name,
-      description: tier.description,
-      discount_type: tier.discountType,
-      discount_value: tier.discountValue,
-      sort_order: tier.sortOrder,
-      status: tier.status,
+      ...this.serializeTier(tier),
       benefits: (tier.benefits || []).map((mb) => ({
         id: mb.benefit?.id ?? mb.id,
         name: mb.benefit?.name ?? null,
         description: mb.benefit?.description ?? null,
         benefit_type: mb.benefit?.benefitType ?? null,
       })),
-      created_at: tier.createdAt,
-      updated_at: tier.updatedAt,
     }))
 
     return ApiResponse.success(data, 'Tiers retrieved', 200)
   }
 
-
   @Post('tiers')
-  @ApiOperation({
-    summary: 'Create a membership tier',
-    description: 'Creates a new membership tier. Requires ADMIN role.',
-  })
+  @ApiOperation({ summary: 'Create a membership tier (Admin)' })
   @ApiBody({ type: CreateTierBodyDto })
   @ApiCreatedResponse({ description: 'Created tier' })
-  @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
-  @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN)' })
-  async createTier(@Body() body: CreateTierBodyDto) {
+  async createTier(@CurrentUser() admin: UserResponseDto, @Body() body: CreateTierBodyDto) {
+    const slug = body.slug?.trim().toLowerCase() || body.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')
+
     const tier = this.tierRepo.create({
       name: body.name,
+      slug,
       description: body.description ?? null,
       discountType: body.discount_type ?? 'percentage',
       discountValue: body.discount_value ?? 0,
-      sortOrder: body.sort_order ?? 0,
+      sortOrder: body.sort_order ?? body.display_order ?? 0,
+      displayOrder: body.display_order ?? body.sort_order ?? 0,
+      isActive: body.is_active ?? true,
+      familyCardLimit: body.family_card_limit ?? 0,
+      friendCardLimit: body.friend_card_limit ?? 0,
+      eCardAllowed: body.e_card_allowed ?? true,
+      maxECards: body.max_e_cards ?? 5,
+      eCardMaxValue: body.e_card_max_value ?? null,
+      permissionsJson: body.permissions_json ?? {},
+      status: body.status ?? 'active',
     })
 
     const saved = await this.tierRepo.save(tier)
+    await this.recordAudit(admin.id, 'membership_tier', `Created tier "${saved.name}"`, { tierId: saved.id })
 
-    const data = {
-      id: saved.id,
-      name: saved.name,
-      description: saved.description,
-      discount_type: saved.discountType,
-      discount_value: saved.discountValue,
-      sort_order: saved.sortOrder,
-      status: saved.status,
-      created_at: saved.createdAt,
-      updated_at: saved.updatedAt,
-    }
-
-    return ApiResponse.success(data, 'Tier created', 201)
+    return ApiResponse.success(this.serializeTier(saved), 'Tier created', 201)
   }
 
-
   @Patch('tiers/:id')
-  @ApiOperation({
-    summary: 'Update a membership tier',
-    description: 'Updates tier fields. Requires ADMIN role.',
-  })
+  @ApiOperation({ summary: 'Update a membership tier (Admin)' })
   @ApiParam({ name: 'id', description: 'Tier UUID', type: String })
   @ApiBody({ type: UpdateTierBodyDto })
-  @ApiOkResponse({ description: 'Updated tier' })
-  @ApiNotFoundResponse({ description: 'Tier not found' })
-  @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
-  @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN)' })
   async updateTier(
+    @CurrentUser() admin: UserResponseDto,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: UpdateTierBodyDto,
   ) {
     const tier = await this.tierRepo.findOne({ where: { id } })
-
-    if (!tier) {
-      throw new NotFoundException('Tier not found')
-    }
+    if (!tier) throw new NotFoundException('Tier not found')
 
     if (body.name !== undefined) tier.name = body.name
+    if (body.slug !== undefined) tier.slug = body.slug
     if (body.description !== undefined) tier.description = body.description ?? null
     if (body.discount_type !== undefined) tier.discountType = body.discount_type
     if (body.discount_value !== undefined) tier.discountValue = body.discount_value
     if (body.sort_order !== undefined) tier.sortOrder = body.sort_order
+    if (body.display_order !== undefined) tier.displayOrder = body.display_order
+    if (body.is_active !== undefined) tier.isActive = body.is_active
+    if (body.family_card_limit !== undefined) tier.familyCardLimit = body.family_card_limit
+    if (body.friend_card_limit !== undefined) tier.friendCardLimit = body.friend_card_limit
+    if (body.e_card_allowed !== undefined) tier.eCardAllowed = body.e_card_allowed
+    if (body.max_e_cards !== undefined) tier.maxECards = body.max_e_cards
+    if (body.e_card_max_value !== undefined) tier.eCardMaxValue = body.e_card_max_value
+    if (body.permissions_json !== undefined) tier.permissionsJson = body.permissions_json
+    if (body.status !== undefined) tier.status = body.status
 
     const saved = await this.tierRepo.save(tier)
+    await this.recordAudit(admin.id, 'membership_tier', `Updated tier "${saved.name}"`, { tierId: saved.id })
 
-    const data = {
-      id: saved.id,
-      name: saved.name,
-      description: saved.description,
-      discount_type: saved.discountType,
-      discount_value: saved.discountValue,
-      sort_order: saved.sortOrder,
-      status: saved.status,
-      created_at: saved.createdAt,
-      updated_at: saved.updatedAt,
-    }
-
-    return ApiResponse.success(data, 'Tier updated', 200)
+    return ApiResponse.success(this.serializeTier(saved), 'Tier updated', 200)
   }
 
-
   @Delete('tiers/:id')
-  @ApiOperation({
-    summary: 'Delete a membership tier',
-    description: 'Permanently removes a tier. Requires ADMIN role.',
-  })
-  @ApiParam({ name: 'id', description: 'Tier UUID', type: String })
-  @ApiOkResponse({ description: 'Deletion confirmation' })
-  @ApiNotFoundResponse({ description: 'Tier not found' })
-  @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
-  @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN)' })
-  async deleteTier(@Param('id', ParseUUIDPipe) id: string) {
+  @ApiOperation({ summary: 'Delete a membership tier (Admin)' })
+  async deleteTier(@CurrentUser() admin: UserResponseDto, @Param('id', ParseUUIDPipe) id: string) {
     const tier = await this.tierRepo.findOne({ where: { id } })
-
-    if (!tier) {
-      throw new NotFoundException('Tier not found')
-    }
+    if (!tier) throw new NotFoundException('Tier not found')
 
     await this.tierRepo.remove(tier)
+    await this.recordAudit(admin.id, 'membership_tier', `Deleted tier "${tier.name}"`, { tierId: id })
+
+    return ApiResponse.success({ success: true, message: 'Tier deleted' }, 'Tier deleted', 200)
+  }
+
+  // ── Progression Rules & Promotion ──────────────────────────────────────────
+
+  @Get('progression-rules')
+  @ApiOperation({ summary: 'List consumer tier progression rules (Admin)' })
+  async listProgressionRules() {
+    if (!this.progressionRuleRepo) {
+      return ApiResponse.success([], 'Progression rules retrieved', 200)
+    }
+    const rules = await this.progressionRuleRepo.find({
+      relations: { sourceTier: true, targetTier: true },
+      order: { threshold: 'ASC', createdAt: 'ASC' },
+    })
+    return ApiResponse.success(rules.map((r) => this.serializeRule(r)), 'Progression rules retrieved', 200)
+  }
+
+  @Post('progression-rules')
+  @ApiOperation({ summary: 'Create a consumer tier progression rule (Admin)' })
+  async createProgressionRule(@CurrentUser() admin: UserResponseDto, @Body() body: CreateProgressionRuleDto) {
+    if (!this.progressionRuleRepo) {
+      throw new BadRequestException('Progression rules repository unavailable')
+    }
+    const targetTier = await this.tierRepo.findOne({ where: { id: body.target_tier_id } })
+    if (!targetTier) throw new NotFoundException('Target tier not found')
+
+    if (body.source_tier_id) {
+      const sourceTier = await this.tierRepo.findOne({ where: { id: body.source_tier_id } })
+      if (!sourceTier) throw new NotFoundException('Source tier not found')
+    }
+
+    const saved = await this.progressionRuleRepo.save(
+      this.progressionRuleRepo.create({
+        sourceTierId: body.source_tier_id ?? null,
+        targetTierId: body.target_tier_id,
+        metric: body.metric,
+        threshold: body.threshold,
+        autoUpgrade: body.auto_upgrade ?? true,
+        isActive: body.is_active ?? true,
+      }),
+    )
+
+    await this.recordAudit(admin.id, 'progression_rule', `Created progression rule (${saved.metric} >= ${saved.threshold})`, {
+      ruleId: saved.id,
+      targetTierId: saved.targetTierId,
+    })
+
+    const full = await this.progressionRuleRepo.findOne({
+      where: { id: saved.id },
+      relations: { sourceTier: true, targetTier: true },
+    })
+    return ApiResponse.success(this.serializeRule(full ?? saved), 'Progression rule created', 201)
+  }
+
+  @Patch('progression-rules/:id')
+  @ApiOperation({ summary: 'Update a consumer tier progression rule (Admin)' })
+  async updateProgressionRule(
+    @CurrentUser() admin: UserResponseDto,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: UpdateProgressionRuleDto,
+  ) {
+    if (!this.progressionRuleRepo) {
+      throw new BadRequestException('Progression rules repository unavailable')
+    }
+    const rule = await this.progressionRuleRepo.findOne({ where: { id } })
+    if (!rule) throw new NotFoundException('Progression rule not found')
+
+    if (body.source_tier_id !== undefined) {
+      if (body.source_tier_id) {
+        const src = await this.tierRepo.findOne({ where: { id: body.source_tier_id } })
+        if (!src) throw new NotFoundException('Source tier not found')
+      }
+      rule.sourceTierId = body.source_tier_id
+    }
+    if (body.target_tier_id !== undefined) {
+      const tgt = await this.tierRepo.findOne({ where: { id: body.target_tier_id } })
+      if (!tgt) throw new NotFoundException('Target tier not found')
+      rule.targetTierId = body.target_tier_id
+    }
+    if (body.metric !== undefined) rule.metric = body.metric
+    if (body.threshold !== undefined) rule.threshold = body.threshold
+    if (body.auto_upgrade !== undefined) rule.autoUpgrade = body.auto_upgrade
+    if (body.is_active !== undefined) rule.isActive = body.is_active
+
+    const saved = await this.progressionRuleRepo.save(rule)
+    await this.recordAudit(admin.id, 'progression_rule', `Updated progression rule ${saved.id}`, { ruleId: saved.id })
+
+    const full = await this.progressionRuleRepo.findOne({
+      where: { id: saved.id },
+      relations: { sourceTier: true, targetTier: true },
+    })
+    return ApiResponse.success(this.serializeRule(full ?? saved), 'Progression rule updated', 200)
+  }
+
+  @Delete('progression-rules/:id')
+  @ApiOperation({ summary: 'Delete a progression rule (Admin)' })
+  async deleteProgressionRule(@CurrentUser() admin: UserResponseDto, @Param('id', ParseUUIDPipe) id: string) {
+    if (!this.progressionRuleRepo) {
+      throw new BadRequestException('Progression rules repository unavailable')
+    }
+    const rule = await this.progressionRuleRepo.findOne({ where: { id } })
+    if (!rule) throw new NotFoundException('Progression rule not found')
+
+    await this.progressionRuleRepo.remove(rule)
+    await this.recordAudit(admin.id, 'progression_rule', `Deleted progression rule ${id}`, { ruleId: id })
+
+    return ApiResponse.message('Progression rule deleted', 200)
+  }
+
+  @Post('users/:userId/promote')
+  @ApiOperation({ summary: 'Manually promote or assign a consumer membership tier (Admin)' })
+  async promoteUser(
+    @CurrentUser() admin: UserResponseDto,
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Body() body: PromoteConsumerDto,
+  ) {
+    const user = await this.userRepo.findOne({ where: { id: userId } })
+    if (!user) throw new NotFoundException('User not found')
+
+    const targetTier = await this.tierRepo.findOne({ where: { id: body.target_tier_id } })
+    if (!targetTier) throw new NotFoundException('Target membership tier not found')
+
+    if (!this.dataSource) {
+      throw new BadRequestException('Database transaction context unavailable')
+    }
+
+    const result = await this.dataSource.transaction(async (manager) => {
+      const active = await manager.findOne(Membership, {
+        where: { userId, status: 'active' },
+        order: { startedAt: 'DESC' },
+      })
+
+      const fromTierId = active?.membershipTierId ?? null
+      let savedMembership: Membership
+
+      if (active) {
+        active.membershipTierId = targetTier.id
+        savedMembership = await manager.save(active)
+      } else {
+        savedMembership = await manager.save(
+          manager.create(Membership, {
+            userId,
+            membershipTierId: targetTier.id,
+            status: 'active',
+            startedAt: new Date(),
+          }),
+        )
+      }
+
+      user.mcomMembershipLevel = targetTier.name
+      user.mcomMembershipStatus = 'active'
+      await manager.save(user)
+
+      const event = await manager.save(
+        manager.create(ConsumerProgressionEvent, {
+          userId,
+          fromTierId,
+          toTierId: targetTier.id,
+          method: 'admin',
+          reason: body.reason ?? `Promoted to ${targetTier.name} by admin`,
+          approvedByUserId: admin.id,
+        }),
+      )
+
+      const fallbackBiz = await manager.getRepository(Business).findOne({
+        where: {},
+        order: { createdAt: 'ASC' },
+        select: ['id'],
+      })
+      if (fallbackBiz) {
+        await manager.save(
+          manager.create(ActivityLog, {
+            businessId: fallbackBiz.id,
+            userId: admin.id,
+            type: 'membership',
+            title: `Promoted user ${user.email} to ${targetTier.name}`,
+            description: body.reason ?? null,
+            metadata: { targetUserId: userId, fromTierId, toTierId: targetTier.id },
+          }),
+        )
+      }
+
+      return { membership: savedMembership, event }
+    })
 
     return ApiResponse.success(
-      { success: true, message: 'Tier deleted' },
-      'Tier deleted',
+      {
+        user_id: userId,
+        membership_id: result.membership.id,
+        tier: this.serializeTier(targetTier),
+        progression_event_id: result.event.id,
+      },
+      `User promoted to ${targetTier.name}`,
       200,
     )
   }
 
+  // ── Benefits ───────────────────────────────────────────────────────────────
 
   @Get('benefits')
-  @ApiOperation({
-    summary: 'List all benefits',
-    description: 'Returns all available membership benefits. Requires ADMIN role.',
-  })
-  @ApiOkResponse({ description: 'List of benefits' })
-  @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
-  @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN)' })
+  @ApiOperation({ summary: 'List all benefits' })
   async listBenefits() {
-    const benefits = await this.benefitRepo.find({
-      order: { createdAt: 'ASC' },
-    })
+    const benefits = await this.benefitRepo.find({ order: { createdAt: 'ASC' } })
 
     const data = benefits.map((b) => ({
       id: b.id,
@@ -486,16 +779,9 @@ export class AdminMembershipsController {
     return ApiResponse.success(data, 'Benefits retrieved', 200)
   }
 
-
   @Post('benefits')
-  @ApiOperation({
-    summary: 'Create a benefit',
-    description: 'Creates a new membership benefit. Requires ADMIN role.',
-  })
+  @ApiOperation({ summary: 'Create a benefit' })
   @ApiBody({ type: CreateBenefitBodyDto })
-  @ApiCreatedResponse({ description: 'Created benefit' })
-  @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
-  @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN)' })
   async createBenefit(@Body() body: CreateBenefitBodyDto) {
     const benefit = this.benefitRepo.create({
       name: body.name,
@@ -505,40 +791,26 @@ export class AdminMembershipsController {
 
     const saved = await this.benefitRepo.save(benefit)
 
-    const data = {
-      id: saved.id,
-      name: saved.name,
-      description: saved.description,
-      benefit_type: saved.benefitType,
-      status: saved.status,
-      created_at: saved.createdAt,
-      updated_at: saved.updatedAt,
-    }
-
-    return ApiResponse.success(data, 'Benefit created', 201)
+    return ApiResponse.success(
+      {
+        id: saved.id,
+        name: saved.name,
+        description: saved.description,
+        benefit_type: saved.benefitType,
+        status: saved.status,
+        created_at: saved.createdAt,
+        updated_at: saved.updatedAt,
+      },
+      'Benefit created',
+      201,
+    )
   }
 
-
   @Patch('benefits/:id')
-  @ApiOperation({
-    summary: 'Update a benefit',
-    description: 'Updates benefit fields. Requires ADMIN role.',
-  })
-  @ApiParam({ name: 'id', description: 'Benefit UUID', type: String })
-  @ApiBody({ type: UpdateBenefitBodyDto })
-  @ApiOkResponse({ description: 'Updated benefit' })
-  @ApiNotFoundResponse({ description: 'Benefit not found' })
-  @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
-  @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN)' })
-  async updateBenefit(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: UpdateBenefitBodyDto,
-  ) {
+  @ApiOperation({ summary: 'Update a benefit' })
+  async updateBenefit(@Param('id', ParseUUIDPipe) id: string, @Body() body: UpdateBenefitBodyDto) {
     const benefit = await this.benefitRepo.findOne({ where: { id } })
-
-    if (!benefit) {
-      throw new NotFoundException('Benefit not found')
-    }
+    if (!benefit) throw new NotFoundException('Benefit not found')
 
     if (body.name !== undefined) benefit.name = body.name
     if (body.description !== undefined) benefit.description = body.description ?? null
@@ -546,43 +818,136 @@ export class AdminMembershipsController {
 
     const saved = await this.benefitRepo.save(benefit)
 
-    const data = {
-      id: saved.id,
-      name: saved.name,
-      description: saved.description,
-      benefit_type: saved.benefitType,
-      status: saved.status,
-      created_at: saved.createdAt,
-      updated_at: saved.updatedAt,
-    }
-
-    return ApiResponse.success(data, 'Benefit updated', 200)
+    return ApiResponse.success(
+      {
+        id: saved.id,
+        name: saved.name,
+        description: saved.description,
+        benefit_type: saved.benefitType,
+        status: saved.status,
+        created_at: saved.createdAt,
+        updated_at: saved.updatedAt,
+      },
+      'Benefit updated',
+      200,
+    )
   }
 
-
   @Delete('benefits/:id')
-  @ApiOperation({
-    summary: 'Delete a benefit',
-    description: 'Permanently removes a benefit. Requires ADMIN role.',
-  })
-  @ApiParam({ name: 'id', description: 'Benefit UUID', type: String })
-  @ApiOkResponse({ description: 'Deletion confirmation' })
-  @ApiNotFoundResponse({ description: 'Benefit not found' })
-  @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
-  @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN)' })
+  @ApiOperation({ summary: 'Delete a benefit' })
   async deleteBenefit(@Param('id', ParseUUIDPipe) id: string) {
     const benefit = await this.benefitRepo.findOne({ where: { id } })
-
-    if (!benefit) {
-      throw new NotFoundException('Benefit not found')
-    }
+    if (!benefit) throw new NotFoundException('Benefit not found')
 
     await this.benefitRepo.remove(benefit)
 
-    return ApiResponse.success(
-      { success: true, message: 'Benefit deleted' },
-      'Benefit deleted',
-      200,
-    )
+    return ApiResponse.success({ success: true, message: 'Benefit deleted' }, 'Benefit deleted', 200)
+  }
+
+  // ── Membership Status & Delete (param routes after literals) ───────────────
+
+  @Patch(':id/status')
+  @ApiOperation({ summary: 'Update membership status' })
+  async updateMembershipStatus(
+    @CurrentUser() admin: UserResponseDto,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: UpdateMembershipStatusBodyDto,
+  ) {
+    const membership = await this.membershipRepo.findOne({
+      where: { id },
+      relations: ['user', 'tier'],
+    })
+    if (!membership) throw new NotFoundException('Membership not found')
+
+    membership.status = body.status
+    await this.membershipRepo.save(membership)
+    await this.recordAudit(admin.id, 'membership', `Updated membership ${id} status to ${body.status}`, {
+      membershipId: id,
+      status: body.status,
+    })
+
+    const data = {
+      id: membership.id,
+      user_id: membership.userId,
+      user: membership.user
+        ? {
+            id: membership.user.id,
+            email: membership.user.email,
+            first_name: membership.user.firstName ?? null,
+            last_name: membership.user.lastName ?? null,
+          }
+        : null,
+      tier_id: membership.membershipTierId,
+      tier: membership.tier ? this.serializeTier(membership.tier) : null,
+      status: membership.status,
+      started_at: membership.startedAt,
+      expires_at: membership.expiresAt,
+      created_at: membership.createdAt,
+      updated_at: membership.updatedAt,
+    }
+
+    return ApiResponse.success(data, 'Membership status updated', 200)
+  }
+
+  @Delete(':id')
+  @ApiOperation({ summary: 'Delete a membership' })
+  async deleteMembership(@CurrentUser() admin: UserResponseDto, @Param('id', ParseUUIDPipe) id: string) {
+    const membership = await this.membershipRepo.findOne({ where: { id } })
+    if (!membership) throw new NotFoundException('Membership not found')
+
+    await this.membershipRepo.remove(membership)
+    await this.recordAudit(admin.id, 'membership', `Deleted membership ${id}`, { membershipId: id })
+
+    return ApiResponse.success({ success: true, message: 'Membership deleted' }, 'Membership deleted', 200)
+  }
+
+  // ── Helpers ────────────────────────────────────────────────────────────────
+
+  private serializeTier(tier: MembershipTier) {
+    return {
+      id: tier.id,
+      name: tier.name,
+      slug: tier.slug ?? null,
+      description: tier.description,
+      discount_type: tier.discountType,
+      discount_value: tier.discountValue,
+      sort_order: tier.sortOrder,
+      display_order: tier.displayOrder ?? tier.sortOrder,
+      is_active: tier.isActive !== false,
+      family_card_limit: tier.familyCardLimit ?? 0,
+      friend_card_limit: tier.friendCardLimit ?? 0,
+      e_card_allowed: tier.eCardAllowed !== false,
+      max_e_cards: tier.maxECards ?? 5,
+      e_card_max_value: tier.eCardMaxValue !== null && tier.eCardMaxValue !== undefined ? Number(tier.eCardMaxValue) : null,
+      permissions_json: tier.permissionsJson ?? {},
+      status: tier.status,
+      created_at: tier.createdAt,
+      updated_at: tier.updatedAt,
+    }
+  }
+
+  private serializeRule(rule: ProgressionRule) {
+    return {
+      id: rule.id,
+      source_tier_id: rule.sourceTierId,
+      source_tier: rule.sourceTier ? { id: rule.sourceTier.id, name: rule.sourceTier.name } : null,
+      target_tier_id: rule.targetTierId,
+      target_tier: rule.targetTier ? { id: rule.targetTier.id, name: rule.targetTier.name } : null,
+      metric: rule.metric,
+      threshold: rule.threshold,
+      auto_upgrade: rule.autoUpgrade,
+      is_active: rule.isActive,
+      created_at: rule.createdAt,
+      updated_at: rule.updatedAt,
+    }
+  }
+
+  private async recordAudit(userId: string, type: string, title: string, metadata?: Record<string, unknown>) {
+    await this.activityService?.logAdminAction({
+      userId,
+      type,
+      title,
+      metadata: metadata ?? null,
+    })
   }
 }

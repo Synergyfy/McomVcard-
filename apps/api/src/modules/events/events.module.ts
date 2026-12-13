@@ -5,6 +5,7 @@ import { EventsController } from './events.controller'
 import { Event } from './entities/event.entity'
 import { EventTicket } from './entities/event-ticket.entity'
 import { EventRegistration } from './entities/event-registration.entity'
+import { Card } from '../cards/entities/card.entity'
 import { BusinessesModule } from '../businesses/businesses.module'
 import { CardsModule } from '../cards/cards.module'
 
@@ -12,7 +13,7 @@ import { CardsModule } from '../cards/cards.module'
   imports: [
     BusinessesModule,
     CardsModule,
-    TypeOrmModule.forFeature([Event, EventTicket, EventRegistration]),
+    TypeOrmModule.forFeature([Event, EventTicket, EventRegistration, Card]),
   ],
   controllers: [EventsController],
   providers: [EventsService],

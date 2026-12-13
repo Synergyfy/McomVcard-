@@ -1,7 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common'
+import { BadRequestException, ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common'
+import * as bcrypt from 'bcryptjs'
 import { CardsService } from './cards.service'
 import { Card, CardType } from './entities/card.entity'
 import { CardProfile } from './entities/card-profile.entity'
@@ -20,6 +21,7 @@ import { Benefit } from '../memberships/entities/benefit.entity'
 import { Season } from '../seasons/entities/season.entity'
 import { Wallet } from '../finance/entities/wallet.entity'
 import { RewardBalance } from '../finance/entities/reward-balance.entity'
+import { Voucher } from '../vouchers/entities/voucher.entity'
 import { BusinessesService } from '../businesses/businesses.service'
 import { CapabilitiesService } from '../capabilities/capabilities.service'
 import { CreateCardDto } from './dto/create-card.dto'
@@ -142,7 +144,8 @@ describe('CardsService', () => {
   let analyticsRepo: MockRepo
   let membershipsRepo: MockRepo
   let tiersRepo: MockRepo
-  let businessesService: { findOwned: jest.Mock }
+  let businessesService: { findOwned: jest.Mock; findOne: jest.Mock }
+  let seasonsRepo: MockRepo
 
   beforeEach(async () => {
     cardsRepo = createMockRepo()
@@ -156,7 +159,14 @@ describe('CardsService', () => {
     analyticsRepo = createMockRepo()
     membershipsRepo = createMockRepo()
     tiersRepo = createMockRepo()
-    businessesService = { findOwned: jest.fn() }
+    businessesService = { findOwned: jest.fn(), findOne: jest.fn() }
+    seasonsRepo = createMockRepo()
+    ;(seasonsRepo as any).createQueryBuilder = jest.fn().mockReturnValue({
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      getOne: jest.fn().mockResolvedValue(null),
+    })
     const capabilitiesService = { assertQuota: jest.fn(), assertFeature: jest.fn() }
 
     const module: TestingModule = await Test.createTestingModule({
@@ -176,7 +186,7 @@ describe('CardsService', () => {
         { provide: getRepositoryToken(MembershipTier), useValue: tiersRepo },
         { provide: getRepositoryToken(MembershipBenefit), useValue: createMockRepo() },
         { provide: getRepositoryToken(Benefit), useValue: createMockRepo() },
-        { provide: getRepositoryToken(Season), useValue: createMockRepo() },
+        { provide: getRepositoryToken(Season), useValue: seasonsRepo },
         { provide: getRepositoryToken(Wallet), useValue: createMockRepo() },
         { provide: getRepositoryToken(RewardBalance), useValue: createMockRepo() },
         { provide: BusinessesService, useValue: businessesService },
@@ -965,6 +975,138 @@ describe('CardsService', () => {
 
       expect(centreControlsRepo.update).not.toHaveBeenCalled()
       expect(result.success).toBe(true)
+    })
+  })
+
+  describe('security & acquisition hardening (SEC-01, SEC-02, SEC-07)', () => {
+    it('enforces ownership or ADMIN on findOwnedOrAdmin', async () => {
+      cardsRepo.findOne!.mockResolvedValue(makeCard({ ownerId: 'owner-1' }))
+
+      await expect(service.findOwnedOrAdmin('card-1', { id: 'other', roles: ['CUSTOMER'] })).rejects.toThrow(
+        ForbiddenException,
+      )
+      await expect(service.findOwnedOrAdmin('card-1', { id: 'admin-1', roles: ['ADMIN'] })).resolves.toBeDefined()
+    })
+
+    it('rejects self-created CONSUMER_VCARD from CUSTOMER callers without verified acquisition', async () => {
+      await expect(
+        service.create(
+          'u1',
+          { type: CardType.CONSUMER_VCARD, audience: 'CONSUMER' as any } as CreateCardDto,
+          { roles: ['CUSTOMER'] },
+        ),
+      ).rejects.toThrow(ForbiddenException)
+    })
+
+    it('allows CUSTOMER consumer card creation when backed by verified business_issuance', async () => {
+      businessesService.findOne.mockResolvedValue({ id: 'biz-1', status: 'active' })
+      const issuedVoucher = { id: 'voucher-1', businessId: 'biz-1', assignedToUserId: 'u1' }
+      const vouchersRepo = { findOne: jest.fn().mockResolvedValue(issuedVoucher) }
+      const emptyRepo = { findOne: jest.fn().mockResolvedValue(null), find: jest.fn().mockResolvedValue([]) }
+      ;(cardsRepo as any).manager = {
+        getRepository: jest.fn((entity: unknown) => (entity === Voucher ? vouchersRepo : emptyRepo)),
+      }
+      cardsRepo.findOne!.mockResolvedValueOnce(null)
+      cardsRepo.create!.mockImplementation((v: unknown) => v)
+      cardsRepo.save!.mockResolvedValue({ id: 'card-new' })
+      cardsRepo.findOne!.mockResolvedValueOnce(makeCard({ id: 'card-new', ownerId: 'u1', businessId: 'biz-1' }))
+
+      const res = await service.create(
+        'u1',
+        {
+          type: CardType.CONSUMER_VCARD,
+          audience: 'CONSUMER' as any,
+          business_id: 'biz-1',
+          acquisition_source: 'business_issuance',
+        } as CreateCardDto,
+        { roles: ['CUSTOMER'] },
+      )
+
+      expect(res.success).toBe(true)
+      expect(vouchersRepo.findOne).toHaveBeenCalledWith({
+        where: { assignedToUserId: 'u1', businessId: 'biz-1' },
+      })
+    })
+
+    it('rejects business_issuance with a business_id but no issued entitlement, offer, or campaign', async () => {
+      businessesService.findOne.mockResolvedValue({ id: 'biz-1', status: 'active' })
+      const emptyRepo = { findOne: jest.fn().mockResolvedValue(null), find: jest.fn().mockResolvedValue([]) }
+      ;(cardsRepo as any).manager = { getRepository: jest.fn(() => emptyRepo) }
+
+      await expect(
+        service.create(
+          'u1',
+          {
+            type: CardType.CONSUMER_VCARD,
+            audience: 'CONSUMER' as any,
+            business_id: 'biz-1',
+            acquisition_source: 'business_issuance',
+          } as CreateCardDto,
+          { roles: ['CUSTOMER'] },
+        ),
+      ).rejects.toThrow(ForbiddenException)
+
+      expect(cardsRepo.save).not.toHaveBeenCalled()
+    })
+
+    it('matches card sections by cardId + schemaId + face', async () => {
+      cardsRepo.findOne!.mockResolvedValue(makeCard({ id: 'card-1', ownerId: 'u1', type: CardType.BUSINESS_CARD }))
+      sectionsRepo.findOne!.mockResolvedValue(null)
+      sectionsRepo.create!.mockImplementation((v: unknown) => v)
+      sectionsRepo.save!.mockImplementation((v: any) => Promise.resolve({ id: 'sec-new', ...v }))
+
+      await service.upsertSections('card-1', 'u1', [
+        { schema_id: 'profile', face: 'back', name: 'Back Profile', content: { values: {} } } as never,
+      ])
+
+      expect(sectionsRepo.findOne).toHaveBeenCalledWith({
+        where: { cardId: 'card-1', schemaId: 'profile', face: 'back' },
+      })
+    })
+
+    it('omits owner.email and strips protected section content on public resolved card when passcode enabled', async () => {
+      cardsRepo.findOne!.mockResolvedValue(
+        makeCard({
+          status: 'active',
+          owner: { id: 'u1', firstName: 'Jane', lastName: 'Doe', email: 'secret@example.com' } as any,
+          access: makeAccess({ isEnabled: true, protectedSectionIds: ['wallet'] }),
+          sections: [
+            { id: 's1', cardId: 'card-1', schemaId: 'info', face: 'front', name: 'Info', locked: false, enabled: true, sortOrder: 0, content: { values: { bio: 'Public' } } } as any,
+            { id: 's2', cardId: 'card-1', schemaId: 'wallet', face: 'front', name: 'Wallet', locked: false, enabled: true, sortOrder: 1, content: { values: { secret: 'PIN-ONLY' } } } as any,
+          ],
+        }),
+      )
+
+      const res = await service.findResolvedBySlug('my-card')
+      const data = res.data as any
+
+      expect(data.owner.email).toBeUndefined()
+      expect(data.is_passcode_protected).toBe(true)
+      const infoSec = data.sections.find((s: any) => s.schema_id === 'info')
+      const walletSec = data.sections.find((s: any) => s.schema_id === 'wallet')
+      expect(infoSec.content).toEqual({ values: { bio: 'Public' } })
+      expect(walletSec.content).toEqual({})
+      expect(walletSec.protected).toBe(true)
+    })
+
+    it('verifies passcode on unlockPublicCard and rejects wrong passcode', async () => {
+      const hash = await bcrypt.hash('123456', 4)
+      cardsRepo.findOne!.mockResolvedValue(
+        makeCard({
+          status: 'active',
+          access: makeAccess({ isEnabled: true, passwordHash: hash }),
+          sections: [
+            { id: 's2', cardId: 'card-1', schemaId: 'wallet', face: 'front', name: 'Wallet', locked: false, enabled: true, sortOrder: 0, content: { values: { secret: 'UNLOCKED' } } } as any,
+          ],
+        }),
+      )
+
+      await expect(service.unlockPublicCard('my-card', '000000')).rejects.toThrow(UnauthorizedException)
+
+      const ok = await service.unlockPublicCard('my-card', '123456')
+      expect((ok.data as any).unlocked).toBe(true)
+      expect((ok.data as any).unlock_token).toBeTruthy()
+      expect((ok.data as any).sections[0].content).toEqual({ values: { secret: 'UNLOCKED' } })
     })
   })
 })

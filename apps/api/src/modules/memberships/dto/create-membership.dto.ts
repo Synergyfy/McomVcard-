@@ -2,6 +2,11 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
 import { IsISO8601, IsOptional, IsUUID } from 'class-validator'
 
 export class CreateMembershipDto {
+  @ApiPropertyOptional({ description: 'Target user ID (Admin assignment). Defaults to current admin user if omitted.', example: 'd36e1d51-2c53-4b8c-9e6c-4f1b2a3c4d5e' })
+  @IsOptional()
+  @IsUUID('4', { message: 'user_id must be a valid UUID' })
+  user_id?: string
+
   @ApiProperty({ description: 'The membership tier to assign', example: 'd36e1d51-2c53-4b8c-9e6c-4f1b2a3c4d5e' })
   @IsUUID('4', { message: 'membership_tier_id must be a valid UUID' })
   membership_tier_id!: string

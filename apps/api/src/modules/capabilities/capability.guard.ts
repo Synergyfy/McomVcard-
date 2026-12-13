@@ -31,6 +31,13 @@ export class CapabilityGuard implements CanActivate {
     const userId: string | undefined = request.user?.id
     if (!userId) throw new UnauthorizedException('Authentication required')
 
+    const roles: string[] = Array.isArray(request.user?.roles)
+      ? request.user.roles.map((r: unknown) => String(r).toUpperCase())
+      : []
+    if (roles.includes('ADMIN')) {
+      return true
+    }
+
     // Feature flags are enforced here. Numeric quotas are enforced by the
     // service that creates the resource, because only that service can count
     // the caller's current usage reliably (never trust `?used=` from a client).

@@ -1,4 +1,5 @@
 import { Controller, Post, Body, Get, UseGuards, HttpCode, Req, Put, Res } from '@nestjs/common'
+import { Throttle } from '@nestjs/throttler'
 import {
   ApiTags,
   ApiOperation,
@@ -34,6 +35,7 @@ export class AuthController {
 
 
   @Post('login')
+  @Throttle(10, 60)
   @HttpCode(200)
   @ApiOperation({ summary: 'Log in with email and password', description: 'Returns a JWT token and the authenticated user.' })
   @ApiBody({
@@ -90,6 +92,7 @@ export class AuthController {
 
 
   @Post('register')
+  @Throttle(10, 60)
   @ApiOperation({ summary: 'Create a new account', description: 'Creates a user, hashes the password, and returns a JWT token plus the user.' })
   @ApiBody({
     type: RegisterDto,
@@ -216,6 +219,7 @@ export class AuthController {
 
 
   @Post('forgot-password')
+  @Throttle(10, 60)
   @HttpCode(200)
   @ApiOperation({
     summary: 'Request a password reset link',
@@ -250,6 +254,7 @@ export class AuthController {
 
 
   @Post('reset-password')
+  @Throttle(10, 60)
   @HttpCode(200)
   @ApiOperation({
     summary: 'Reset the password using the emailed token',

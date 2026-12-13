@@ -114,6 +114,15 @@ export class PlanResponseDto {
   @ApiProperty({ example: false })
   isDefault!: boolean
 
+  @ApiPropertyOptional({ example: false })
+  isPurchasableByConsumer?: boolean
+
+  @ApiPropertyOptional({ example: 0 })
+  displayOrder?: number
+
+  @ApiPropertyOptional({ example: {} })
+  audienceRules?: Record<string, unknown>
+
   @ApiProperty({ type: [PlanVariantResponseDto], description: 'Standard (90d), Pro (180d), Pro+ (365d)' })
   variants!: PlanVariantResponseDto[]
 
@@ -151,6 +160,9 @@ export class PlanResponseDto {
     dto.type = entity.type
     dto.seasonId = entity.seasonId
     dto.isDefault = entity.isDefault
+    dto.isPurchasableByConsumer = Boolean(entity.isPurchasableByConsumer)
+    dto.displayOrder = entity.displayOrder ?? 0
+    dto.audienceRules = entity.audienceRules ?? {}
     dto.variants = [variants.standard, variants.pro, variants.pro_plus].map((variant: PlanVariant) => ({
       key: variant.key,
       name: variant.name,

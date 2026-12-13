@@ -112,11 +112,23 @@ export class WalletService {
 
     try {
       return await this.dataSource.transaction(async (manager) => {
-        let wallet = await manager.findOne(Wallet, { where: { userId } })
+        let wallet = await manager.findOne(Wallet, {
+          where: { userId },
+          lock: { mode: 'pessimistic_write' },
+        })
         if (!wallet) {
           wallet = await manager.save(
             manager.create(Wallet, { userId, balance: 0, currency: 'GBP', status: 'active' }),
           )
+        }
+
+        if (opts.idempotencyKey) {
+          const existingInTx = await manager.findOne(WalletTransaction, {
+            where: { idempotencyKey: opts.idempotencyKey },
+          })
+          if (existingInTx) {
+            return { balance: wallet.balance ?? existingInTx.balanceAfter, currency: wallet.currency }
+          }
         }
 
         const balanceAfter = Number((wallet.balance + amount).toFixed(2))
@@ -190,7 +202,17 @@ export class WalletService {
   // ── read / wallet ──────────────────────────────────────────────────────────
 
   async getMyWallet(userId: string) {    if (this.centralEnabled) {
-      const mcomUserId = await this.resolveCentralUserId(userId)
+      let mcomUserId: string
+      try {
+        mcomUserId = await this.resolveCentralUserId(userId)
+      } catch (err) {
+        // Local accounts legitimately have no Central wallet. Dashboards get a
+        // zero balance with status "unlinked" instead of a 400 on page load.
+        if (err instanceof BadRequestException) {
+          return ApiResponse.success(WalletResponseDto.fromUnlinked(userId), 'Wallet not linked', 200)
+        }
+        throw err
+      }
       try {
         const balance = await this.mcomWallet.getBalance(mcomUserId)
         return ApiResponse.success(WalletResponseDto.fromCentral(userId, balance), 'Wallet retrieved', 200)
@@ -230,7 +252,15 @@ export class WalletService {
 
   async listMyTransactions(userId: string) {
     if (this.centralEnabled) {
-      const mcomUserId = await this.resolveCentralUserId(userId)
+      let mcomUserId: string
+      try {
+        mcomUserId = await this.resolveCentralUserId(userId)
+      } catch (err) {
+        if (err instanceof BadRequestException) {
+          return ApiResponse.success([], 'Wallet transactions retrieved', 200)
+        }
+        throw err
+      }
       try {
         const page = await this.mcomWallet.getTransactions(mcomUserId)
         const transactions = page.data.map(WalletTransactionResponseDto.fromCentral)
@@ -330,38 +360,82 @@ export class WalletService {
       }
     }
 
-    const wallet = await this.getOwnedWallet(userId)
-
-    if (wallet.status !== 'active') throw new BadRequestException('Wallet is not active')
+    const localIdemKey = dto.idempotencyKey ? `local-tx:${userId}:${dto.idempotencyKey}` : null
+    if (localIdemKey) {
+      const existing = await this.walletTransactionsRepo.findOne({
+        where: { idempotencyKey: localIdemKey },
+      })
+      if (existing) {
+        return ApiResponse.success(WalletTransactionResponseDto.fromEntity(existing), 'Wallet transaction recorded', 200)
+      }
+    }
 
     const sign = dto.type === 'CREDIT' ? 1 : -1
-    const balanceAfter = Number((wallet.balance + sign * dto.amount).toFixed(2))
 
-    if (balanceAfter < 0) throw new BadRequestException('Insufficient wallet balance for this debit')
+    // The transaction table is the ledger — lock row, compute balance and write ledger atomically.
+    try {
+      const outcome = await this.dataSource.transaction(async (manager) => {
+        const wallet = await manager.findOne(Wallet, {
+          where: { userId },
+          lock: { mode: 'pessimistic_write' },
+        })
+        if (!wallet) throw new NotFoundException('Wallet not found. Create one first.')
+        if (wallet.status !== 'active') throw new BadRequestException('Wallet is not active')
 
-    // The transaction table is the ledger — balance and ledger row must be written atomically (spec §34).
-    const saved = await this.dataSource.transaction(async (manager) => {
-      const transaction = await manager.save(
-        this.walletTransactionsRepo.create({
-          walletId: wallet.id,
-          type: dto.type,
-          amount: dto.amount,
-          balanceAfter,
-          description: dto.description ?? null,
-        }),
+        if (localIdemKey) {
+          const existingInTx = await manager.findOne(WalletTransaction, {
+            where: { idempotencyKey: localIdemKey },
+          })
+          if (existingInTx) {
+            return { transaction: existingInTx, reused: true }
+          }
+        }
+
+        const balanceAfter = Number((wallet.balance + sign * dto.amount).toFixed(2))
+        if (balanceAfter < 0) throw new BadRequestException('Insufficient wallet balance for this debit')
+
+        const transaction = await manager.save(
+          this.walletTransactionsRepo.create({
+            walletId: wallet.id,
+            type: dto.type,
+            amount: dto.amount,
+            balanceAfter,
+            description: dto.description ?? null,
+            idempotencyKey: localIdemKey,
+          }),
+        )
+
+        await manager.update(Wallet, { id: wallet.id }, { balance: balanceAfter })
+
+        return { transaction, reused: false }
+      })
+
+      return ApiResponse.success(
+        WalletTransactionResponseDto.fromEntity(outcome.transaction),
+        'Wallet transaction recorded',
+        outcome.reused ? 200 : 201,
       )
-
-      await manager.update(Wallet, { id: wallet.id }, { balance: balanceAfter })
-
-      return transaction
-    })
-
-    return ApiResponse.success(WalletTransactionResponseDto.fromEntity(saved), 'Wallet transaction recorded', 201)
+    } catch (err) {
+      if (localIdemKey && this.isUniqueViolation(err)) {
+        const existing = await this.walletTransactionsRepo.findOne({
+          where: { idempotencyKey: localIdemKey },
+        })
+        if (existing) {
+          return ApiResponse.success(WalletTransactionResponseDto.fromEntity(existing), 'Wallet transaction recorded', 200)
+        }
+      }
+      throw err
+    }
   }
 
   async transfer(userId: string, dto: WalletTransferDto) {
     if (userId === dto.recipient_id) {
       throw new BadRequestException('Cannot transfer funds to yourself')
+    }
+
+    const recipientUser = await this.usersService.findById(dto.recipient_id)
+    if (!recipientUser) {
+      throw new NotFoundException('Recipient user not found')
     }
 
     if (this.centralEnabled) {
@@ -409,155 +483,239 @@ export class WalletService {
       return ApiResponse.success({ balance: debit.balanceAfter }, 'Transfer completed successfully', 200)
     }
 
-    const senderWallet = await this.getOwnedWallet(userId)
-
-    if (senderWallet.status !== 'active') throw new BadRequestException('Sender wallet is not active')
-
-    if (senderWallet.balance < dto.amount) {
-      throw new BadRequestException('Insufficient wallet balance for this transfer')
+    const debitIdempotencyKey = dto.idempotencyKey ? `local-transfer-debit:${userId}:${dto.idempotencyKey}` : null
+    const creditIdempotencyKey = dto.idempotencyKey ? `local-transfer-credit:${userId}:${dto.idempotencyKey}` : null
+    if (debitIdempotencyKey) {
+      const existing = await this.walletTransactionsRepo.findOne({ where: { idempotencyKey: debitIdempotencyKey } })
+      if (existing) {
+        return ApiResponse.success({ balance: existing.balanceAfter }, 'Transfer completed successfully', 200)
+      }
     }
 
-    // Get or create recipient wallet
-    let recipientWallet = await this.walletsRepo.findOne({ where: { userId: dto.recipient_id } })
+    try {
+      const result = await this.dataSource.transaction(async (manager) => {
+        if (debitIdempotencyKey) {
+          const existingInTx = await manager.findOne(WalletTransaction, {
+            where: { idempotencyKey: debitIdempotencyKey },
+          })
+          if (existingInTx) {
+            return { senderBalanceAfter: existingInTx.balanceAfter }
+          }
+        }
 
-    if (!recipientWallet) {
-      recipientWallet = await this.walletsRepo.save(
-        this.walletsRepo.create({ userId: dto.recipient_id, balance: 0, currency: senderWallet.currency, status: 'active' }),
+        // Ensure recipient wallet exists before deterministic row-lock ordering.
+        let recipientWallet = await manager.findOne(Wallet, { where: { userId: dto.recipient_id } })
+        if (!recipientWallet) {
+          recipientWallet = await manager.save(
+            this.walletsRepo.create({ userId: dto.recipient_id, balance: 0, currency: 'GBP', status: 'active' }),
+          )
+        }
+
+        const senderLookup = await manager.findOne(Wallet, { where: { userId } })
+        if (!senderLookup) throw new NotFoundException('Wallet not found. Create one first.')
+
+        // Acquire pessimistic locks in deterministic ID order to avoid deadlocks.
+        const orderedIds = [senderLookup.id, recipientWallet.id].sort()
+        const lockedWallets = await Promise.all(
+          orderedIds.map((id) => manager.findOne(Wallet, { where: { id }, lock: { mode: 'pessimistic_write' } })),
+        )
+        const senderWallet = lockedWallets.find((w) => w?.id === senderLookup.id)
+        const lockedRecipient = lockedWallets.find((w) => w?.id === recipientWallet!.id)
+
+        if (!senderWallet || !lockedRecipient) throw new NotFoundException('Wallet not found')
+
+        if (debitIdempotencyKey) {
+          const existingAfterLock = await manager.findOne(WalletTransaction, {
+            where: { idempotencyKey: debitIdempotencyKey },
+          })
+          if (existingAfterLock) {
+            return { senderBalanceAfter: existingAfterLock.balanceAfter }
+          }
+        }
+
+        if (senderWallet.status !== 'active') throw new BadRequestException('Sender wallet is not active')
+        if (senderWallet.balance < dto.amount) {
+          throw new BadRequestException('Insufficient wallet balance for this transfer')
+        }
+
+        const senderBalanceAfter = Number((senderWallet.balance - dto.amount).toFixed(2))
+        const recipientBalanceAfter = Number((lockedRecipient.balance + dto.amount).toFixed(2))
+
+        const debitTransaction = await manager.save(
+          this.walletTransactionsRepo.create({
+            walletId: senderWallet.id,
+            type: 'DEBIT',
+            amount: dto.amount,
+            balanceAfter: senderBalanceAfter,
+            description: dto.description ?? `Transfer to ${dto.recipient_id}`,
+            idempotencyKey: debitIdempotencyKey,
+          }),
+        )
+
+        await manager.update(Wallet, { id: senderWallet.id }, { balance: senderBalanceAfter })
+
+        const creditTransaction = await manager.save(
+          this.walletTransactionsRepo.create({
+            walletId: lockedRecipient.id,
+            type: 'CREDIT',
+            amount: dto.amount,
+            balanceAfter: recipientBalanceAfter,
+            description: dto.description ?? `Transfer from ${userId}`,
+            idempotencyKey: creditIdempotencyKey,
+          }),
+        )
+
+        await manager.update(Wallet, { id: lockedRecipient.id }, { balance: recipientBalanceAfter })
+
+        return { senderBalanceAfter, debitTransaction, creditTransaction }
+      })
+
+      return ApiResponse.success(
+        { balance: result.senderBalanceAfter },
+        'Transfer completed successfully',
+        200,
       )
+    } catch (err) {
+      if (debitIdempotencyKey && this.isUniqueViolation(err)) {
+        const existing = await this.walletTransactionsRepo.findOne({ where: { idempotencyKey: debitIdempotencyKey } })
+        if (existing) {
+          return ApiResponse.success({ balance: existing.balanceAfter }, 'Transfer completed successfully', 200)
+        }
+      }
+      throw err
     }
-
-    const senderBalanceAfter = Number((senderWallet.balance - dto.amount).toFixed(2))
-    const recipientBalanceAfter = Number((recipientWallet.balance + dto.amount).toFixed(2))
-
-    const result = await this.dataSource.transaction(async (manager) => {
-      // Debit sender
-      const debitTransaction = await manager.save(
-        this.walletTransactionsRepo.create({
-          walletId: senderWallet.id,
-          type: 'DEBIT',
-          amount: dto.amount,
-          balanceAfter: senderBalanceAfter,
-          description: dto.description ?? `Transfer to ${dto.recipient_id}`,
-        }),
-      )
-
-      await manager.update(Wallet, { id: senderWallet.id }, { balance: senderBalanceAfter })
-
-      // Credit recipient
-      const creditTransaction = await manager.save(
-        this.walletTransactionsRepo.create({
-          walletId: recipientWallet.id,
-          type: 'CREDIT',
-          amount: dto.amount,
-          balanceAfter: recipientBalanceAfter,
-          description: dto.description ?? `Transfer from ${userId}`,
-        }),
-      )
-
-      await manager.update(Wallet, { id: recipientWallet.id }, { balance: recipientBalanceAfter })
-
-      return { senderBalanceAfter, debitTransaction, creditTransaction }
-    })
-
-    return ApiResponse.success(
-      { balance: result.senderBalanceAfter },
-      'Transfer completed successfully',
-      200,
-    )
   }
 
   async allocateToChild(userId: string, dto: AllocateToChildDto) {
     if (this.centralEnabled) {
-      const childCard = await this.childCardsRepo.findOne({
-        where: { id: dto.child_card_id },
-        relations: { card: true },
-      })
-      if (!childCard) throw new NotFoundException('Child card not found')
-      if (childCard.card.ownerId !== userId) {
-        throw new ForbiddenException('Only the card owner can allocate funds to a child')
-      }
-
       const eventKey = dto.idempotencyKey || randomUUID()
       const mcomUserId = await this.resolveCentralUserId(userId)
-      if (childCard.lastAllocationKey === eventKey) {
-        const balance = await this.mcomWallet.getBalance(mcomUserId).catch(() => null)
-        return ApiResponse.success(
-          { wallet_allocation: childCard.walletAllocation ?? 0, balance: balance?.balance ?? null },
-          'Funds already allocated to child card',
-          200,
-        )
-      }
 
-      const reference = `vcards:child-allocation:${eventKey}`.slice(0, 255)
-      const debitKey = this.mcomWallet.idempotencyKey('child-allocation', userId, eventKey)
+      const result = await this.dataSource.transaction(async (manager) => {
+        const childCard = await manager.findOne(ChildCard, {
+          where: { id: dto.child_card_id },
+          lock: { mode: 'pessimistic_write' },
+        })
+        if (!childCard) throw new NotFoundException('Child card not found')
 
-      let receipt
-      try {
-        receipt = await this.mcomWallet.debit(
-          mcomUserId,
-          dto.amount,
-          {
-            category: 'PURCHASE',
-            description: `Allocation to child card ${dto.child_card_id}`,
-            reference,
-            metadata: { childCardId: dto.child_card_id },
-          },
-          debitKey,
-        )
-      } catch (err) {
-        this.rethrowCentralError(err as McomWalletError)
-      }
+        const withCard = await manager.findOne(ChildCard, {
+          where: { id: dto.child_card_id },
+          relations: { card: true },
+        })
+        if (!withCard || withCard.card.ownerId !== userId) {
+          throw new ForbiddenException('Only the card owner can allocate funds to a child')
+        }
+        if (childCard.isLocked) {
+          throw new ForbiddenException('This subcard allocation is locked and cannot be modified')
+        }
+        if (childCard.relationshipType === 'FRIEND' && !childCard.canUseWallet) {
+          throw new ForbiddenException('Friend subcards cannot draw from the shared cash wallet')
+        }
 
-      const newAllocation = Number(((childCard.walletAllocation ?? 0) + dto.amount).toFixed(2))
-      try {
-        await this.childCardsRepo.update(
-          { id: dto.child_card_id },
-          { walletAllocation: newAllocation, lastAllocationKey: eventKey },
-        )
-      } catch (err) {
-        await this.mcomWallet
-          .credit(
+        if (childCard.lastAllocationKey === eventKey) {
+          const balance = await this.mcomWallet.getBalance(mcomUserId).catch(() => null)
+          return {
+            alreadyProcessed: true,
+            walletAllocation: childCard.walletAllocation ?? 0,
+            balance: balance?.balance ?? null,
+          }
+        }
+
+        const reference = `vcards:child-allocation:${eventKey}`.slice(0, 255)
+        const debitKey = this.mcomWallet.idempotencyKey('child-allocation', userId, eventKey)
+
+        let receipt
+        try {
+          receipt = await this.mcomWallet.debit(
             mcomUserId,
             dto.amount,
-            { category: 'REFUND', description: `Refund — child allocation failed ${reference}`, reference },
-            this.mcomWallet.idempotencyKey('child-allocation-refund', userId, eventKey),
+            {
+              category: 'PURCHASE',
+              description: `Allocation to child card ${dto.child_card_id}`,
+              reference,
+              metadata: { childCardId: dto.child_card_id },
+            },
+            debitKey,
           )
-          .catch(() => undefined)
-        throw err
-      }
+        } catch (err) {
+          this.rethrowCentralError(err as McomWalletError)
+        }
+
+        const newAllocation = Number(((childCard.walletAllocation ?? 0) + dto.amount).toFixed(2))
+        try {
+          await manager.update(
+            ChildCard,
+            { id: dto.child_card_id },
+            { walletAllocation: newAllocation, lastAllocationKey: eventKey },
+          )
+        } catch (err) {
+          await this.mcomWallet
+            .credit(
+              mcomUserId,
+              dto.amount,
+              { category: 'REFUND', description: `Refund — child allocation failed ${reference}`, reference },
+              this.mcomWallet.idempotencyKey('child-allocation-refund', userId, eventKey),
+            )
+            .catch(() => undefined)
+          throw err
+        }
+
+        return {
+          alreadyProcessed: false,
+          walletAllocation: newAllocation,
+          balance: receipt.balanceAfter,
+        }
+      })
 
       return ApiResponse.success(
-        { wallet_allocation: newAllocation, balance: receipt.balanceAfter },
-        'Funds allocated to child card',
+        { wallet_allocation: result.walletAllocation, balance: result.balance },
+        result.alreadyProcessed ? 'Funds already allocated to child card' : 'Funds allocated to child card',
         200,
       )
     }
 
-    const wallet = await this.getOwnedWallet(userId)
+    const eventKey = dto.idempotencyKey || null
+    const outcome = await this.dataSource.transaction(async (manager) => {
+      const wallet = await manager.findOne(Wallet, {
+        where: { userId },
+        lock: { mode: 'pessimistic_write' },
+      })
+      if (!wallet) throw new NotFoundException('Wallet not found. Create one first.')
+      if (wallet.status !== 'active') throw new BadRequestException('Wallet is not active')
 
-    if (wallet.status !== 'active') throw new BadRequestException('Wallet is not active')
+      const childCard = await manager.findOne(ChildCard, {
+        where: { id: dto.child_card_id },
+        lock: { mode: 'pessimistic_write' },
+      })
+      if (!childCard) throw new NotFoundException('Child card not found')
 
-    if (wallet.balance < dto.amount) {
-      throw new BadRequestException('Insufficient wallet balance for this allocation')
-    }
+      const cardWithOwner = await manager.findOne(ChildCard, {
+        where: { id: dto.child_card_id },
+        relations: { card: true },
+      })
+      if (!cardWithOwner || cardWithOwner.card.ownerId !== userId) {
+        throw new ForbiddenException('Only the card owner can allocate funds to a child')
+      }
+      if (childCard.isLocked) {
+        throw new ForbiddenException('This subcard allocation is locked and cannot be modified')
+      }
+      if (childCard.relationshipType === 'FRIEND' && !childCard.canUseWallet) {
+        throw new ForbiddenException('Friend subcards cannot draw from the shared cash wallet')
+      }
+      if (eventKey && childCard.lastAllocationKey === eventKey) {
+        return {
+          alreadyProcessed: true,
+          newAllocation: childCard.walletAllocation ?? 0,
+          senderBalanceAfter: wallet.balance,
+        }
+      }
+      if (wallet.balance < dto.amount) {
+        throw new BadRequestException('Insufficient wallet balance for this allocation')
+      }
 
-    // Load child card and verify the caller is the card owner (parent)
-    const childCard = await this.childCardsRepo.findOne({
-      where: { id: dto.child_card_id },
-      relations: { card: true },
-    })
+      const newAllocation = Number(((childCard.walletAllocation ?? 0) + dto.amount).toFixed(2))
+      const senderBalanceAfter = Number((wallet.balance - dto.amount).toFixed(2))
 
-    if (!childCard) throw new NotFoundException('Child card not found')
-
-    if (childCard.card.ownerId !== userId) {
-      throw new ForbiddenException('Only the card owner can allocate funds to a child')
-    }
-
-    const newAllocation = Number(((childCard.walletAllocation ?? 0) + dto.amount).toFixed(2))
-    const senderBalanceAfter = Number((wallet.balance - dto.amount).toFixed(2))
-
-    await this.dataSource.transaction(async (manager) => {
-      // Debit parent wallet
       await manager.save(
         this.walletTransactionsRepo.create({
           walletId: wallet.id,
@@ -565,18 +723,23 @@ export class WalletService {
           amount: dto.amount,
           balanceAfter: senderBalanceAfter,
           description: `Allocation to child card ${dto.child_card_id}`,
+          idempotencyKey: eventKey ? `local-child-alloc:${userId}:${eventKey}` : null,
         }),
       )
 
       await manager.update(Wallet, { id: wallet.id }, { balance: senderBalanceAfter })
+      await manager.update(
+        ChildCard,
+        { id: dto.child_card_id },
+        { walletAllocation: newAllocation, ...(eventKey ? { lastAllocationKey: eventKey } : {}) },
+      )
 
-      // Update child card wallet allocation
-      await manager.update(ChildCard, { id: dto.child_card_id }, { walletAllocation: newAllocation })
+      return { alreadyProcessed: false, newAllocation, senderBalanceAfter }
     })
 
     return ApiResponse.success(
-      { wallet_allocation: newAllocation, balance: senderBalanceAfter },
-      'Funds allocated to child card',
+      { wallet_allocation: outcome.newAllocation, balance: outcome.senderBalanceAfter },
+      outcome.alreadyProcessed ? 'Funds already allocated to child card' : 'Funds allocated to child card',
       200,
     )
   }

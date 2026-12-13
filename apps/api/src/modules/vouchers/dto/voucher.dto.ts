@@ -1,5 +1,18 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
-import { IsIn, IsISO8601, IsNumber, IsOptional, IsString, IsUUID, Matches, MaxLength, Min, MinLength } from 'class-validator'
+import {
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsISO8601,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  MaxLength,
+  Min,
+  MinLength,
+} from 'class-validator'
 
 export class CreateVoucherVendorDto {
   @ApiProperty({ description: 'Vendor name', example: 'Tesco' })
@@ -48,21 +61,38 @@ export class UpdateVoucherVendorDto {
 }
 
 export class CreateVoucherDto {
-  @ApiProperty({ description: 'Vendor ID the voucher belongs to', example: 'b9e0e8d4-6f1a-4c4e-9b1d-2c3d4e5f6a7b' })
+  @ApiPropertyOptional({ description: 'Vendor ID the voucher/eCard belongs to', example: 'b9e0e8d4-6f1a-4c4e-9b1d-2c3d4e5f6a7b' })
+  @IsOptional()
   @IsUUID('4', { message: 'vendor_id must be a valid UUID' })
-  vendor_id!: string
+  vendor_id?: string
 
-  @ApiProperty({ description: 'Unique voucher code', example: 'TESCO-GIFT-100' })
+  @ApiPropertyOptional({ description: 'Issuing business ID', example: 'b9e0e8d4-6f1a-4c4e-9b1d-2c3d4e5f6a7b' })
+  @IsOptional()
+  @IsUUID('4', { message: 'business_id must be a valid UUID' })
+  business_id?: string
+
+  @ApiPropertyOptional({ description: 'Recipient user ID if directly assigned on issuance' })
+  @IsOptional()
+  @IsUUID('4', { message: 'assigned_to_user_id must be a valid UUID' })
+  assigned_to_user_id?: string
+
+  @ApiPropertyOptional({ description: 'Subcard ID if attached on issuance' })
+  @IsOptional()
+  @IsUUID('4', { message: 'assigned_child_card_id must be a valid UUID' })
+  assigned_child_card_id?: string
+
+  @ApiPropertyOptional({ description: 'Unique voucher/eCard code (auto-generated if omitted)', example: 'TESCO-GIFT-100' })
+  @IsOptional()
   @IsString()
   @MinLength(3, { message: 'code must be at least 3 characters' })
   @MaxLength(50, { message: 'code must be at most 50 characters' })
   @Matches(/^[A-Z0-9-]+$/, { message: 'code may only contain uppercase letters, digits, and hyphens' })
-  code!: string
+  code?: string
 
-  @ApiProperty({ description: 'Voucher title', example: '£100 Gift Card' })
+  @ApiProperty({ description: 'Voucher / eCard title', example: '£100 Gift Card' })
   @IsString()
   @MinLength(2, { message: 'title must be at least 2 characters' })
-  @MaxLength(100, { message: 'title must be at most 100 characters' })
+  @MaxLength(160, { message: 'title must be at most 160 characters' })
   title!: string
 
   @ApiPropertyOptional({ description: 'Voucher description', example: '£100 off your first shop', nullable: true })
@@ -82,8 +112,90 @@ export class CreateVoucherDto {
   @MaxLength(10, { message: 'currency must be at most 10 characters' })
   currency?: string
 
+  @ApiPropertyOptional({ description: 'Minimum order spend required to redeem', default: 0, example: 25 })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'minimum_spend must be a valid number' })
+  @Min(0, { message: 'minimum_spend cannot be negative' })
+  minimum_spend?: number
+
+  @ApiPropertyOptional({ description: 'Start date from which the eCard is valid (ISO 8601)', nullable: true })
+  @IsOptional()
+  @IsISO8601({}, { message: 'valid_from must be a valid ISO 8601 date' })
+  valid_from?: string
+
   @ApiPropertyOptional({ description: 'Voucher expiry date (ISO 8601)', example: '2027-08-19T00:00:00.000Z', nullable: true })
   @IsOptional()
   @IsISO8601({}, { message: 'expires_at must be a valid ISO 8601 date' })
   expires_at?: string
+
+  @ApiPropertyOptional({ description: 'Restrict redemption to specific business IDs', type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  allowed_business_ids?: string[]
+
+  @ApiPropertyOptional({ description: 'Restrict redemption to specific product IDs', type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  allowed_product_ids?: string[]
+
+  @ApiPropertyOptional({ description: 'Restrict redemption to specific business location IDs', type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  allowed_location_ids?: string[]
+
+  @ApiPropertyOptional({ description: 'Allow attaching to FAMILY subcards', default: true })
+  @IsOptional()
+  @IsBoolean()
+  allow_family_subcard?: boolean
+
+  @ApiPropertyOptional({ description: 'Allow attaching to FRIEND subcards', default: true })
+  @IsOptional()
+  @IsBoolean()
+  allow_friend_subcard?: boolean
+}
+
+export class ClaimVoucherDto {
+  @ApiPropertyOptional({ description: 'Idempotency key to prevent duplicate claims' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  idempotency_key?: string
+}
+
+export class RedeemVoucherDto {
+  @ApiPropertyOptional({ description: 'Amount to redeem (defaults to full remaining balance)' })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  amount?: number
+
+  @ApiPropertyOptional({ description: 'Total order amount for minimum spend validation' })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  order_amount?: number
+
+  @ApiPropertyOptional({ description: 'Business ID where redemption occurs' })
+  @IsOptional()
+  @IsUUID('4')
+  business_id?: string
+
+  @ApiPropertyOptional({ description: 'Product ID being purchased/redeemed' })
+  @IsOptional()
+  @IsUUID('4')
+  product_id?: string
+
+  @ApiPropertyOptional({ description: 'Location ID where redemption occurs' })
+  @IsOptional()
+  @IsUUID('4')
+  location_id?: string
+
+  @ApiPropertyOptional({ description: 'Idempotency key to prevent double-spend' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  idempotency_key?: string
 }

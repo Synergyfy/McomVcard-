@@ -23,6 +23,9 @@ import { GiftCardsService } from './gift-cards.service'
 import { CreateGiftCardDto } from './dto/create-gift-card.dto'
 import { UpdateGiftCardDto } from './dto/update-gift-card.dto'
 import { GiftCardResponseDto } from './dto/gift-card-response.dto'
+import { IssueGiftCardECardDto } from './dto/issue-gift-card.dto'
+
+type GiftCardActor = UserResponseDto & { roles?: string[] }
 
 @ApiTags('gift-cards')
 @ApiExtraModels(ApiResponse, GiftCardResponseDto)
@@ -56,8 +59,8 @@ export class GiftCardsController {
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
   @ApiForbiddenResponse({ description: 'You do not own this business' })
   @ApiBadRequestResponse({ description: 'Invalid input or business not found' })
-  async create(@CurrentUser() user: UserResponseDto, @Body() body: CreateGiftCardDto) {
-    return this.giftCardsService.create(user.id, body)
+  async create(@CurrentUser() user: GiftCardActor, @Body() body: CreateGiftCardDto) {
+    return this.giftCardsService.create(user, body)
   }
 
   @Get()
@@ -73,14 +76,14 @@ export class GiftCardsController {
     },
   })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
-  async listMine(@CurrentUser() user: UserResponseDto) {
-    const giftCards = await this.giftCardsService.listForOwner(user.id)
+  async listMine(@CurrentUser() user: GiftCardActor) {
+    const giftCards = await this.giftCardsService.listForOwner(user)
     return giftCards.map((c) => GiftCardResponseDto.fromEntity(c))
   }
 
   @Get(':id')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Get a gift card', description: 'Returns a single gift card.' })
+  @ApiOperation({ summary: 'Get a gift card', description: 'Returns a single gift card owned by the caller.' })
   @ApiOkResponse({
     description: 'Gift card found',
     schema: {
@@ -91,11 +94,27 @@ export class GiftCardsController {
     },
   })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
+  @ApiForbiddenResponse({ description: 'You do not own this business' })
   @ApiNotFoundResponse({ description: 'Gift card not found' })
-  async findOne(@CurrentUser() user: UserResponseDto, @Param('id', new ParseUUIDPipe()) id: string) {
-    const giftCard = await this.giftCardsService.findOne(id)
-    await this.giftCardsService['businessesService'].findOwned(giftCard.businessId, user.id)
+  async findOne(@CurrentUser() user: GiftCardActor, @Param('id', new ParseUUIDPipe()) id: string) {
+    const giftCard = await this.giftCardsService.findOwned(id, user)
     return GiftCardResponseDto.fromEntity(giftCard)
+  }
+
+  @Post(':id/issue')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Issue a configurable eCard instance from a gift card template' })
+  @ApiCreatedResponse({ description: 'eCard issued from gift card' })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
+  @ApiForbiddenResponse({ description: 'You do not own this business' })
+  @ApiNotFoundResponse({ description: 'Gift card not found' })
+  async issueECard(
+    @CurrentUser() user: GiftCardActor,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: IssueGiftCardECardDto,
+  ) {
+    const eCard = await this.giftCardsService.issueECard(user, id, body)
+    return ApiResponse.success(eCard, 'eCard issued from gift card', 201)
   }
 
   @Patch(':id')
@@ -118,8 +137,8 @@ export class GiftCardsController {
   @ApiForbiddenResponse({ description: 'You do not own the parent business' })
   @ApiNotFoundResponse({ description: 'Gift card not found' })
   @ApiBadRequestResponse({ description: 'Invalid input' })
-  async update(@CurrentUser() user: UserResponseDto, @Param('id', new ParseUUIDPipe()) id: string, @Body() body: UpdateGiftCardDto) {
-    const giftCard = await this.giftCardsService.update(user.id, id, body)
+  async update(@CurrentUser() user: GiftCardActor, @Param('id', new ParseUUIDPipe()) id: string, @Body() body: UpdateGiftCardDto) {
+    const giftCard = await this.giftCardsService.update(user, id, body)
     return GiftCardResponseDto.fromEntity(giftCard)
   }
 
@@ -138,8 +157,8 @@ export class GiftCardsController {
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
   @ApiForbiddenResponse({ description: 'You do not own the parent business' })
   @ApiNotFoundResponse({ description: 'Gift card not found' })
-  async remove(@CurrentUser() user: UserResponseDto, @Param('id', new ParseUUIDPipe()) id: string) {
-    await this.giftCardsService.remove(user.id, id)
+  async remove(@CurrentUser() user: GiftCardActor, @Param('id', new ParseUUIDPipe()) id: string) {
+    await this.giftCardsService.remove(user, id)
     return ApiResponse.message('Gift card deleted', 200)
   }
 }

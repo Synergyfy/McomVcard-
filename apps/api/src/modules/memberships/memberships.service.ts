@@ -204,9 +204,9 @@ export class MembershipsService {
 
   // --- Memberships (per-user) ---
 
-  private async findOneMembership(userId: string, id: string) {
+  private async findOneMembership(userId: string, id: string, allowAnyOwner = false) {
     const membership = await this.membershipsRepo.findOne({
-      where: { id, userId },
+      where: allowAnyOwner ? { id } : { id, userId },
       relations: { tier: true },
     })
 
@@ -252,8 +252,8 @@ export class MembershipsService {
     return ApiResponse.success(MembershipResponseDto.fromEntity(await this.findOneMembership(userId, id)), 'Membership retrieved', 200)
   }
 
-  async updateMembership(userId: string, id: string, dto: UpdateMembershipDto) {
-    const membership = await this.findOneMembership(userId, id)
+  async updateMembership(userId: string, id: string, dto: UpdateMembershipDto, allowAnyOwner = false) {
+    const membership = await this.findOneMembership(userId, id, allowAnyOwner)
 
     const patch: Partial<Membership> = {}
 
@@ -278,11 +278,11 @@ export class MembershipsService {
 
     await this.membershipsRepo.update({ id }, patch as any)
 
-    return ApiResponse.success(MembershipResponseDto.fromEntity(await this.findOneMembership(userId, id)), 'Membership updated', 200)
+    return ApiResponse.success(MembershipResponseDto.fromEntity(await this.findOneMembership(userId, id, allowAnyOwner)), 'Membership updated', 200)
   }
 
-  async removeMembership(userId: string, id: string) {
-    await this.findOneMembership(userId, id)
+  async removeMembership(userId: string, id: string, allowAnyOwner = false) {
+    await this.findOneMembership(userId, id, allowAnyOwner)
 
     await this.membershipsRepo.delete({ id })
 

@@ -32,6 +32,7 @@ import { AppointmentsService } from '../appointments/appointments.service'
 import { RescheduleAppointmentDto } from '../appointments/dto/reschedule-appointment.dto'
 import { CreateFamilyInvitationDto } from './dto/family-invitation.dto'
 import {
+  AttachECardSubcardDto,
   ConsumerActivityQueryDto,
   ConsumerClaimCardDto,
   ConsumerInviteDto,
@@ -141,6 +142,50 @@ export class ConsumerController {
   @ApiOkResponse({ description: 'Membership' })
   async membership(@CurrentUser() user: UserResponseDto) {
     return ApiResponse.success(await this.consumerService.getMembership(user.id), 'Membership retrieved', 200)
+  }
+
+  @Get('progression')
+  @ApiOperation({ summary: 'Get my membership level and progression status', description: 'Returns current tier, live progression metrics, active progression rules, and progression history events.' })
+  @ApiOkResponse({ description: 'Progression summary retrieved' })
+  async progression(@CurrentUser() user: UserResponseDto) {
+    return ApiResponse.success(await this.consumerService.getProgression(user.id), 'Progression retrieved', 200)
+  }
+
+  @Post('progression/evaluate')
+  @ApiOperation({ summary: 'Evaluate progression rules and auto-upgrade if eligible', description: 'Evaluates DB ProgressionRule records against live consumer metrics and performs an automatic Membership upgrade when autoUpgrade is enabled.' })
+  @ApiOkResponse({ description: 'Progression evaluated' })
+  async evaluateProgression(@CurrentUser() user: UserResponseDto) {
+    return ApiResponse.success(await this.consumerService.evaluateProgression(user.id), 'Progression evaluated', 200)
+  }
+
+  @Post('ecards/:id/attach-subcard')
+  @ApiOperation({ summary: 'Attach an eligible eCard to a subcard', description: 'Attaches an active, unexpired eCard (Voucher) owned by the consumer to a Family or Friend subcard if allowed.' })
+  @ApiBody({ type: AttachECardSubcardDto })
+  @ApiOkResponse({ description: 'eCard attached to subcard' })
+  async attachECardToSubcard(
+    @CurrentUser() user: UserResponseDto,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: AttachECardSubcardDto,
+  ) {
+    return ApiResponse.success(
+      await this.consumerService.attachECardToSubcard(user.id, id, body.child_card_id),
+      'eCard attached to subcard',
+      200,
+    )
+  }
+
+  @Delete('ecards/:id/attach-subcard')
+  @ApiOperation({ summary: 'Detach an eCard from its subcard' })
+  @ApiOkResponse({ description: 'eCard detached from subcard' })
+  async detachECardFromSubcard(
+    @CurrentUser() user: UserResponseDto,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
+    return ApiResponse.success(
+      await this.consumerService.detachECardFromSubcard(user.id, id),
+      'eCard detached from subcard',
+      200,
+    )
   }
 
   @Get('rewards')

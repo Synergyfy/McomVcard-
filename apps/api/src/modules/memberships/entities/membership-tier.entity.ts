@@ -25,6 +25,37 @@ export class MembershipTier {
   @Column({ name: 'sort_order', default: 0 })
   sortOrder!: number
 
+  @Column({ type: 'varchar', length: 80, nullable: true })
+  slug!: string | null
+
+  @Column({ name: 'display_order', type: 'int', default: 0 })
+  displayOrder!: number
+
+  @Column({ name: 'is_active', type: 'boolean', default: true })
+  isActive!: boolean
+
+  @Column({ name: 'e_card_allowed', type: 'boolean', default: true })
+  eCardAllowed!: boolean
+
+  @Column({ name: 'max_e_cards', type: 'int', default: 5 })
+  maxECards!: number
+
+  @Column({
+    name: 'e_card_max_value',
+    type: 'numeric',
+    precision: 12,
+    scale: 2,
+    nullable: true,
+    transformer: {
+      to: (value: number | null) => value,
+      from: (value: string | null) => (value === null ? null : Number(value)),
+    },
+  })
+  eCardMaxValue!: number | null
+
+  @Column({ name: 'permissions_json', type: 'jsonb', default: '{}' })
+  permissionsJson!: Record<string, unknown>
+
   @Column({ default: 'active' })
   status!: string
 

@@ -288,3 +288,77 @@ export class CardResponseDto {
     return dto
   }
 }
+
+export class PublicCardResponseDto {
+  @ApiProperty() id!: string
+  @ApiPropertyOptional() business_id!: string | null
+  @ApiPropertyOptional() template_id!: string | null
+  @ApiProperty() type!: string
+  @ApiProperty() card_product!: string
+  @ApiProperty() audience!: string
+  @ApiProperty() slug!: string
+  @ApiProperty() status!: string
+  @ApiPropertyOptional() name!: string | null
+  @ApiPropertyOptional() description!: string | null
+  @ApiPropertyOptional() category!: string | null
+  @ApiPropertyOptional() url_slug!: string | null
+  @ApiProperty() views!: number
+  @ApiProperty() scans!: number
+  @ApiProperty() shares!: number
+  @ApiPropertyOptional({ type: CardProfileResponseDto }) profile!: CardProfileResponseDto | null
+  @ApiPropertyOptional({ type: CardCustomizationResponseDto }) customization!: CardCustomizationResponseDto | null
+  @ApiProperty({ type: [SocialLinkResponseDto] }) social_links!: SocialLinkResponseDto[]
+  @ApiPropertyOptional({ type: CardAccessResponseDto }) access!: CardAccessResponseDto | null
+  @ApiPropertyOptional({ type: TemplateResponseDto }) template!: TemplateResponseDto | null
+  @ApiPropertyOptional() owner!: { id: string; first_name: string | null; last_name: string | null } | null
+  @ApiPropertyOptional() business!: { id: string; name: string; slug: string; phone: string | null; website: string | null } | null
+  @ApiProperty({ type: Array }) sections!: any[]
+  @ApiProperty({ type: Array }) centre_controls!: any[]
+  @ApiProperty() is_passcode_protected!: boolean
+  @ApiProperty({ type: [String] }) protected_section_ids!: string[]
+  @ApiProperty() created_at!: Date
+  @ApiProperty() updated_at!: Date
+
+  static fromEntity(card: Card): PublicCardResponseDto {
+    const dto = new PublicCardResponseDto()
+    dto.id = card.id
+    dto.business_id = card.businessId ?? null
+    dto.template_id = card.templateId ?? null
+    dto.type = card.type
+    dto.card_product = card.cardProduct
+    dto.audience = card.audience
+    dto.slug = card.slug
+    dto.status = card.status
+    dto.name = card.name ?? null
+    dto.description = card.description ?? null
+    dto.category = card.category ?? null
+    dto.url_slug = card.urlSlug ?? null
+    dto.views = card.views ?? 0
+    dto.scans = card.scans ?? 0
+    dto.shares = card.shares ?? 0
+    dto.profile = card.profile ? CardProfileResponseDto.fromEntity(card.profile) : null
+    dto.customization = card.customization ? CardCustomizationResponseDto.fromEntity(card.customization) : null
+    dto.social_links = (card.socialLinks ?? []).map(SocialLinkResponseDto.fromEntity)
+    dto.access = card.access ? CardAccessResponseDto.fromEntity(card.access) : null
+    dto.template = card.template ? TemplateResponseDto.fromEntity(card.template) : null
+    dto.owner = card.owner
+      ? { id: card.owner.id, first_name: card.owner.firstName ?? null, last_name: card.owner.lastName ?? null }
+      : null
+    dto.business = card.business
+      ? {
+          id: card.business.id,
+          name: card.business.name,
+          slug: card.business.slug,
+          phone: card.business.phone ?? null,
+          website: card.business.website ?? null,
+        }
+      : null
+    dto.sections = (card.sections ?? []).map(CardSectionResponseDto.fromEntity)
+    dto.centre_controls = (card.centreControls ?? []).map(CardCentreControlResponseDto.fromEntity)
+    dto.is_passcode_protected = Boolean(card.access?.isEnabled)
+    dto.protected_section_ids = card.access?.protectedSectionIds ?? []
+    dto.created_at = card.createdAt
+    dto.updated_at = card.updatedAt
+    return dto
+  }
+}

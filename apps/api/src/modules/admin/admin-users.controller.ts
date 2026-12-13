@@ -1,6 +1,9 @@
 import {
+  BadRequestException,
   Controller,
+  ForbiddenException,
   Get,
+  Optional,
   Post,
   Patch,
   Delete,
@@ -34,11 +37,14 @@ import { User } from '../users/entities/user.entity'
 import { Card, CardType } from '../cards/entities/card.entity'
 import { IsIn, IsString, IsEmail, IsInt, IsOptional, Min, MinLength } from 'class-validator'
 import { ApiPropertyOptional } from '@nestjs/swagger'
+import { CurrentUser } from '../auth/current-user.decorator'
 import { ApiResponse } from '../../lib/utils/api-response'
 import { CacheService } from '../../lib/cache/cache.service'
 import { AdminPaginatedQueryDto } from './dto/admin-paginated-query.dto'
 import { UserResponseDto } from '../../lib/utils/dto/user-response.dto'
 import { RolesService } from '../roles/roles.service'
+import { AuthService } from '../auth/auth.service'
+import { ActivityService } from '../activity/activity.service'
 import * as bcrypt from 'bcryptjs'
 import { JwtService } from '@nestjs/jwt'
 import { getSchemaPath } from '@nestjs/swagger'
@@ -196,6 +202,8 @@ export class AdminUsersController {
     private readonly rolesService: RolesService,
     private readonly jwtService: JwtService,
     private readonly cache: CacheService,
+    @Optional() private readonly authService?: AuthService,
+    @Optional() private readonly activityService?: ActivityService,
   ) {}
 
 
@@ -209,8 +217,9 @@ export class AdminUsersController {
   @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN)' })
   async listUsers(@Query() query: AdminPaginatedQueryDto) {
     const { page = 1, limit = 20, search, status, role, sort = 'created_at', order = 'DESC' } = query
-    const sortMap: Record<string, string> = { created_at: 'u.createdAt', updated_at: 'u.updatedAt', name: 'u.name', id: 'u.id', email: 'u.email', status: 'u.status' }
-    const sortField = sortMap[sort] || 'u.createdAt'
+    const sortMap: Record<string, string> = { created_at: 'u.createdAt', updated_at: 'u.updatedAt', name: 'u.firstName', first_name: 'u.firstName', last_name: 'u.lastName', id: 'u.id', email: 'u.email', status: 'u.status' }
+    const sortField = typeof sort === 'string' && Object.prototype.hasOwnProperty.call(sortMap, sort) ? sortMap[sort] : 'u.createdAt'
+    const sortOrder: 'ASC' | 'DESC' = String(order).toUpperCase() === 'ASC' ? 'ASC' : 'DESC'
 
     const qb = this.userRepo.createQueryBuilder('u')
       .leftJoinAndSelect('u.userRoles', 'ur')
@@ -265,7 +274,7 @@ export class AdminUsersController {
     const total = await qb.getCount()
 
     const users = await qb
-      .orderBy(sortField, order as 'ASC' | 'DESC')
+      .orderBy(sortField, sortOrder)
       .skip((page - 1) * limit)
       .take(limit)
       .getMany()
@@ -391,7 +400,11 @@ export class AdminUsersController {
   @ApiParam({ name: 'id', description: 'User UUID', type: String })
   @ApiBody({ type: UpdateUserBodyDto })
   @ApiOkResponse({ description: 'Updated user' })
-  async updateUser(@Param('id', ParseUUIDPipe) id: string, @Body() body: UpdateUserBodyDto) {
+  async updateUser(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: UpdateUserBodyDto,
+    @CurrentUser() admin?: UserResponseDto,
+  ) {
     const user = await this.userRepo.findOne({ where: { id } })
     if (!user) return ApiResponse.message('User not found', 404)
 
@@ -429,6 +442,13 @@ export class AdminUsersController {
 
     const roles = await this.rolesService.getRoleNamesForUser(saved.id)
 
+    await this.activityService?.logAdminAction({
+      userId: admin?.id ?? null,
+      type: 'user',
+      title: `Admin updated user ${saved.email}`,
+      metadata: { targetUserId: saved.id },
+    })
+
     return ApiResponse.success(
       {
         id: saved.id,
@@ -464,6 +484,7 @@ export class AdminUsersController {
   async updateStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: UpdateStatusBodyDto,
+    @CurrentUser() admin?: UserResponseDto,
   ) {
     const user = await this.userRepo.findOne({
       where: { id },
@@ -476,6 +497,13 @@ export class AdminUsersController {
 
     user.status = body.status
     await this.userRepo.save(user)
+
+    await this.activityService?.logAdminAction({
+      userId: admin?.id ?? null,
+      type: 'user',
+      title: `Updated user ${user.email} status to ${body.status}`,
+      metadata: { targetUserId: user.id, status: body.status },
+    })
 
     const roleNames: string[] = []
     if (user.userRoles) {
@@ -514,7 +542,7 @@ export class AdminUsersController {
   @ApiOkResponse({ description: 'Deactivation confirmation' })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
   @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN)' })
-  async deactivateUser(@Param('id', ParseUUIDPipe) id: string) {
+  async deactivateUser(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() admin?: UserResponseDto) {
     const user = await this.userRepo.findOne({ where: { id } })
 
     if (!user) {
@@ -523,6 +551,13 @@ export class AdminUsersController {
 
     user.status = 'deactivated'
     await this.userRepo.save(user)
+
+    await this.activityService?.logAdminAction({
+      userId: admin?.id ?? null,
+      type: 'user',
+      title: `Deactivated user ${user.email}`,
+      metadata: { targetUserId: user.id },
+    })
 
     return ApiResponse.success(
       { success: true, message: 'User deactivated' },
@@ -542,7 +577,7 @@ export class AdminUsersController {
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
   @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN)' })
   @ApiBadRequestResponse({ description: 'Email already in use or invalid input' })
-  async createUser(@Body() body: CreateUserBodyDto) {
+  async createUser(@Body() body: CreateUserBodyDto, @CurrentUser() admin?: UserResponseDto) {
     if (body.password !== body.password_confirmation) {
       return ApiResponse.message('Passwords do not match', 400)
     }
@@ -575,6 +610,13 @@ export class AdminUsersController {
 
     const roleNames = await this.rolesService.getRoleNamesForUser(saved.id)
 
+    await this.activityService?.logAdminAction({
+      userId: admin?.id ?? null,
+      type: 'user',
+      title: `Created user ${saved.email}`,
+      metadata: { targetUserId: saved.id },
+    })
+
     const data = {
       id: saved.id,
       email: saved.email,
@@ -594,14 +636,14 @@ export class AdminUsersController {
   @Post(':id/impersonate')
   @ApiOperation({
     summary: 'Impersonate a user (admin)',
-    description: 'Generates a token for the target user. Requires ADMIN role.',
+    description: 'Generates an impersonation session for an active non-admin user. Requires ADMIN role.',
   })
   @ApiParam({ name: 'id', description: 'User UUID', type: String })
   @ApiOkResponse({ description: 'Impersonation token generated' })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
-  @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN)' })
+  @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN) or cannot impersonate ADMIN' })
   @ApiNotFoundResponse({ description: 'User not found' })
-  async impersonate(@Param('id', ParseUUIDPipe) id: string) {
+  async impersonate(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() admin?: UserResponseDto) {
     const user = await this.userRepo.findOne({ where: { id } })
 
     if (!user) {
@@ -609,11 +651,26 @@ export class AdminUsersController {
     }
 
     if (user.status !== 'active') {
-      return ApiResponse.message('Account is deactivated', 400)
+      throw new BadRequestException('Cannot impersonate an inactive user')
     }
 
     const roles = await this.rolesService.getRoleNamesForUser(user.id)
-    const token = this.jwtService.sign({ user_id: user.id, roles })
+    if (roles.some((r) => String(r).toUpperCase() === 'ADMIN')) {
+      throw new ForbiddenException('Cannot impersonate an admin account')
+    }
+
+    await this.activityService?.logAdminAction({
+      userId: admin?.id ?? null,
+      type: 'impersonation',
+      title: `Admin started impersonating ${user.email}`,
+      metadata: { adminId: admin?.id ?? null, targetUserId: user.id },
+    })
+
+    if (this.authService) {
+      return this.authService.impersonate(user.id, { userAgent: 'admin-impersonation', ip: 'admin' })
+    }
+
+    const token = this.jwtService.sign({ user_id: user.id, roles, impersonated_by: admin?.id ?? null })
 
     const data = {
       token,

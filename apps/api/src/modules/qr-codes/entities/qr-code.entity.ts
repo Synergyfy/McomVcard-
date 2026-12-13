@@ -55,6 +55,33 @@ export class QrCode {
   @Column({ name: 'is_active', type: 'boolean', default: true })
   isActive!: boolean
 
+  @Column({ name: 'business_id', type: 'uuid', nullable: true })
+  businessId!: string | null
+
+  @Column({ type: 'varchar', length: 160, nullable: true })
+  title!: string | null
+
+  @Column({ name: 'content_payload', type: 'jsonb', default: '{}' })
+  contentPayload!: Record<string, unknown>
+
+  @Column({ name: 'active_from', type: 'timestamptz', nullable: true })
+  activeFrom!: Date | null
+
+  @Column({ name: 'active_until', type: 'timestamptz', nullable: true })
+  activeUntil!: Date | null
+
+  @Column({ name: 'schedule_rules', type: 'jsonb', default: '{}' })
+  scheduleRules!: Record<string, unknown>
+
+  @Column({ name: 'enable_social_share_on_scan', type: 'boolean', default: false })
+  enableSocialShareOnScan!: boolean
+
+  @Column({ name: 'share_payload', type: 'jsonb', default: '{}' })
+  sharePayload!: Record<string, unknown>
+
+  @Column({ name: 'max_scans', type: 'int', nullable: true })
+  maxScans!: number | null
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date
 

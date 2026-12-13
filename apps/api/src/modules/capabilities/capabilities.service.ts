@@ -10,19 +10,14 @@ import {
   mergeConfiguration,
   resolvePlanVariants,
 } from '../plans/plan-variants'
-import { PLAN_CAPABILITY_SCHEMA } from '../plans/plan-capability-schema'
+import { PLAN_CAPABILITY_SCHEMA, ALL_PLAN_CAPABILITY_SCHEMA } from '../plans/plan-capability-schema'
 import { SubscribedPlan } from '../subscriptions/entities/subscribed-plan.entity'
 import { AccessPass } from '../access-passes/entities/access-pass.entity'
 import { AccessPassPurchase } from '../access-passes/entities/access-pass-purchase.entity'
 import { expiryTime } from '../access-passes/access-passes.service'
 import { User } from '../users/entities/user.entity'
 import { Membership } from '../memberships/entities/membership.entity'
-import {
-  PLAN_LIMIT_MATRIX,
-  resolvePlanLevel,
-  resolvePlanTier,
-  tierIndex,
-} from '../businesses/plan-limit-matrix'
+import { resolvePlanTier } from '../businesses/plan-limit-matrix'
 
 /** How a configured capability behaves for the resolved plan variant. */
 export type CapabilityMode = 'disabled' | 'limited' | 'unlimited'
@@ -86,8 +81,8 @@ function emptyCapabilities(reason: string): ResolvedCapabilities {
 
 function capabilityLabel(key: string): string {
   const field = [
-    ...PLAN_CAPABILITY_SCHEMA.quotas,
-    ...PLAN_CAPABILITY_SCHEMA.featureFlags,
+    ...ALL_PLAN_CAPABILITY_SCHEMA.quotas,
+    ...ALL_PLAN_CAPABILITY_SCHEMA.featureFlags,
   ].find((candidate) => candidate.key === key)
   if (field) return field.label
   return key.replace(/([A-Z])/g, ' $1').replace(/^./, (char) => char.toUpperCase()).trim()
@@ -175,13 +170,14 @@ export class CapabilitiesService {
   }
 
   /**
-   * Enforce a feature flag. Unknown features and users without a resolved plan
-   * are allowed (the binary business-access guard already gates the dashboard);
-   * an explicit `false` in the user's variant denies the action.
+   * Enforce a feature flag. Fail-closed when the user has no active plan/entitlement
+   * or when the capability is explicitly disabled in the resolved plan.
    */
   async assertFeature(userId: string, key: string): Promise<ResolvedCapabilities> {
     const resolved = await this.resolveForUser(userId)
-    if (!resolved.allowed) return resolved
+    if (!resolved.allowed) {
+      throw new ForbiddenException('An active plan is required for this action')
+    }
 
     const capability = resolved.capabilities[key]
     if (capability?.mode === 'disabled') {
@@ -379,10 +375,10 @@ export class CapabilitiesService {
   }
 
   /**
-   * Legacy membership fallback. Keeps existing Bronze/Silver/Gold/Platinum
-   * customers working while still returning a capability map the dashboard can
-   * display. Feature flags are all enabled because the legacy matrix only
-   * carries quotas.
+   * Membership tier resolution. Reads quotas and feature flags directly from
+   * the persisted `MembershipTier` (`permissionsJson`, `familyCardLimit`,
+   * `friendCardLimit`, `eCardAllowed`, `maxECards`, `eCardMaxValue`) with
+   * sensible defaults only when fields are null or unset.
    */
   private async resolveFromMembership(userId: string): Promise<ResolvedCapabilities | null> {
     const membership = await this.membershipsRepo.findOne({
@@ -393,25 +389,59 @@ export class CapabilitiesService {
     if (!membership) return null
     if (membership.expiresAt && membership.expiresAt.getTime() <= Date.now()) return null
 
-    const tierName = membership.tier?.name ?? ''
-    const planLevel = resolvePlanLevel(tierName)
+    const tier = membership.tier
+    const tierName = tier?.name ?? ''
     const planTier = resolvePlanTier(tierName)
-    const index = tierIndex(planTier)
-    const matrix = PLAN_LIMIT_MATRIX[planLevel]
 
-    const quotaOrUnlimited = (value: number | null | undefined): number =>
-      value === null || value === undefined ? -1 : value
+    const permQuotas: Record<string, number | boolean> = {}
+    const permFlags: Record<string, boolean> = {}
+    const absorb = (input?: Record<string, unknown> | null) => {
+      for (const [key, value] of Object.entries(input ?? {})) {
+        if ((key === 'quotas' || key === 'featureFlags') && value && typeof value === 'object') {
+          absorb(value as Record<string, unknown>)
+          continue
+        }
+        const normalised = toQuotaValue(value)
+        if (normalised === null) continue
+        if (typeof normalised === 'boolean') permFlags[key] = normalised
+        else permQuotas[key] = normalised
+      }
+    }
+    absorb((tier?.permissionsJson as Record<string, unknown> | undefined) ?? null)
+
+    const familyCardLimit = tier?.familyCardLimit
+    const friendCardLimit = tier?.friendCardLimit
+    const derivedFriendsFamily =
+      (familyCardLimit != null ? familyCardLimit : 0) + (friendCardLimit != null ? friendCardLimit : 0)
 
     const quotas: Record<string, number | boolean> = {
-      maxVCards: quotaOrUnlimited(matrix.vcards[index]),
-      maxBusinessCards: quotaOrUnlimited(matrix.businessCards[index]),
-      maxFriendsFamily: quotaOrUnlimited(matrix.friendsFamily[index]),
-      qrRoutingRules: quotaOrUnlimited(matrix.qrRoutingRules[index]),
+      maxVCards: permQuotas.maxVCards ?? 10,
+      maxBusinessCards: permQuotas.maxBusinessCards ?? 25,
+      maxFriendsFamily:
+        permQuotas.maxFriendsFamily ??
+        (familyCardLimit != null || friendCardLimit != null ? derivedFriendsFamily : 10),
+      qrRoutingRules: permQuotas.qrRoutingRules ?? 5,
+      ...permQuotas,
+      maxFamilyCards: familyCardLimit ?? permQuotas.maxFamilyCards ?? 0,
+      maxFriendCards: friendCardLimit ?? permQuotas.maxFriendCards ?? 0,
+      eCardsAllowed: tier?.eCardAllowed ?? permFlags.eCardsAllowed ?? true,
+      maxECards: tier?.maxECards ?? permQuotas.maxECards ?? 5,
+      ...(tier?.eCardMaxValue != null
+        ? { maxECardValue: tier.eCardMaxValue }
+        : permQuotas.maxECardValue != null
+          ? { maxECardValue: permQuotas.maxECardValue }
+          : {}),
     }
 
     const featureFlags: Record<string, boolean> = {}
     for (const field of PLAN_CAPABILITY_SCHEMA.featureFlags) {
-      featureFlags[field.key] = true
+      featureFlags[field.key] = permFlags[field.key] ?? true
+    }
+    for (const [key, value] of Object.entries(permFlags)) {
+      featureFlags[key] = value
+    }
+    if (tier?.eCardAllowed === false) {
+      featureFlags.eCardsAllowed = false
     }
 
     const variantKey = this.variantKeyFromTier(planTier)
@@ -428,7 +458,9 @@ export class CapabilitiesService {
       durationDays: null,
       startedAt: membership.startedAt?.toISOString() ?? null,
       expiresAt: membership.expiresAt?.toISOString() ?? null,
-      features: [],
+      features: Array.isArray((tier?.permissionsJson as Record<string, unknown> | undefined)?.features)
+        ? (((tier!.permissionsJson as Record<string, unknown>).features as unknown[]) ?? []).map(String)
+        : [],
       quotas,
       featureFlags,
       capabilities: this.buildCapabilities(quotas, featureFlags),
