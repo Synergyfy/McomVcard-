@@ -7,6 +7,23 @@ import {
   type McomEntitlement,
 } from '../../../modules/mcom/access-decision'
 
+/**
+ * Pick the dashboard identity from the local roles. Central Hub is still the
+ * source of truth when it supplies `mcom_role`; local email/password accounts
+ * (seed, staff, partner accounts) only have these local roles and the SPA's
+ * route guards need one canonical value.
+ */
+const LOCAL_ROLE_PRIORITY = ['ADMIN', 'BUSINESS_OWNER', 'STAFF', 'CUSTOMER', 'USER'] as const
+
+function resolveLocalDashboardRole(roles: string[] | undefined): string | null {
+  if (!roles?.length) return null
+  const normalized = roles.map((role) => String(role).trim().toUpperCase())
+  for (const candidate of LOCAL_ROLE_PRIORITY) {
+    if (normalized.includes(candidate)) return candidate
+  }
+  return normalized[0] || null
+}
+
 export class UserResponseDto {
   @ApiProperty({ example: 'd36e1d51-2c53-4b8c-9e6c-4f1b2a3c4d5e', description: 'UUID of the user' })
   id!: string
@@ -46,6 +63,13 @@ export class UserResponseDto {
 
   // ── MCOM Solutions Central Hub linkage ──
   @ApiProperty({
+    example: '1771de69-d8d7-429f-9c0b-d6807cfd542d',
+    nullable: true,
+    description: 'MCOM Solutions user ID when the account is linked to Central Hub',
+  })
+  mcom_user_id!: string | null
+
+  @ApiProperty({
     description: 'Dynamic platform access permissions synchronized from MCOM Central',
     example: { can_access_vcard: true },
     nullable: true,
@@ -64,6 +88,13 @@ export class UserResponseDto {
     description: 'Canonical Central Hub Solution role',
   })
   role!: string | null
+
+  @ApiProperty({
+    example: ['BUSINESS_OWNER'],
+    description: 'Local roles granted to the account (used to resolve the dashboard identity)',
+    type: [String],
+  })
+  roles!: string[]
 
   @ApiProperty({
     example: 'TRIAL_EXPIRED',
@@ -119,7 +150,7 @@ export class UserResponseDto {
   @ApiProperty({ example: 'https://cdn.mcom.com/logo.png', nullable: true })
   company_logo!: string | null
 
-  static fromEntity(user: User): UserResponseDto {
+  static fromEntity(user: User, roles?: string[]): UserResponseDto {
     const dto = new UserResponseDto()
 
     dto.id = user.id
@@ -135,6 +166,9 @@ export class UserResponseDto {
     dto.created_at = user.createdAt
     dto.updated_at = user.updatedAt
 
+    const localRole = resolveLocalDashboardRole(roles)
+    dto.roles = roles ?? []
+
     const entitlement = (user.mcomEntitlement ?? null) as McomEntitlement | null
     const storedAccess = (user.mcomAccess ?? null) as McomAccessDecision | null
     const decision = storedAccess ?? (entitlement ? decideAccess(entitlement) : null)
@@ -146,9 +180,10 @@ export class UserResponseDto {
     const accessAllowed = user.mcomCanAccessVcard === true && !expired
 
     dto.permissions = { can_access_vcard: accessAllowed }
+    dto.mcom_user_id = user.mcomUserId ?? null
     dto.membership_level = user.mcomMembershipLevel ?? null
     dto.membership_status = user.mcomMembershipStatus ?? null
-    dto.role = user.mcomRole ?? null
+    dto.role = user.mcomRole ?? localRole
 
     dto.access = decision
       ? {
@@ -168,7 +203,7 @@ export class UserResponseDto {
       entitlement?.access?.upgrade_url ??
       null
 
-    dto.profile_type = user.mcomProfileType ?? null
+    dto.profile_type = user.mcomProfileType ?? localRole
     dto.is_affiliate = user.isAffiliate === true
     dto.job_title = user.jobTitle ?? null
     dto.address = user.address ?? null

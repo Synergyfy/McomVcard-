@@ -216,6 +216,9 @@ test.describe('Blueprint End-to-End Browser Flows', () => {
       await request.post(`${API}/ecards/${id}/cancel`, {
         headers: { Authorization: `Bearer ${adminToken}` },
       }).catch(() => undefined)
+      await request.delete(`${API}/admin/vouchers/${id}`, {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      }).catch(() => undefined)
     }
     for (const id of createdCardIds) {
       await deleteCards(request, ownerToken, [id])

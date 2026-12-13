@@ -67,6 +67,15 @@ export const PLAN_CAPABILITY_SCHEMA: PlanCapabilitySchema = {
       audience: 'business',
       audiences: ['business'],
     },
+    {
+      key: 'maxConsumerCardsIssued',
+      label: 'Consumer VCards issued',
+      description: 'Consumer VCards this business can issue to customers.',
+      placeholder: 50,
+      unlimited: true,
+      audience: 'business',
+      audiences: ['business'],
+    },
   ],
   featureFlags: [
     {

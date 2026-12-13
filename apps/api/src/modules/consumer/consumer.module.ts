@@ -29,6 +29,7 @@ import { Appointment } from '../appointments/entities/appointment.entity'
 import { Campaign } from '../campaigns/entities/campaign.entity'
 import { Offer } from '../campaigns/entities/offer.entity'
 import { ConsumerWishlistItem } from './entities/consumer-wishlist-item.entity'
+import { ConsumerCardIssuance } from './entities/consumer-card-issuance.entity'
 import { FamilyInvitation } from './entities/family-invitation.entity'
 import { ProgressionRule } from './entities/progression-rule.entity'
 import { ConsumerProgressionEvent } from './entities/consumer-progression-event.entity'
@@ -72,6 +73,7 @@ import { ConsumerService } from './consumer.service'
       Campaign,
       Offer,
       ConsumerWishlistItem,
+      ConsumerCardIssuance,
       FamilyInvitation,
       ProgressionRule,
       ConsumerProgressionEvent,

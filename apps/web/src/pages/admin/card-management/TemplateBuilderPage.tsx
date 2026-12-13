@@ -218,31 +218,14 @@ export interface CentreConfig {
 /* Theme-appropriate defaults per centre so each centre is never empty:
    Redeem → redeemable rewards with Redeem links; Exchange → tradeable
    products/services with Exchange links; Share → optional featured content. */
+/**
+ * New centres start empty. Demo offers must never be published by accident;
+ * Admin and business owners add the real content themselves.
+ */
 const CENTRE_DEFAULT_CONTENT: Record<string, { contentTitle: string; items: CentreContentItem[] }> = {
-  exchange: {
-    contentTitle: 'What we exchange',
-    items: [
-      { image: '', title: 'Premium Package', description: 'Our most popular bundle — trade your points for it.', price: '$49', linkLabel: 'Exchange', linkUrl: 'https://mcom.example/exchange/premium' },
-      { image: '', title: 'Basic Package', description: 'Everything you need to start.', price: '$19', linkLabel: 'Exchange', linkUrl: 'https://mcom.example/exchange/basic' },
-      { image: '', title: 'Gift Card $25', description: 'Redeemable at any MCOM partner store.', price: '$25', linkLabel: 'Exchange now', linkUrl: 'https://mcom.example/exchange/giftcard' },
-      { image: '', title: 'Voucher Bundle', description: 'A bundle of partner vouchers.', value: '500 pts', linkLabel: 'Trade', linkUrl: 'https://mcom.example/exchange/vouchers' },
-    ],
-  },
-  redeem: {
-    contentTitle: 'Redeem your rewards',
-    items: [
-      { image: '', title: 'Cashback 5%', description: 'Get 5% cashback on your next purchase.', value: '500 pts', linkLabel: 'Redeem now', linkUrl: 'https://mcom.example/redeem/cashback' },
-      { image: '', title: 'Loyalty Points', description: 'Convert your loyalty points to credit.', value: '1,000 pts', linkLabel: 'Redeem points', linkUrl: 'https://mcom.example/redeem/loyalty' },
-      { image: '', title: 'Seasonal Gift Card', description: 'Limited-time gift card for the festive season.', price: '$20', linkLabel: 'Redeem now', linkUrl: 'https://mcom.example/redeem/giftcard' },
-      { image: '', title: 'Birthday Coupon', description: 'A special coupon for your birthday month.', value: '15% off', linkLabel: 'Claim', linkUrl: 'https://mcom.example/redeem/birthday' },
-    ],
-  },
-  share: {
-    contentTitle: 'Featured content',
-    items: [
-      { image: '', title: 'Welcome Offer', description: 'Enjoy a welcome discount when you visit us.', value: '10% off', linkLabel: 'Learn more', linkUrl: 'https://example.com/welcome' },
-    ],
-  },
+  exchange: { contentTitle: 'What we exchange', items: [] },
+  redeem: { contentTitle: 'Redeem your rewards', items: [] },
+  share: { contentTitle: 'Featured content', items: [] },
 }
 
 export function buildDefaultCentreConfigs(): Record<string, CentreConfig> {

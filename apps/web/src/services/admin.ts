@@ -7,6 +7,7 @@ import type {
   EmailTemplate, ActivityLog, NewsletterCampaign, FaqItem, AdminBooking,
   ComingSoonModuleConfig, SubcardAdminItem, DynamicQrCodeItem, MembershipTierConfig,
   ProgressionRuleConfig, ProgressionMetric, ECardItem, SubcardRelationshipType,
+  ShareableContentItem, ShareableContentType,
 } from '../types'
 
 export type AdminPlanPayload = Omit<Partial<Plan>, 'plan_feature'> & {
@@ -36,6 +37,64 @@ export interface AdminCreateVoucherPayload {
   allowed_location_ids?: string[]
   allow_family_subcard?: boolean
   allow_friend_subcard?: boolean
+}
+
+export interface EngagementOverview {
+  shares: number
+  exchanges: number
+  pending_exchanges: number
+  completed_exchanges: number
+  redemptions: number
+  active_shareable_content: number
+}
+
+export interface EngagementShare {
+  id: string
+  platform: string
+  created_at: string
+  user: { id: string; email: string; name: string } | null
+  card: { id: string; name: string | null; slug: string; type: string } | null
+  referral_code: string | null
+}
+
+export interface EngagementExchange {
+  id: string
+  exchange_code: string
+  channel: string
+  status: string
+  created_at: string
+  expires_at: string
+  completed_at: string | null
+  initiator_user_id: string
+  recipient_user_id: string | null
+  business_id: string | null
+}
+
+export interface EngagementRedemption {
+  id: string
+  created_at: string
+  user_id: string | null
+  business_id: string | null
+  order_amount: number | null
+  note: string | null
+  voucher: { id: string; code: string; title: string; currency: string; value: number; remaining_balance: number } | null
+}
+
+export interface ShareableContentPayload {
+  business_id?: string
+  content_type: ShareableContentType
+  title: string
+  summary?: string
+  media_url?: string
+  target_url?: string
+  active_from?: string | null
+  active_until?: string | null
+  is_active?: boolean
+}
+
+export interface EngagementPage<T> {
+  items: T[]
+  meta: { page: number; limit: number; total: number; totalPages: number }
 }
 
 export interface AdminQrAnalytics {
@@ -904,6 +963,41 @@ export const adminService = {
   },
   async deleteActivityLog(id: string): Promise<void> {
     await api.delete(`/admin/activity-logs/${id}`)
+  },
+
+  // ── Share / Exchange / Redeem control plane ──
+  async getEngagementOverview(): Promise<EngagementOverview> {
+    const res = await api.get('/admin/engagement/overview')
+    return res.data
+  },
+  async getEngagementShares(params?: { page?: number; limit?: number }): Promise<EngagementPage<EngagementShare>> {
+    const res = await api.get('/admin/engagement/shares', { params })
+    return res.data
+  },
+  async getEngagementExchanges(params?: { page?: number; limit?: number }): Promise<EngagementPage<EngagementExchange>> {
+    const res = await api.get('/admin/engagement/exchanges', { params })
+    return res.data
+  },
+  async getEngagementRedemptions(params?: { page?: number; limit?: number }): Promise<EngagementPage<EngagementRedemption>> {
+    const res = await api.get('/admin/engagement/redemptions', { params })
+    return res.data
+  },
+
+  // ── Admin shareable content control plane ──
+  async listShareableContent(params?: { business_id?: string; content_type?: string; include_inactive?: boolean }): Promise<ShareableContentItem[]> {
+    const res = await api.get('/shares/content', { params })
+    return res.data
+  },
+  async createShareableContent(payload: ShareableContentPayload): Promise<ShareableContentItem> {
+    const res = await api.post('/shares/content', payload)
+    return res.data
+  },
+  async updateShareableContent(id: string, payload: Partial<ShareableContentPayload>): Promise<ShareableContentItem> {
+    const res = await api.patch(`/shares/content/${id}`, payload)
+    return res.data
+  },
+  async deleteShareableContent(id: string): Promise<void> {
+    await api.delete(`/shares/content/${id}`)
   },
 }
 

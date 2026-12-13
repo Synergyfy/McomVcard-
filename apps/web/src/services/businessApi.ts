@@ -82,7 +82,8 @@ export interface Notification {
   message: string | null
   data: Record<string, unknown> | null
   read_at: string | null
-  created_at: string
+  created_at?: string
+  createdAt?: string
 }
 
 // ── Wallet ──
@@ -156,7 +157,9 @@ export interface ActivityItem {
   title: string
   description: string | null
   metadata: Record<string, unknown> | null
-  created_at: string
+  /** Persisted API payload uses camelCase; older consumers read snake_case. */
+  created_at?: string
+  createdAt?: string
 }
 
 // ── Analytics ──
@@ -444,6 +447,8 @@ export interface VCard {
   template: Template | null
   owner?: { id: string; first_name: string | null; last_name: string | null; email: string } | null
   business?: { id: string; name: string; slug: string; email: string | null; phone: string | null; website: string | null } | null
+  /** Public consumer level for the badge (e.g. "Bronze"). */
+  membership_level?: string | null
   personalization?: Record<string, string>
   created_at: string
   updated_at: string
@@ -455,6 +460,21 @@ export interface VCardStats {
   scans: number
   shares: number
   events: Record<string, number>
+}
+
+export interface ConsumerCardIssuanceItem {
+  id: string
+  business_id: string
+  email: string
+  template_id: string | null
+  status: 'pending' | 'claimed' | 'revoked' | 'expired' | string
+  token: string
+  claim_url: string
+  expires_at: string
+  claimed_by_user_id: string | null
+  claimed_card_id: string | null
+  created_at: string
+  updated_at: string
 }
 
 export interface Template {
@@ -930,6 +950,51 @@ export const businessService = {
       return unwrap(res)
     } catch {
       return []
+    }
+  },
+
+  async getIssuedConsumerCards(businessId: string): Promise<VCard[]> {
+    try {
+      const res = await api.get(`/businesses/${businessId}/consumer-cards`)
+      return unwrap(res)
+    } catch {
+      return []
+    }
+  },
+
+  async getConsumerCardIssuances(businessId: string): Promise<ConsumerCardIssuanceItem[]> {
+    try {
+      const res = await api.get(`/businesses/${businessId}/consumer-card-issuances`)
+      return unwrap(res)
+    } catch {
+      return []
+    }
+  },
+
+  async issueConsumerCard(businessId: string, data: { email: string; template_id?: string }): Promise<ConsumerCardIssuanceItem | null> {
+    try {
+      const res = await api.post(`/businesses/${businessId}/consumer-cards/issue`, data)
+      return unwrap(res)
+    } catch {
+      return null
+    }
+  },
+
+  async resendConsumerCardIssuance(businessId: string, issuanceId: string): Promise<ConsumerCardIssuanceItem | null> {
+    try {
+      const res = await api.post(`/businesses/${businessId}/consumer-card-issuances/${issuanceId}/resend`)
+      return unwrap(res)
+    } catch {
+      return null
+    }
+  },
+
+  async revokeConsumerCardIssuance(businessId: string, issuanceId: string): Promise<ConsumerCardIssuanceItem | null> {
+    try {
+      const res = await api.post(`/businesses/${businessId}/consumer-card-issuances/${issuanceId}/revoke`)
+      return unwrap(res)
+    } catch {
+      return null
     }
   },
 

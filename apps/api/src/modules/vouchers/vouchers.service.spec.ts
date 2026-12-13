@@ -8,6 +8,9 @@ import { Voucher } from './entities/voucher.entity'
 import { VoucherTransaction } from './entities/voucher-transaction.entity'
 import { Business } from '../businesses/entities/business.entity'
 import { ChildCard } from '../child-cards/entities/child-card.entity'
+import { Membership } from '../memberships/entities/membership.entity'
+import { MembershipTier } from '../memberships/entities/membership-tier.entity'
+import { User } from '../users/entities/user.entity'
 
 function makeVoucher(overrides: Partial<Voucher> = {}): Voucher {
   return {
@@ -44,17 +47,21 @@ function makeVoucher(overrides: Partial<Voucher> = {}): Voucher {
 describe('VouchersService (SEC-03 & eCard rules)', () => {
   let service: VouchersService
   let vendorsRepo: { findOne: jest.Mock; create: jest.Mock; save: jest.Mock }
-  let vouchersRepo: { findOne: jest.Mock; create: jest.Mock; save: jest.Mock; createQueryBuilder: jest.Mock }
+  let vouchersRepo: { findOne: jest.Mock; create: jest.Mock; save: jest.Mock; createQueryBuilder: jest.Mock; count: jest.Mock }
   let txRepo: { create: jest.Mock; save: jest.Mock; find: jest.Mock }
   let businessesRepo: { findOne: jest.Mock; find: jest.Mock }
   let childCardsRepo: { findOne: jest.Mock }
+  let userRepo: { findOne: jest.Mock }
+  let membershipRepo: { findOne: jest.Mock }
+  let tierRepo: { createQueryBuilder: jest.Mock; findOne: jest.Mock }
+  let tierQuery: { where: jest.Mock; getOne: jest.Mock }
   let manager: {
     findOne: jest.Mock
     update: jest.Mock
     save: jest.Mock
     create: jest.Mock
   }
-  let dataSource: { transaction: jest.Mock }
+  let dataSource: { transaction: jest.Mock; getRepository: jest.Mock }
 
   beforeEach(async () => {
     vendorsRepo = {
@@ -67,6 +74,7 @@ describe('VouchersService (SEC-03 & eCard rules)', () => {
       create: jest.fn((v) => v),
       save: jest.fn((v) => Promise.resolve(v)),
       createQueryBuilder: jest.fn(),
+      count: jest.fn().mockResolvedValue(0),
     }
     txRepo = {
       create: jest.fn((v) => v),
@@ -78,6 +86,16 @@ describe('VouchersService (SEC-03 & eCard rules)', () => {
       find: jest.fn().mockResolvedValue([]),
     }
     childCardsRepo = { findOne: jest.fn() }
+    userRepo = { findOne: jest.fn().mockResolvedValue(null) }
+    membershipRepo = { findOne: jest.fn().mockResolvedValue(null) }
+    tierQuery = {
+      where: jest.fn().mockReturnThis(),
+      getOne: jest.fn().mockResolvedValue(null),
+    }
+    tierRepo = {
+      createQueryBuilder: jest.fn(() => tierQuery),
+      findOne: jest.fn().mockResolvedValue(null),
+    }
     manager = {
       findOne: jest.fn(),
       update: jest.fn().mockResolvedValue({ affected: 1 }),
@@ -86,6 +104,12 @@ describe('VouchersService (SEC-03 & eCard rules)', () => {
     }
     dataSource = {
       transaction: jest.fn((cb) => cb(manager)),
+      getRepository: jest.fn((entity) => {
+        if (entity === User) return userRepo
+        if (entity === Membership) return membershipRepo
+        if (entity === MembershipTier) return tierRepo
+        return { findOne: jest.fn().mockResolvedValue(null) }
+      }),
     }
 
     const module = await Test.createTestingModule({
@@ -241,5 +265,46 @@ describe('VouchersService (SEC-03 & eCard rules)', () => {
       .mockResolvedValueOnce({ id: 'tx-1', voucherId: 'v-1', userId: 'cust-1', idempotencyKey: 'claim-key-1' })
 
     await expect(service.claimVoucher('cust-2', 'v-1', 'claim-key-1')).rejects.toBeInstanceOf(ForbiddenException)
+  })
+
+  describe('consumer level eCard allowance', () => {
+    function givenTier(overrides: Partial<MembershipTier> = {}) {
+      userRepo.findOne.mockResolvedValue({ id: 'cust-1', mcomMembershipLevel: 'Bronze' })
+      tierQuery.getOne.mockResolvedValue({
+        name: 'Bronze',
+        eCardAllowed: true,
+        maxECards: 3,
+        eCardMaxValue: 50,
+        ...overrides,
+      })
+    }
+
+    it('rejects a face value above the level maximum', async () => {
+      givenTier()
+      await expect(service.assertConsumerECardAllowance('cust-1', 75)).rejects.toBeInstanceOf(
+        BadRequestException,
+      )
+    })
+
+    it('rejects once the level active-eCard count is reached', async () => {
+      givenTier({ maxECards: 1 })
+      vouchersRepo.count.mockResolvedValue(1)
+      await expect(service.assertConsumerECardAllowance('cust-1', 10)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      )
+    })
+
+    it('rejects when the level does not include eCards', async () => {
+      givenTier({ eCardAllowed: false })
+      await expect(service.assertConsumerECardAllowance('cust-1', 10)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      )
+    })
+
+    it('allows an eCard within the level quota and value', async () => {
+      givenTier()
+      vouchersRepo.count.mockResolvedValue(1)
+      await expect(service.assertConsumerECardAllowance('cust-1', 10)).resolves.toBeUndefined()
+    })
   })
 })

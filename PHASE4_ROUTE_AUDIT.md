@@ -23,6 +23,8 @@ These are reached from a card, a row action or an email link, not the sidebar.
 | `/b/reports`, `/b/integrations`, `/b/help` | Capability-gated tools |
 | `/b/customers`, `/b/customers/:id` | CRM deep links |
 | `/b/rewards/*` | Reward, coupon, cashback and gift-card actions |
+| `/b/distribution` | Business-issued consumer VCard invitations, claim link/QR and quota |
+| `/claim-card/:token` | Email invitation claim page for a business-issued Consumer VCard |
 | `/b/family` | Legacy business Friends & Family deep link (not in the sidebar) |
 | `/b/analytics` | Capability-gated analytics |
 | `/c/family/:id` | Family member detail |

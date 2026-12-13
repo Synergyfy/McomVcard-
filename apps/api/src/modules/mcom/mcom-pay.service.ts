@@ -7,8 +7,9 @@ import { createHmac } from 'crypto'
  *
  * Every charge is created server-side with an exact amount in MINOR units
  * (pence) and an idempotency key, then settled by MCOM through Stripe, PayPal
- * or the payer's MCOM Wallet. This app only ever uses the `wallet` method, so
- * the customer always pays from their centralized prepaid balance.
+ * or the payer's MCOM Wallet. Each charge records the buyer's Central Hub
+ * Solution (CHS) user id from SSO as `mcomUserId` — on create AND confirm — so
+ * every payment is attributable to a real person. Guest charges do not exist.
  *
  * The transport mirrors {@link McomWalletService}: the same HMAC scheme, the
  * same deterministic idempotency keys and the same retry policy for transient
@@ -63,15 +64,38 @@ export interface AppCharge {
   source?: 'app' | 'central'
 }
 
+/**
+ * Part G — a share of the charge that belongs to another party.
+ *
+ * `mcom_user` payees must be a Central Hub Solution user id (from SSO);
+ * `external` payees use our own id and are parked on a payee payable.
+ */
+export interface AppChargeSplit {
+  payeeType: 'mcom_user' | 'external'
+  payeeUserId?: string
+  payeeExternalId?: string
+  amountMinor: string
+  metadata?: Record<string, unknown>
+}
+
 export interface CreateChargeInput {
   amountMinor: string
   currency?: string
   method: AppChargeMethod
+  /** `ORDER` / `BOOKING` / `PURCHASE` / `SUBSCRIPTION` — labels the ledger. */
+  intent?: string
   reference: string
   description?: string
-  mcomUserId?: string
+  /**
+   * The buyer's Central Hub Solution (CHS) user id from SSO. REQUIRED for every
+   * method — MCOM rejects a charge without a payer (guest payments do not exist).
+   */
+  mcomUserId: string
+  /** Our own customer id. Stored for support only — never an MCOM identity. */
   externalCustomerId?: string
   metadata?: Record<string, unknown>
+  /** Optional payee splits (sum must equal amountMinor). */
+  splits?: AppChargeSplit[]
 }
 
 export interface CreateChargeResult {
@@ -81,7 +105,14 @@ export interface CreateChargeResult {
 }
 
 export interface ConfirmChargeInput {
+  /**
+   * The SAME CHS payer id used when the charge was created. MCOM compares it to
+   * the charge and the provider intent; a mismatch is refused with 403.
+   */
+  mcomUserId: string
+  /** Stripe PaymentIntent id after `stripe.confirmPayment` succeeds. */
   paymentIntentId?: string
+  /** PayPal order id (approval token) when returning from PayPal. */
   orderId?: string
 }
 
@@ -126,6 +157,60 @@ interface RequestOptions {
   retries?: number
 }
 
+type JsonObject = Record<string, unknown>
+
+/**
+ * Guard the identity rule: every charge belongs to a Central Hub Solution user.
+ * A blank/missing id fails here, before any request leaves the server.
+ */
+function requireMcomUserId(value: unknown, action: string): string {
+  const id = typeof value === 'string' ? value.trim() : ''
+  if (!id) {
+    throw new McomPayError(
+      'MCOM_USER_ID_REQUIRED',
+      `${action} requires the payer's Central Hub Solution user id (mcomUserId). Guest payments are not accepted.`,
+      400,
+    )
+  }
+  return id
+}
+
+/**
+ * Some partner endpoints wrap their payload as `{ success, data: {...} }`
+ * while others return the object directly. Normalize both so callers always
+ * receive the bare resource.
+ */
+function unwrapContainer(payload: unknown): JsonObject {
+  const obj = (payload ?? {}) as JsonObject
+  const data = obj.data
+  if (data && typeof data === 'object' && !Array.isArray(data)) return data as JsonObject
+  return obj
+}
+
+function normalizeCharge(payload: unknown): AppCharge {
+  const container = unwrapContainer(payload)
+  const charge = container.charge
+  if (charge && typeof charge === 'object') return charge as AppCharge
+  if (typeof container.id === 'string') return container as unknown as AppCharge
+  return (payload ?? {}) as AppCharge
+}
+
+function normalizeCreateResult(payload: unknown): CreateChargeResult {
+  const container = unwrapContainer(payload)
+  const raw = (payload ?? {}) as JsonObject
+  return {
+    charge: normalizeCharge(payload),
+    clientSecret:
+      (container.clientSecret as string | null | undefined) ??
+      (raw.clientSecret as string | null | undefined) ??
+      null,
+    approvalUrl:
+      (container.approvalUrl as string | null | undefined) ??
+      (raw.approvalUrl as string | null | undefined) ??
+      null,
+  }
+}
+
 @Injectable()
 export class McomPayService {
   private readonly baseUrl: string
@@ -167,21 +252,41 @@ export class McomPayService {
       .slice(0, 255)
   }
 
-  /** Create a charge. The idempotency key is REQUIRED — retries reuse it. */
+  /**
+   * Create a charge. The idempotency key is REQUIRED — retries reuse it.
+   *
+   * `mcomUserId` is guarded here as well as on the server so a misconfigured
+   * caller can never create an unattributable (guest) charge.
+   */
   async createCharge(input: CreateChargeInput, idempotencyKey: string): Promise<CreateChargeResult> {
-    return this.request<CreateChargeResult>('/api/v1/app-payments/charges', {
+    const body: CreateChargeInput = {
+      ...input,
+      mcomUserId: requireMcomUserId(input.mcomUserId, 'Creating a charge'),
+    }
+    const payload = await this.request<unknown>('/api/v1/app-payments/charges', {
       method: 'POST',
-      body: input,
+      body,
       idempotencyKey,
     })
+    return normalizeCreateResult(payload)
   }
 
-  /** Confirm a settled charge (idempotent by status). */
-  async confirmCharge(chargeId: string, input: ConfirmChargeInput = {}): Promise<AppCharge> {
-    return this.request<AppCharge>(`/api/v1/app-payments/charges/${encodeURIComponent(chargeId)}/confirm`, {
-      method: 'POST',
-      body: input,
-    })
+  /**
+   * Confirm a settled charge (idempotent by status).
+   *
+   * `mcomUserId` is REQUIRED — MCOM verifies the payer on the charge and the
+   * provider intent/order match before it settles anything.
+   */
+  async confirmCharge(chargeId: string, input: ConfirmChargeInput): Promise<AppCharge> {
+    const body: ConfirmChargeInput = {
+      ...input,
+      mcomUserId: requireMcomUserId(input?.mcomUserId, 'Confirming a charge'),
+    }
+    const payload = await this.request<unknown>(
+      `/api/v1/app-payments/charges/${encodeURIComponent(chargeId)}/confirm`,
+      { method: 'POST', body },
+    )
+    return normalizeCharge(payload)
   }
 
   /** Refund a paid charge (full when amountMinor is omitted). */
@@ -190,17 +295,25 @@ export class McomPayService {
     input: RefundChargeInput,
     idempotencyKey: string,
   ): Promise<RefundChargeResult> {
-    return this.request<RefundChargeResult>(
+    const payload = await this.request<unknown>(
       `/api/v1/app-payments/charges/${encodeURIComponent(chargeId)}/refund`,
       { method: 'POST', body: input, idempotencyKey },
     )
+    const container = unwrapContainer(payload)
+    const raw = (payload ?? {}) as JsonObject
+    return {
+      charge: normalizeCharge(container.charge ?? payload),
+      refund: (container.refund ?? raw.refund) as unknown as AppRefund,
+    }
   }
 
   /** Fetch a single charge owned by this app. */
   async getCharge(chargeId: string): Promise<AppCharge> {
-    return this.request<AppCharge>(`/api/v1/app-payments/charges/${encodeURIComponent(chargeId)}`, {
-      method: 'GET',
-    })
+    const payload = await this.request<unknown>(
+      `/api/v1/app-payments/charges/${encodeURIComponent(chargeId)}`,
+      { method: 'GET' },
+    )
+    return normalizeCharge(payload)
   }
 
   /** List this app's charges (newest first). */
@@ -218,7 +331,14 @@ export class McomPayService {
       if (value !== undefined && value !== null && value !== '') query.set(key, String(value))
     })
     const suffix = query.toString() ? `?${query.toString()}` : ''
-    return this.request<AppChargeList>(`/api/v1/app-payments/charges${suffix}`, { method: 'GET' })
+    const payload = await this.request<AppChargeList>(
+      `/api/v1/app-payments/charges${suffix}`,
+      { method: 'GET' },
+    )
+    return {
+      ...payload,
+      data: Array.isArray(payload?.data) ? payload.data.map(normalizeCharge) : payload?.data,
+    }
   }
 
   // ── transport ──────────────────────────────────────────────────────────────

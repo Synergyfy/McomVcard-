@@ -17,6 +17,7 @@ import { Template } from './entities/template.entity'
 import { AnalyticsEvent } from '../analytics/entities/analytics-event.entity'
 import { ActivityLog } from '../activity/entities/activity-log.entity'
 import { Membership } from '../memberships/entities/membership.entity'
+import { isMembershipActive } from '../memberships/utils/tier-resolver'
 import { MembershipTier } from '../memberships/entities/membership-tier.entity'
 import { MembershipBenefit } from '../memberships/entities/membership-benefit.entity'
 import { Benefit } from '../memberships/entities/benefit.entity'
@@ -530,10 +531,42 @@ export class CardsService {
     const card = await this.cardsRepo.findOne({ where: { slug }, relations: { ...RESOLVED_CARD_RELATIONS } })
     if (!card || card.status !== 'active') throw new NotFoundException('Card not found')
     const resolved = (await this.resolveCardPayload(card, false, true)) as PublicCardResponseDto
+    resolved.membership_level = await this.resolveOwnerMembershipLevel(card)
     if (card.access && this.isCardAccessActive(card.access)) {
       this.stripProtectedSections(resolved, card.access)
     }
     return ApiResponse.success(resolved, 'Card retrieved', 200)
+  }
+
+  /**
+   * Resolve the owner's consumer VCard level for the public card badge. Reads
+   * the persisted tier first, then falls back to the Central Hub membership
+   * level mirrored onto the user. Never exposes the membership record itself.
+   */
+  private async resolveOwnerMembershipLevel(card: Card): Promise<string | null> {
+    if (!card.ownerId) return null
+    const membership = await this.membershipsRepo.findOne({
+      where: { userId: card.ownerId, status: 'active' },
+      relations: { tier: true },
+      order: { startedAt: 'DESC' },
+    })
+    const level =
+      (isMembershipActive(membership) ? membership?.tier?.name : null) ??
+      card.owner?.mcomMembershipLevel ??
+      card.owner?.mcomMembershipTier ??
+      null
+    if (level) return String(level)
+
+    // A business-issued consumer card starts at the Admin-defined entry level
+    // even before Central assigns a membership. Business cards are unaffected.
+    if (card.audience === CardAudience.CONSUMER) {
+      const fallback = await this.tiersRepo.findOne({
+        where: { isActive: true },
+        order: { displayOrder: 'ASC', sortOrder: 'ASC', createdAt: 'ASC' },
+      })
+      if (fallback?.name) return fallback.name
+    }
+    return null
   }
 
   async unlockPublicCard(slug: string, password: string) {
@@ -590,6 +623,23 @@ export class CardsService {
     await this.businessesService.findOwned(businessId, ownerId)
     const cards = await this.cardsRepo.find({ where: { businessId }, order: { createdAt: 'DESC' }, relations: { ...CARD_RELATIONS } })
     return ApiResponse.success(cards.map(CardResponseDto.fromEntity), 'Business cards retrieved', 200)
+  }
+
+  /**
+   * Consumer VCards this business has issued to its customers. Business owners
+   * use this for the distribution screen (quota, claim link and issued list).
+   */
+  async listConsumerCardsForBusiness(businessId: string, ownerId: string) {
+    await this.businessesService.findOwned(businessId, ownerId)
+    const cards = await this.cardsRepo.find({
+      where: [
+        { issuedByBusinessId: businessId, audience: CardAudience.CONSUMER },
+        { businessId, audience: CardAudience.CONSUMER },
+      ],
+      order: { createdAt: 'DESC' },
+      relations: { ...CARD_RELATIONS, owner: true },
+    })
+    return ApiResponse.success(cards.map(CardResponseDto.fromEntity), 'Issued consumer cards retrieved', 200)
   }
 
   async update(id: string, ownerId: string, dto: UpdateCardDto, callerContext?: { roles?: string[] }) {
@@ -1537,7 +1587,7 @@ export class CardsService {
       relations: { tier: true },
     })
 
-    if (!membership?.tier) {
+    if (!membership?.tier || !isMembershipActive(membership)) {
       throw new ForbiddenException(`This template requires a ${required} membership`)
     }
 

@@ -654,6 +654,23 @@ export class CardsController {
     return this.cardsService.listForBusiness(businessId, user.id)
   }
 
+  @UseGuards(BusinessAccessGuard)
+  @Get('businesses/:businessId/consumer-cards')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'List consumer VCards issued by a business',
+    description: 'Returns the consumer cards this business has issued to customers (distribution screen).',
+  })
+  @ApiOkResponse({ description: 'Issued consumer cards' })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
+  @ApiForbiddenResponse({ description: 'You do not own this business' })
+  async listConsumerCardsForBusiness(
+    @Param('businessId', new ParseUUIDPipe()) businessId: string,
+    @CurrentUser() user: UserResponseDto,
+  ) {
+    return this.cardsService.listConsumerCardsForBusiness(businessId, user.id)
+  }
+
   // ---- Template claiming ----
 
   @UseGuards(BusinessAccessGuard)

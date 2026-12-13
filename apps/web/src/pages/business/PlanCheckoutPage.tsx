@@ -250,11 +250,7 @@ type PaypalState = 'idle' | 'opening' | 'waiting' | 'error'
 
 export default function PlanCheckoutPage() {
   const navigate = useNavigate()
-  const { user, refreshMcomStatus, loginWithMcom } = useAuth()
-  const isMcomLinked = Boolean(
-    (user as { mcom_user_id?: string | null } | null)?.mcom_user_id ||
-      (user?.access && user.access.source && user.access.source !== 'none'),
-  )
+  const { refreshMcomStatus, loginWithMcom } = useAuth()
 
   const [plans, setPlans] = useState<PurchasablePlan[]>([])
   const [accessPasses, setAccessPasses] = useState<PurchasableAccessPass[]>([])
@@ -323,6 +319,20 @@ export default function PlanCheckoutPage() {
   const walletActive = wallet?.enabled === true && String(wallet.status || '').toUpperCase() === 'ACTIVE'
   const walletInsufficient = walletActive && wallet.availableBalance + 1e-9 < price
   const paymentLocked = busy || paypalState === 'waiting' || Boolean(stripeClientSecret)
+  const paymentSectionRef = useRef<HTMLElement | null>(null)
+
+  /**
+   * Selection is also the purchase intent. Bring the payment step into view so
+   * the user never has to discover it by scrolling past the plan cards.
+   */
+  const scrollToPayment = useCallback(() => {
+    window.setTimeout(() => {
+      const section = paymentSectionRef.current
+      if (!section) return
+      section.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      section.focus({ preventScroll: true })
+    }, 80)
+  }, [])
 
   const stopPolling = useCallback(() => {
     if (pollRef.current !== null) {
@@ -349,18 +359,19 @@ export default function PlanCheckoutPage() {
   }, [navigate, refreshMcomStatus, stopPolling])
 
   const loadWallet = useCallback(() => {
-    if (!isMcomLinked) {
-      setWalletError('Sign in with Central Hub Solution to use MCOM Wallet.')
-      return
-    }
     setWalletError('')
     paymentsService
       .getWallet()
-      .then(setWallet)
+      .then((summary) => {
+        setWallet(summary)
+        if (!summary.linked) {
+          setWalletError('Sign in with Central Hub Solution to use MCOM Wallet.')
+        }
+      })
       .catch((err: any) => {
         setWalletError(err?.response?.data?.message || 'Could not load your MCOM Wallet balance.')
       })
-  }, [isMcomLinked])
+  }, [])
 
   const initiateTarget = useCallback(
     (target: PurchaseTarget, provider: PlanPaymentProvider, key: string) =>
@@ -438,14 +449,14 @@ export default function PlanCheckoutPage() {
     Promise.all([
       packagesService.listPlans(),
       packagesService.listAccessPasses().catch(() => [] as PurchasableAccessPass[]),
-      isMcomLinked ? paymentsService.getWallet().catch(() => null) : Promise.resolve(null),
+      paymentsService.getWallet().catch(() => null),
     ])
       .then(([list, passList, walletSummary]) => {
         setPlans(list)
         setAccessPasses(passList)
         setWallet(walletSummary)
-        if (!isMcomLinked) setWalletError('Sign in with Central Hub Solution to use MCOM Wallet.')
-        else if (!walletSummary) setWalletError('Could not load your MCOM Wallet balance.')
+        if (!walletSummary) setWalletError('Could not load your MCOM Wallet balance.')
+        else if (!walletSummary.linked) setWalletError('Sign in with Central Hub Solution to use MCOM Wallet.')
 
         const pending = loadPendingPurchase()
 
@@ -540,16 +551,26 @@ export default function PlanCheckoutPage() {
 
   const selectPlan = (plan: PurchasablePlan) => {
     if (paymentLocked) return
+    if (plan.id === selectedId) {
+      scrollToPayment()
+      return
+    }
     setSelectedId(plan.id)
     setSelectedAccessPassId('')
     resetFlow()
+    scrollToPayment()
   }
 
   const selectAccessPass = (pass: PurchasableAccessPass) => {
     if (paymentLocked) return
+    if (pass.id === selectedAccessPassId) {
+      scrollToPayment()
+      return
+    }
     setSelectedAccessPassId(pass.id)
     setSelectedId('')
     resetFlow()
+    scrollToPayment()
   }
 
   const selectVariantTab = (key: PlanVariantKey) => {
@@ -885,7 +906,7 @@ export default function PlanCheckoutPage() {
             type="button"
             onClick={payWithWallet}
             disabled={busy}
-            className="mt-4 flex min-h-[52px] w-full items-center justify-center rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-200 transition-all hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="mt-4 flex min-h-[52px] w-full items-center justify-center rounded-xl bg-emerald-700 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-200 transition-all hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy ? 'Activating…' : 'Activate free access'}
           </button>
@@ -1177,6 +1198,9 @@ export default function PlanCheckoutPage() {
                   </div>
                   <span className="hidden text-xs font-semibold text-gray-400 sm:block">No hidden fees</span>
                 </div>
+                <p className="mt-2 text-xs font-semibold text-blue-600">
+                  Choose a plan and hit <span className="font-black">Buy now</span> — we’ll jump straight to payment.
+                </p>
 
                 <div className="mt-4">
                   <div className="rounded-2xl border border-gray-200 bg-white p-1.5 shadow-sm">
@@ -1298,10 +1322,12 @@ export default function PlanCheckoutPage() {
                             >
                               {planActive ? (
                                 <>
-                                  <CheckIcon className="h-3.5 w-3.5" /> Selected
+                                  <CheckIcon className="h-3.5 w-3.5" /> Continue to payment
                                 </>
+                              ) : variant.price === 0 ? (
+                                'Activate free access'
                               ) : (
-                                `Select ${plan.name}`
+                                'Buy now'
                               )}
                             </span>
                           </div>
@@ -1398,10 +1424,12 @@ export default function PlanCheckoutPage() {
                             >
                               {active ? (
                                 <>
-                                  <CheckIcon className="h-3.5 w-3.5" /> Selected
+                                  <CheckIcon className="h-3.5 w-3.5" /> Continue to payment
                                 </>
+                              ) : pass.price === 0 ? (
+                                'Activate free access'
                               ) : (
-                                `Select ${pass.name}`
+                                'Buy now'
                               )}
                             </span>
                           </div>
@@ -1413,7 +1441,12 @@ export default function PlanCheckoutPage() {
               )}
 
               {/* Step 2 — payment */}
-              <section>
+              <section
+                id="payment-method"
+                ref={paymentSectionRef}
+                tabIndex={-1}
+                className="scroll-mt-24 outline-none"
+              >
                 <div className="flex items-end justify-between gap-3">
                   <div>
                     <h2 className="text-lg font-black text-gray-900">

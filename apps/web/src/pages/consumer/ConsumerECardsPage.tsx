@@ -205,7 +205,17 @@ export default function ConsumerECardsPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filtered.map((ec) => {
             const attachedMember = ec.assigned_child_card_id ? memberBySubcardId.get(ec.assigned_child_card_id) : undefined
-            const canRedeem = Number(ec.remaining_balance) > 0 && !['redeemed', 'cancelled', 'expired'].includes(ec.status.toLowerCase())
+            const statusKey = String(ec.status || '').toLowerCase()
+            const isUsable = Number(ec.remaining_balance) > 0 && !['redeemed', 'cancelled', 'expired'].includes(statusKey)
+            const canRedeem = isUsable
+            const statusBadge =
+              statusKey === 'cancelled'
+                ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'
+                : statusKey === 'expired'
+                  ? 'bg-gray-200 text-gray-700 dark:bg-gray-800 dark:text-gray-300'
+                  : statusKey === 'redeemed'
+                    ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'
+                    : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
             const restrictions: string[] = []
             if (ec.allowed_business_ids?.length) restrictions.push(`${ec.allowed_business_ids.length} business(es)`)
             if (ec.allowed_product_ids?.length) restrictions.push(`${ec.allowed_product_ids.length} product(s)`)
@@ -222,7 +232,7 @@ export default function ConsumerECardsPage() {
                       <h2 className="text-sm font-bold text-gray-900 dark:text-white">{ec.title}</h2>
                       <p className="text-xs font-mono text-gray-500 dark:text-gray-400 mt-0.5">{ec.code}</p>
                     </div>
-                    <span className="px-2 py-0.5 rounded-full text-xs font-semibold uppercase bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">
+                    <span className={`px-2 py-0.5 rounded-full text-xs font-semibold uppercase ${statusBadge}`}>
                       {ec.status}
                     </span>
                   </div>
@@ -240,7 +250,7 @@ export default function ConsumerECardsPage() {
                     </div>
                     <div>
                       <p className="text-xs text-gray-500 dark:text-gray-400">Remaining</p>
-                      <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
+                      <p className={`text-sm font-bold ${isUsable ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-500 dark:text-gray-400'}`}>
                         {ec.currency || 'GBP'} {Number(ec.remaining_balance).toFixed(2)}
                       </p>
                     </div>
@@ -291,6 +301,7 @@ export default function ConsumerECardsPage() {
                       Detach from Subcard
                     </button>
                   ) : (
+                    isUsable &&
                     (ec.allow_family_subcard || ec.allow_friend_subcard) && (
                       <button
                         type="button"

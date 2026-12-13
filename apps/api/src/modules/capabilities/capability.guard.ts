@@ -38,6 +38,15 @@ export class CapabilityGuard implements CanActivate {
       return true
     }
 
+    // Consumer VCards are issued through a business and the consumer never buys
+    // a business plan. Editing their own card content and protecting it with a
+    // passcode must not require a business-plan capability. The card service
+    // still enforces ownership on every one of these routes.
+    const consumerOwnedCardCapabilities = new Set(['content', 'passwordAccess'])
+    if (roles.includes('CUSTOMER') && consumerOwnedCardCapabilities.has(key)) {
+      return true
+    }
+
     // Feature flags are enforced here. Numeric quotas are enforced by the
     // service that creates the resource, because only that service can count
     // the caller's current usage reliably (never trust `?used=` from a client).

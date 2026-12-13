@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Helmet } from 'react-helmet-async'
-import { adminService, type AdminQrAnalytics } from '../../../services/admin'
+import { adminService, type AdminQrAnalytics, type EngagementOverview } from '../../../services/admin'
 import { adminApi } from '../../../services/adminAuth'
 
 type Range = 'today' | '7d' | '30d' | '90d'
@@ -10,6 +10,7 @@ export default function AnalyticsPage() {
   const [stats, setStats] = useState<Record<string, unknown>>({})
   const [qrStats, setQrStats] = useState<AdminQrAnalytics | null>(null)
   const [campaignsCount, setCampaignsCount] = useState(0)
+  const [engagement, setEngagement] = useState<EngagementOverview | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -17,11 +18,13 @@ export default function AnalyticsPage() {
     setLoading(true)
     setError(null)
     try {
-      const [dashRes, qrRes, campRes] = await Promise.all([
+      const [dashRes, qrRes, campRes, engagementRes] = await Promise.all([
         adminService.getStats(r),
         adminService.getQrAnalytics().catch(() => null),
         adminApi.get('/admin/campaigns').then((res) => res.data).catch(() => ({ data: [] })),
+        adminService.getEngagementOverview().catch(() => null),
       ])
+      setEngagement(engagementRes)
       setStats((dashRes as unknown as Record<string, unknown>) || {})
       setQrStats(qrRes)
       const campList = Array.isArray(campRes?.data) ? campRes.data : Array.isArray(campRes) ? campRes : []
@@ -88,6 +91,29 @@ export default function AnalyticsPage() {
             <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
               <p className="text-xs text-gray-500">Active Campaigns</p>
               <p className="text-2xl font-bold text-blue-600 mt-1">{campaignsCount}</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
+              <p className="text-xs text-gray-500">Card Shares</p>
+              <p className="text-2xl font-bold text-blue-600 mt-1">{engagement?.shares ?? 0}</p>
+            </div>
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
+              <p className="text-xs text-gray-500">Exchanges</p>
+              <p className="text-2xl font-bold text-indigo-600 mt-1">{engagement?.exchanges ?? 0}</p>
+            </div>
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
+              <p className="text-xs text-gray-500">Pending Exchanges</p>
+              <p className="text-2xl font-bold text-amber-600 mt-1">{engagement?.pending_exchanges ?? 0}</p>
+            </div>
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
+              <p className="text-xs text-gray-500">Redemptions</p>
+              <p className="text-2xl font-bold text-emerald-600 mt-1">{engagement?.redemptions ?? 0}</p>
+            </div>
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
+              <p className="text-xs text-gray-500">Shareable Content</p>
+              <p className="text-2xl font-bold text-orange-600 mt-1">{engagement?.active_shareable_content ?? 0}</p>
             </div>
           </div>
 

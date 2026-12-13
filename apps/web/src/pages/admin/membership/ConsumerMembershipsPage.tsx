@@ -57,6 +57,19 @@ export default function ConsumerMembershipsPage() {
     void loadAll()
   }, [])
 
+  const variantText = (variant?: string | null) =>
+    variant === 'pro_plus' ? 'Pro+' : variant === 'pro' ? 'Pro' : 'Standard'
+
+  const updateTierIdentity = (patch: Partial<MembershipTierConfig>) => {
+    if (!tierModal) return
+    const next = { ...tierModal, ...patch }
+    if (next.group_key) {
+      const groupTitle = next.group_key.charAt(0).toUpperCase() + next.group_key.slice(1)
+      next.name = next.variant === 'standard' || !next.variant ? groupTitle : `${groupTitle} ${variantText(next.variant)}`
+    }
+    setTierModal(next)
+  }
+
   const saveTier = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!tierModal?.name?.trim()) {
@@ -66,6 +79,8 @@ export default function ConsumerMembershipsPage() {
     const payload: Partial<MembershipTierConfig> & { name: string } = {
       name: tierModal.name.trim(),
       slug: (tierModal.slug || tierModal.name).trim().toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      group_key: tierModal.group_key?.trim().toLowerCase() || undefined,
+      variant: tierModal.variant || 'standard',
       description: tierModal.description || '',
       family_card_limit: Number(tierModal.family_card_limit ?? 0),
       friend_card_limit: Number(tierModal.friend_card_limit ?? 0),
@@ -172,7 +187,7 @@ export default function ConsumerMembershipsPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <button
-            onClick={() => setTierModal({ name: '', family_card_limit: 1, friend_card_limit: 2, e_card_allowed: false, max_e_cards: 0, e_card_max_value: 0, display_order: tiers.length + 1, is_active: true })}
+            onClick={() => setTierModal({ name: '', group_key: '', variant: 'standard', family_card_limit: 1, friend_card_limit: 2, e_card_allowed: false, max_e_cards: 0, e_card_max_value: 0, display_order: tiers.length + 1, is_active: true })}
             className="px-3.5 py-2 rounded-lg bg-purple-600 text-white text-xs font-semibold hover:bg-purple-700"
           >
             + New Level
@@ -218,6 +233,8 @@ export default function ConsumerMembershipsPage() {
                   <tr className="text-gray-400 border-b border-gray-100 dark:border-gray-700 text-left">
                     <th className="py-2 px-2">Order</th>
                     <th className="py-2 px-2">Level Name</th>
+                    <th className="py-2 px-2">Group</th>
+                    <th className="py-2 px-2">Variant</th>
                     <th className="py-2 px-2">Family Limit</th>
                     <th className="py-2 px-2">Friend Limit</th>
                     <th className="py-2 px-2">eCard Eligibility</th>
@@ -233,6 +250,8 @@ export default function ConsumerMembershipsPage() {
                         <p className="font-semibold text-gray-900 dark:text-white">{t.name}</p>
                         <p className="text-xs text-gray-400">{t.slug}</p>
                       </td>
+                      <td className="py-2.5 px-2 capitalize">{t.group_key || '—'}</td>
+                      <td className="py-2.5 px-2">{variantText(t.variant)}</td>
                       <td className="py-2.5 px-2">{t.family_card_limit}</td>
                       <td className="py-2.5 px-2">{t.friend_card_limit}</td>
                       <td className="py-2.5 px-2">
@@ -339,7 +358,33 @@ export default function ConsumerMembershipsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setTierModal(null)}>
           <form onSubmit={saveTier} onClick={(e) => e.stopPropagation()} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 w-full max-w-md p-5 space-y-3 text-xs">
             <h3 className="text-sm font-bold text-gray-900 dark:text-white">{tierModal.id ? 'Edit Consumer Level' : 'Create Consumer Level'}</h3>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-xs text-gray-500 mb-1">Base level</label>
+                <input
+                  placeholder="e.g. bronze"
+                  aria-label="Base level"
+                  value={tierModal.group_key || ''}
+                  onChange={(e) => updateTierIdentity({ group_key: e.target.value })}
+                  className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-500 mb-1">Variant</label>
+                <select
+                  value={tierModal.variant || 'standard'}
+                  aria-label="Variant"
+                  onChange={(e) => updateTierIdentity({ variant: e.target.value as MembershipTierConfig['variant'] })}
+                  className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                >
+                  <option value="standard">Standard</option>
+                  <option value="pro">Pro</option>
+                  <option value="pro_plus">Pro+</option>
+                </select>
+              </div>
+            </div>
             <input required placeholder="Level Name (e.g. Gold)" value={tierModal.name || ''} onChange={(e) => setTierModal({ ...tierModal, name: e.target.value })} className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+            <p className="text-xs text-gray-400">Each base level can have one Standard, one Pro and one Pro+ variant.</p>
             <div className="grid grid-cols-3 gap-2">
               <div>
                 <label className="block text-xs text-gray-500 mb-1">Family Limit</label>

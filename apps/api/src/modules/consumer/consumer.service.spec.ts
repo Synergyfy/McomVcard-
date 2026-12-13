@@ -6,6 +6,7 @@ import { UsersService } from '../users/users.service'
 import { SubscriptionsService } from '../subscriptions/subscriptions.service'
 import { PlansService } from '../plans/plans.service'
 import { McomWalletService } from '../mcom/mcom-wallet.service'
+import { CapabilitiesService } from '../capabilities/capabilities.service'
 import { CacheService } from '../../lib/cache/cache.service'
 import { MailService } from '../mail/mail.service'
 import { Card } from '../cards/entities/card.entity'
@@ -33,6 +34,7 @@ import { Campaign } from '../campaigns/entities/campaign.entity'
 import { Offer } from '../campaigns/entities/offer.entity'
 import { Business } from '../businesses/entities/business.entity'
 import { ConsumerWishlistItem } from './entities/consumer-wishlist-item.entity'
+import { ConsumerCardIssuance } from './entities/consumer-card-issuance.entity'
 import { ProgressionRule } from './entities/progression-rule.entity'
 import { ConsumerProgressionEvent } from './entities/consumer-progression-event.entity'
 
@@ -119,6 +121,7 @@ describe('ConsumerService Friends & Family allowances', () => {
         { provide: UsersService, useValue: usersService },
         { provide: SubscriptionsService, useValue: {} },
         { provide: PlansService, useValue: {} },
+        { provide: CapabilitiesService, useValue: { resolveForUser: jest.fn().mockResolvedValue({ quotas: {} }), assertQuota: jest.fn() } },
         { provide: McomWalletService, useValue: {} },
         { provide: CacheService, useValue: cache },
         { provide: MailService, useValue: mail },
@@ -147,6 +150,7 @@ describe('ConsumerService Friends & Family allowances', () => {
         { provide: getRepositoryToken(Offer), useValue: makeRepo() },
         { provide: getRepositoryToken(Business), useValue: makeRepo() },
         { provide: getRepositoryToken(ConsumerWishlistItem), useValue: makeRepo() },
+        { provide: getRepositoryToken(ConsumerCardIssuance), useValue: makeRepo() },
         { provide: getRepositoryToken(ProgressionRule), useValue: progressionRulesRepo },
         { provide: getRepositoryToken(ConsumerProgressionEvent), useValue: progressionEventsRepo },
       ],

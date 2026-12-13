@@ -51,6 +51,7 @@ import { AdminNoticesController } from './admin-notices.controller'
 import { AdminSubcardsController } from './admin-subcards.controller'
 import { AdminComingSoonController } from './admin-coming-soon.controller'
 import { AdminQrController } from './admin-qr.controller'
+import { AdminEngagementController } from './admin-engagement.controller'
 import { EnquiriesModule } from '../enquiries/enquiries.module'
 import { FaqsModule } from '../faqs/faqs.module'
 import { EmailTemplatesModule } from '../email-templates/email-templates.module'
@@ -102,6 +103,7 @@ import { QrCode } from '../qr-codes/entities/qr-code.entity'
 import { Plan } from '../plans/entities/plan.entity'
 import { ShareableContent } from '../shares/entities/shareable-content.entity'
 import { ContactExchange } from '../shares/entities/contact-exchange.entity'
+import { Share } from '../shares/entities/share.entity'
 import { McomWebhookEvent } from '../mcom/webhooks/mcom-webhook-event.entity'
 
 @Module({
@@ -167,6 +169,7 @@ import { McomWebhookEvent } from '../mcom/webhooks/mcom-webhook-event.entity'
       Plan,
       ShareableContent,
       ContactExchange,
+      Share,
       McomWebhookEvent,
     ]),
   ],
@@ -212,6 +215,7 @@ import { McomWebhookEvent } from '../mcom/webhooks/mcom-webhook-event.entity'
     AdminSubcardsController,
     AdminComingSoonController,
     AdminQrController,
+    AdminEngagementController,
   ],
 })
 export class AdminModule {}

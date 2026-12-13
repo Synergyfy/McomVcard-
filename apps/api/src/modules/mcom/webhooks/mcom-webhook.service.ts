@@ -134,11 +134,16 @@ export class McomWebhookService {
   }
 
   private async applyEvent(dto: McomWebhookDto, manager: EntityManager): Promise<void> {
+    // Attribute the event to the Central Hub Solution user first (the payer on
+    // the ledger). `externalCustomerId` is our own reference and is only a
+    // fallback for deliveries that omit the CHS id.
     const user =
+      (dto.data.mcomUserId
+        ? await this.usersService.findByMcomUserId(dto.data.mcomUserId).catch(() => null)
+        : null) ??
       (dto.data.externalCustomerId
         ? await this.usersService.findById(dto.data.externalCustomerId).catch(() => null)
-        : null) ??
-      (dto.data.mcomUserId ? await this.usersService.findByMcomUserId(dto.data.mcomUserId) : null)
+        : null)
 
     if (!user) {
       // The account may not exist locally yet (user has never visited this

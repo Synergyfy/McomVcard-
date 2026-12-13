@@ -92,6 +92,13 @@ export function apiCentreControlsToConfigs(
   controls: VCardCentreControl[] | undefined,
 ): Record<string, CentreConfig> {
   const defaults = buildDefaultCentreConfigs()
+  // `buildDefaultCentreConfigs()` supplies authoring starter content for the
+  // Admin template builder. That content must never be rendered as if it were
+  // real customer data, so public and preview surfaces start empty and only
+  // apply settings that were actually saved on the card/template.
+  for (const centre of Object.values(defaults)) {
+    centre.items = []
+  }
   for (const control of controls ?? []) {
     const current = defaults[control.centre_id] ?? defaults.other
     const settings = (control.settings ?? {}) as Partial<CentreConfig>
@@ -100,6 +107,7 @@ export function apiCentreControlsToConfigs(
       ...settings,
       id: control.centre_id,
       enabled: control.enabled !== false && settings.enabled !== false,
+      items: Array.isArray(settings.items) ? settings.items : [],
     }
   }
   return defaults

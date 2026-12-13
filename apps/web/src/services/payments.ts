@@ -2,6 +2,7 @@ import api from './api'
 
 export interface WalletSummary {
   enabled: boolean
+  linked: boolean
   balance: number
   availableBalance: number
   currency: string

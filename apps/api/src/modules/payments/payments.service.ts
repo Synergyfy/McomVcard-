@@ -41,8 +41,13 @@ export class PaymentsService {
     private readonly mcomWallet: McomWalletService,
   ) {
     const solutionsUrl = (this.config.get<string>('MCOM_SOLUTIONS_URL') || 'http://localhost:3010').replace(/\/+$/, '')
+    const membershipUrl = this.config.get<string>('MCOM_MEMBERSHIP_URL') || ''
+    const derivedWalletUrl = membershipUrl.replace(/\/dashboard\/memberships\/?$/, '/dashboard/wallet')
     this.topUpUrl =
-      this.config.get<string>('mcom.walletTopUpUrl') || `${solutionsUrl}/dashboard/wallet`
+      this.config.get<string>('mcom.walletTopUpUrl') ||
+      (derivedWalletUrl && derivedWalletUrl !== membershipUrl
+        ? derivedWalletUrl
+        : `${solutionsUrl}/dashboard/wallet`)
   }
 
   /** The payer's centralized wallet balance plus the Central Hub top-up link. */

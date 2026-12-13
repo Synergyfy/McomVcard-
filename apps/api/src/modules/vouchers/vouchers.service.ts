@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import * as crypto from 'crypto'
-import { DataSource, In, Repository } from 'typeorm'
+import { DataSource, In, Not, Repository } from 'typeorm'
 import { VoucherVendor } from './entities/voucher-vendor.entity'
 import { Voucher } from './entities/voucher.entity'
 import { VoucherTransaction } from './entities/voucher-transaction.entity'
@@ -28,6 +28,10 @@ import { ApiResponse } from '../../lib/utils/api-response'
 import { RedeemableItemResponseDto } from './dto/redeemable-item-response.dto'
 import { Business } from '../businesses/entities/business.entity'
 import { ChildCard } from '../child-cards/entities/child-card.entity'
+import { Membership } from '../memberships/entities/membership.entity'
+import { MembershipTier } from '../memberships/entities/membership-tier.entity'
+import { findDefaultTier, findTierByIdentity, isMembershipActive } from '../memberships/utils/tier-resolver'
+import { User } from '../users/entities/user.entity'
 import { UserResponseDto } from '../../lib/utils/dto/user-response.dto'
 
 export type VoucherActor = UserResponseDto & { roles?: string[] }
@@ -63,6 +67,75 @@ export class VouchersService {
 
   private actorId(actor: VoucherActor | string): string {
     return typeof actor === 'string' ? actor : actor.id
+  }
+
+  /**
+   * Enforce the consumer's VCard level eCard allowance before an eCard is
+   * assigned to them (direct issuance or self-claim). Admin tiers define
+   * `e_card_allowed`, `max_e_cards` and `e_card_max_value`; this is the
+   * server-side counterpart to the chips shown on /c/progress.
+   */
+  async assertConsumerECardAllowance(userId: string, faceValue: number): Promise<void> {
+    if (!userId) return
+    const userRepo = this.dataSource.getRepository(User)
+    const user = await userRepo.findOne({
+      where: { id: userId },
+      select: ['id', 'mcomMembershipLevel', 'mcomMembershipTier'],
+    })
+
+    let tier: MembershipTier | null = null
+    try {
+      const membership = await this.dataSource.getRepository(Membership).findOne({
+        where: { userId, status: 'active' },
+        relations: { tier: true },
+        order: { startedAt: 'DESC' },
+      })
+      tier = isMembershipActive(membership) ? (membership?.tier ?? null) : null
+    } catch {
+      tier = null
+    }
+
+    if (!tier) {
+      tier = await findTierByIdentity(
+        this.dataSource.getRepository(MembershipTier),
+        user?.mcomMembershipLevel,
+        user?.mcomMembershipTier,
+      )
+    }
+
+    // Consumers enter through a business and may not have an explicit
+    // membership row yet; apply the Admin-defined entry level so the eCard
+    // allowance is never silently unbounded.
+    if (!tier) {
+      tier = await findDefaultTier(this.dataSource.getRepository(MembershipTier))
+    }
+
+    // No configured level means no configured cap; do not invent one here.
+    if (!tier) return
+
+    if (tier.eCardAllowed === false) {
+      throw new ForbiddenException(`Your ${tier.name} VCard level does not include eCards`)
+    }
+
+    if (tier.eCardMaxValue != null && Number(faceValue) > Number(tier.eCardMaxValue)) {
+      throw new BadRequestException(
+        `This eCard value exceeds the ${tier.name} level limit of ${Number(tier.eCardMaxValue).toFixed(2)}`,
+      )
+    }
+
+    if (tier.maxECards != null && Number(tier.maxECards) >= 0) {
+      const activeCount = await this.vouchersRepo.count({
+        where: {
+          assignedToUserId: userId,
+          status: Not(In(['REDEEMED', 'EXPIRED', 'CANCELLED'])),
+        },
+      })
+      if (activeCount >= Number(tier.maxECards)) {
+        throw new ForbiddenException(
+          `Your ${tier.name} VCard level allows at most ${tier.maxECards} active eCards`,
+        )
+      }
+    }
   }
 
   private async getOwnedBusinessIds(userId: string): Promise<string[]> {
@@ -244,6 +317,10 @@ export class VouchersService {
 
     const isPreAssigned = Boolean(dto.assigned_to_user_id)
 
+    if (dto.assigned_to_user_id) {
+      await this.assertConsumerECardAllowance(dto.assigned_to_user_id, Number(dto.value))
+    }
+
     const saved = await this.dataSource.transaction(async (manager) => {
       const voucher = await manager.save(
         this.vouchersRepo.create({
@@ -359,6 +436,13 @@ export class VouchersService {
 
   async claimVoucher(userId: string, id: string, idempotencyKey?: string) {
     const cleanKey = idempotencyKey?.trim() || null
+
+    // Enforce the consumer's level allowance before claiming. Re-checked
+    // against the persisted status count, not a client-supplied number.
+    const claimable = await this.vouchersRepo.findOne({ where: { id }, select: ['id', 'value'] })
+    if (claimable) {
+      await this.assertConsumerECardAllowance(userId, Number(claimable.value ?? 0))
+    }
 
     try {
       await this.dataSource.transaction(async (manager) => {

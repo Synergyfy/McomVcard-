@@ -456,7 +456,10 @@ describe('McomPackagesService', () => {
         paymentIntentId: 'pi_123',
       })
 
-      expect(payMock.confirmCharge).toHaveBeenCalledWith('charge-1', { paymentIntentId: 'pi_123' })
+      expect(payMock.confirmCharge).toHaveBeenCalledWith('charge-1', {
+        mcomUserId: 'mcom-1',
+        paymentIntentId: 'pi_123',
+      })
       expect(result.canAccessVcard).toBe(true)
     })
 
@@ -471,7 +474,10 @@ describe('McomPackagesService', () => {
         orderId: '5O1',
       })
 
-      expect(payMock.confirmCharge).toHaveBeenCalledWith('charge-1', { orderId: '5O1' })
+      expect(payMock.confirmCharge).toHaveBeenCalledWith('charge-1', {
+        mcomUserId: 'mcom-1',
+        orderId: '5O1',
+      })
       expect(result.canAccessVcard).toBe(true)
     })
   })

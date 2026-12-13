@@ -93,6 +93,8 @@ const SupportCenterPage = lazy(() => import('../pages/admin/support/SupportCente
 const GamificationPage = lazy(() => import('../pages/admin/gamification/GamificationPage'))
 const SubcardsPage = lazy(() => import('../pages/admin/subcards/SubcardsPage'))
 const ECardsPage = lazy(() => import('../pages/admin/ecards/ECardsPage'))
+const EngagementPage = lazy(() => import('../pages/admin/engagement/EngagementPage'))
+const ShareableContentPage = lazy(() => import('../pages/admin/shareable-content/ShareableContentPage'))
 const ComingSoonManagerPage = lazy(() => import('../pages/admin/integrations/ComingSoonManagerPage'))
 const ConnectedPlatformsPage = lazy(() => import('../pages/admin/integrations/ConnectedPlatformsPage'))
 const IntegrationActivityPage = lazy(() => import('../pages/admin/integrations/IntegrationActivityPage'))
@@ -142,6 +144,8 @@ export const adminRouteElements = (
         <Route path="/admin/subcards" element={<SubcardsPage />} />
         <Route path="/admin/ecards" element={<ECardsPage />} />
         <Route path="/admin/vouchers" element={<ECardsPage />} />
+        <Route path="/admin/engagement" element={<EngagementPage />} />
+        <Route path="/admin/shareable-content" element={<ShareableContentPage />} />
         <Route path="/admin/membership/upgrades" element={<Navigate to="/admin/membership/pricing?section=upgrades" replace />} />
         <Route path="/admin/membership/promotions" element={<Navigate to="/admin/membership/pricing?section=promotions" replace />} />
         <Route path="/admin/membership/settings" element={<Navigate to="/admin/membership/pricing?section=settings" replace />} />

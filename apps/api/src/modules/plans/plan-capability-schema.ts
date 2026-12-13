@@ -36,6 +36,7 @@ export const PLAN_CAPABILITY_SCHEMA: PlanCapabilitySchema = {
     { key: 'maxBusinessCards', label: 'Business cards', description: 'Business cards the business can create.', placeholder: 25, unlimited: true, audience: 'business' },
     { key: 'maxFriendsFamily', label: 'Friends & Family', description: 'Friends & Family allocations each member can use.', placeholder: 10, unlimited: true, audience: 'business' },
     { key: 'maxAdditionalCards', label: 'Additional cards', description: 'Extra cards the business can issue on top of the plan.', placeholder: 2, unlimited: true, audience: 'business' },
+    { key: 'maxConsumerCardsIssued', label: 'Consumer VCards issued', description: 'Consumer VCards this business can issue to customers.', placeholder: 50, unlimited: true, audience: 'business' },
   ],
   featureFlags: [
     { key: 'advancedAnalytics', label: 'Analytics', description: 'Access the business analytics dashboard.', audience: 'business' },

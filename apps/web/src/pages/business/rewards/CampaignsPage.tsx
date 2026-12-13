@@ -93,9 +93,9 @@ export default function CampaignsPage() {
                             </div>
 
                             <div className="flex gap-2 mt-3">
-                                {c.status === 'paused' && <button onClick={() => handleToggleStatus(c)} className="flex-1 py-2.5 min-h-[44px] rounded-xl bg-emerald-500 text-white text-xs font-bold">Resume</button>}
+                                {c.status === 'paused' && <button onClick={() => handleToggleStatus(c)} className="flex-1 py-2.5 min-h-[44px] rounded-xl bg-emerald-700 text-white text-xs font-bold">Resume</button>}
                                 {c.status === 'active' && <button onClick={() => handleToggleStatus(c)} className="flex-1 py-2.5 min-h-[44px] rounded-xl bg-amber-500 text-white text-xs font-bold">Pause</button>}
-                                {(c.status === 'draft' || c.status === 'ended') && <button onClick={() => handleToggleStatus(c)} className="flex-1 py-2.5 min-h-[44px] rounded-xl bg-emerald-500 text-white text-xs font-bold">Activate</button>}
+                                {(c.status === 'draft' || c.status === 'ended') && <button onClick={() => handleToggleStatus(c)} className="flex-1 py-2.5 min-h-[44px] rounded-xl bg-emerald-700 text-white text-xs font-bold">Activate</button>}
                             </div>
                         </div>
                     ))}

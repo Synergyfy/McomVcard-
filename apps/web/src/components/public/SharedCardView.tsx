@@ -25,41 +25,157 @@ interface SectionDef {
 
 const CONTENT_META_KEYS = new Set(['order', 'centre', 'blocks', 'layout', 'face', 'fontSize', 'locked', 'blocksAllowed'])
 
-function contentRows(content: Record<string, unknown>): { label: string; value: string }[] {
-    const rows: { label: string; value: string }[] = []
+/**
+ * Config-only fields are never rendered as visitor-facing copy. The Share and
+ * QR sections are shown by dedicated UI (top share bar / card QR), so their
+ * builder settings must not leak into the public section list.
+ */
+const CONFIG_ONLY_KEYS = new Set([
+    'shareLabel',
+    'downloadLabel',
+    'qrMode',
+    'qrSize',
+    'qrType',
+    'heading',
+    'qrPosition',
+    'qrDestination',
+    'qrDynamic',
+    'qrImage',
+    'qrColor',
+    'qrBgColor',
+    'qrLogo',
+    'qrStyle',
+    'button',
+    'buttonLabel',
+    'buttonUrl',
+    'url',
+])
 
-    const pushValue = (label: string, value: unknown) => {
-        if (typeof value === 'string' && value.trim()) rows.push({ label, value: value.trim() })
-        else if (typeof value === 'number') rows.push({ label, value: String(value) })
-        else if (Array.isArray(value)) {
-            value.forEach((item, index) => {
-                if (typeof item === 'string') pushValue(`${label} ${index + 1}`, item)
-                else if (item && typeof item === 'object') {
-                    Object.entries(item as Record<string, unknown>).forEach(([key, nested]) => {
-                        if (!CONTENT_META_KEYS.has(key)) pushValue(key, nested)
-                    })
-                }
+const FIELD_LABELS: Record<string, string> = {
+    name: 'Name',
+    designation: 'Designation',
+    description: 'About',
+    label: 'Label',
+    value: 'Value',
+    title: 'Title',
+    email: 'Email',
+    phone: 'Phone',
+    location: 'Location',
+    website: 'Website',
+    address: 'Address',
+    price: 'Price',
+    company: 'Company',
+}
+
+function humanLabel(key: string): string {
+    if (FIELD_LABELS[key]) return FIELD_LABELS[key]
+    const spaced = key
+        .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+        .replace(/[_-]+/g, ' ')
+        .trim()
+    return spaced ? spaced.charAt(0).toUpperCase() + spaced.slice(1) : key
+}
+
+function asText(value: unknown): string | null {
+    if (typeof value === 'string' && value.trim()) return value.trim()
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value)
+    return null
+}
+
+type ContentIcon = 'phone' | 'email' | 'location' | 'share'
+
+function contactIcon(type: string | null | undefined): ContentIcon | undefined {
+    const value = String(type || '').toLowerCase()
+    if (value.includes('phone') || value.includes('mobile') || value.includes('tel')) return 'phone'
+    if (value.includes('mail') || value.includes('email')) return 'email'
+    if (value.includes('location') || value.includes('address') || value.includes('map')) return 'location'
+    if (value.includes('website') || value.includes('web') || value.includes('link')) return 'share'
+    return undefined
+}
+
+interface ContentRow {
+    title: string
+    desc?: string
+    value?: string
+    icon?: ContentIcon
+    href?: string
+}
+
+/**
+ * Turn a builder section's `values`/`items` into visitor-friendly rows. The
+ * builder stores internal field keys; rendering those keys directly (the old
+ * behaviour) leaked strings like "shareLabel" and "qrMode" onto public cards.
+ */
+function contentRows(schemaId: string, content: Record<string, unknown>): ContentRow[] {
+    const schema = String(schemaId || '').toLowerCase()
+    if (schema === 'share' || schema === 'qr' || schema === 'social') return []
+
+    const valuesRaw = content && typeof content.values === 'object' ? content.values : {}
+    const itemsRaw = content && typeof content.items === 'object' ? content.items : {}
+    const values = (valuesRaw || {}) as Record<string, unknown>
+    const items = (itemsRaw || {}) as Record<string, unknown>
+    const rows: ContentRow[] = []
+
+    // Contact cards: { type, label, value }
+    if (Array.isArray(items.cards)) {
+        for (const card of items.cards) {
+            if (!card || typeof card !== 'object') continue
+            const entry = card as Record<string, unknown>
+            const value = asText(entry.value)
+            if (!value) continue
+            const label = asText(entry.label) ?? asText(entry.type)
+            const icon = contactIcon(label ?? asText(entry.type))
+            const href =
+                icon === 'email'
+                    ? `mailto:${value}`
+                    : icon === 'phone'
+                      ? `tel:${value.replace(/\s+/g, '')}`
+                      : icon === 'share'
+                        ? value
+                        : undefined
+            rows.push({ title: value, desc: label ?? undefined, icon, href })
+        }
+    }
+
+    // Service / product / benefit cards: { icon, title, description, price }
+    if (Array.isArray(items.items)) {
+        for (const item of items.items) {
+            if (!item || typeof item !== 'object') continue
+            const entry = item as Record<string, unknown>
+            const title = asText(entry.title) ?? asText(entry.name)
+            const desc = asText(entry.description) ?? asText(entry.summary)
+            const value = asText(entry.price) ?? asText(entry.value)
+            if (!title && !desc) continue
+            rows.push({ title: title ?? 'Details', desc: desc ?? undefined, value: value ?? undefined })
+        }
+    }
+
+    // Profile values are rendered once, without repeating the label "name".
+    if (schema === 'profile') {
+        const name = asText(values.name)
+        const designation = asText(values.designation)
+        const description = asText(values.description)
+        if (name || designation || description) {
+            rows.push({
+                title: name ?? 'Member',
+                desc: [designation, description].filter(Boolean).join(' · ') || undefined,
             })
         }
     }
 
-    const source = content && typeof content.values === 'object'
-        ? { ...(content.values as Record<string, unknown>), ...(content.items as Record<string, unknown> || {}) }
-        : content
-
-    Object.entries(source || {}).forEach(([key, value]) => {
-        if (CONTENT_META_KEYS.has(key)) return
-        if (value && typeof value === 'object' && !Array.isArray(value) && !(key in (content.values as object || {}))) {
-            Object.entries(value as Record<string, unknown>).forEach(([nestedKey, nested]) => {
-                if (!CONTENT_META_KEYS.has(nestedKey)) pushValue(nestedKey, nested)
-            })
-        } else {
-            pushValue(key, value)
-        }
-    })
+    // Remaining scalar values, using human labels.
+    for (const [key, raw] of Object.entries(values)) {
+        if (CONTENT_META_KEYS.has(key) || CONFIG_ONLY_KEYS.has(key)) continue
+        if (schema === 'profile' && ['name', 'designation', 'description'].includes(key)) continue
+        if (raw && typeof raw === 'object') continue
+        const value = asText(raw)
+        if (!value) continue
+        rows.push({ title: humanLabel(key), value })
+    }
 
     return rows
 }
+
 
 const SECTION_KEYS: ProtectedSectionKey[] = ['services', 'appointments', 'wallet', 'rewards', 'exchange', 'redeem', 'offers']
 
@@ -133,18 +249,34 @@ export default function SharedCardView({ profile, protection, socialLinks = [] }
     const sections: SectionDef[] = effectiveRawSections
         .filter((section) => section.enabled !== false)
         .sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0))
-        .map((section) => {
+        .map((section): SectionDef | null => {
             const key = sectionKeyFor(section.schema_id)
-            const rows = contentRows(section.content || {})
+            const rows = contentRows(section.schema_id, section.content || {})
+            const isProtected = Boolean(enabled && protection.protectedSections[key])
+            // Empty sections are noise, but a protected section must survive so
+            // the passcode gate still has something to gate.
+            if (!rows.length && !isProtected) return null
             return {
                 key,
                 ...SECTION_STYLES[key],
                 title: section.name,
-                content: rows.length
-                    ? rows.map((row, index) => <Row key={`${row.label}-${index}`} title={row.label} desc="" value={row.value} />)
-                    : <p className="text-sm text-gray-500 dark:text-gray-400">No details added yet.</p>,
+                content: rows.length ? (
+                    <>
+                        {rows.map((row, index) => (
+                            <Row
+                                key={`${row.title}-${index}`}
+                                title={row.title}
+                                desc={row.desc}
+                                value={row.value}
+                                icon={row.icon}
+                                href={row.href}
+                            />
+                        ))}
+                    </>
+                ) : null,
             }
         })
+        .filter((section): section is SectionDef => section !== null)
 
     const alwaysSections = expired
         ? []

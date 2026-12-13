@@ -4,6 +4,7 @@ import { DataSource, In, IsNull, Repository } from 'typeorm'
 import { UsersService } from '../users/users.service'
 import { User } from '../users/entities/user.entity'
 import { MembershipTier } from '../memberships/entities/membership-tier.entity'
+import { findDefaultTier, findTierByIdentity, isMembershipActive } from '../memberships/utils/tier-resolver'
 import { FamilyInvitation } from './entities/family-invitation.entity'
 import { CreateFamilyInvitationDto } from './dto/family-invitation.dto'
 import { randomBytes } from 'crypto'
@@ -32,10 +33,12 @@ import { Campaign, CampaignStatus } from '../campaigns/entities/campaign.entity'
 import { Offer } from '../campaigns/entities/offer.entity'
 import { Business } from '../businesses/entities/business.entity'
 import { McomWalletService } from '../mcom/mcom-wallet.service'
+import { CapabilitiesService } from '../capabilities/capabilities.service'
 import { CacheService } from '../../lib/cache/cache.service'
 import { MailService } from '../mail/mail.service'
 import { escapeHtml } from '../mail/html-escape.util'
 import { ConsumerWishlistItem } from './entities/consumer-wishlist-item.entity'
+import { ConsumerCardIssuance } from './entities/consumer-card-issuance.entity'
 import { ProgressionRule } from './entities/progression-rule.entity'
 import { ConsumerProgressionEvent } from './entities/consumer-progression-event.entity'
 import {
@@ -79,10 +82,12 @@ export class ConsumerService {
     private readonly usersService: UsersService,
     private readonly subscriptionsService: SubscriptionsService,
     private readonly plansService: PlansService,
+    private readonly capabilities: CapabilitiesService,
     private readonly mcomWallet: McomWalletService,
     private readonly cache: CacheService,
     private readonly mail: MailService,
     @InjectRepository(Card) private readonly cardsRepo: Repository<Card>,
+    @InjectRepository(ConsumerCardIssuance) private readonly cardIssuancesRepo: Repository<ConsumerCardIssuance>,
     @InjectRepository(CardSection) private readonly cardSectionsRepo: Repository<CardSection>,
     @InjectRepository(CardCentreControl) private readonly cardCentreControlsRepo: Repository<CardCentreControl>,
     @InjectRepository(Template) private readonly templatesRepo: Repository<Template>,
@@ -200,7 +205,7 @@ export class ConsumerService {
       this.getProgression(userId).catch(() => null),
     ])
 
-    const activeMembership = memberships.find((m) => m.status === 'active') ?? memberships[0] ?? null
+    const activeMembership = memberships.find((m) => isMembershipActive(m)) ?? null
     const plan = subscription?.plan ?? null
     const primary = cards[0] ?? null
     const familyMembers = childCards.filter(
@@ -219,11 +224,16 @@ export class ConsumerService {
       plan?.name ??
       activeMembership?.tier?.name ??
       user.mcomMembershipLevel ??
+      entitlements.membershipLevel ??
       (user.mcomMembershipTier ? `MCOM ${user.mcomMembershipTier}` : 'No membership')
     const membershipStatus =
       subscription?.status ??
       activeMembership?.status ??
-      (user.mcomMembershipStatus ? user.mcomMembershipStatus : user.mcomCanAccessVcard ? 'active' : 'Not assigned')
+      (user.mcomMembershipStatus
+        ? user.mcomMembershipStatus
+        : entitlements.membershipLevel
+          ? 'active'
+          : user.mcomCanAccessVcard ? 'active' : 'Not assigned')
 
     const cardId = primary?.slug ?? primary?.urlSlug ?? ''
     const businessName = primary?.business?.name ?? user.companyName ?? ''
@@ -241,7 +251,7 @@ export class ConsumerService {
       centralUserId: user.mcomUserId ?? '',
       membership: membershipName,
       membershipStatus: String(membershipStatus).charAt(0).toUpperCase() + String(membershipStatus).slice(1),
-      vcardStatus: user.mcomCanAccessVcard ? 'Active' : 'Inactive',
+      vcardStatus: primary && primary.status === 'active' ? 'Active' : user.mcomCanAccessVcard ? 'Active' : 'Inactive',
       cardStatus: primary ? String(primary.status).charAt(0).toUpperCase() + String(primary.status).slice(1) : 'No card',
       additionalEntitlements,
       familyCardLimit: familyQuota,
@@ -320,12 +330,18 @@ export class ConsumerService {
    * account. This is the customer-safe alternative to the business-only
    * /cards/claim endpoint and powers invite links (?card=<slug>).
    */
-  async claimCard(userId: string, dto: ConsumerClaimCardDto) {
+  async claimCard(userId: string, dto: ConsumerClaimCardDto, options?: { skipQuota?: boolean }) {
     let source: Card | null = null
     let template: Template | null = null
 
     if (dto.card_id) {
-      source = await this.cardsRepo.findOne({ where: [{ id: dto.card_id }, { slug: dto.card_id }] })
+      // A card id can arrive as a UUID (normal) or as a public slug/invite
+      // code. Querying `id` with a slug makes Postgres throw a uuid cast
+      // error, so branch before touching the UUID column.
+      const looksLikeUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(dto.card_id)
+      source = looksLikeUuid
+        ? await this.cardsRepo.findOne({ where: { id: dto.card_id } })
+        : await this.cardsRepo.findOne({ where: [{ slug: dto.card_id }, { urlSlug: dto.card_id }] })
       if (!source) throw new NotFoundException('Card not found')
       if (source.status !== 'active') {
         throw new BadRequestException('This card is not active and cannot be claimed')
@@ -346,6 +362,9 @@ export class ConsumerService {
       if (template.status !== 'published') {
         throw new BadRequestException('This template is not published')
       }
+      if (dto.business_id && template.isConsumer === false) {
+        throw new BadRequestException('Consumer cards must use a published consumer template')
+      }
     }
 
     if (!source && !template) throw new NotFoundException('Card not found')
@@ -359,11 +378,13 @@ export class ConsumerService {
       )
     }
 
+    let issuingBusiness: Business | null = null
     if (businessId) {
       const biz = await this.businessesRepo.findOne({ where: { id: businessId } })
       if (!biz || biz.status !== 'active') {
         throw new BadRequestException('Issuing business is not active or does not exist')
       }
+      issuingBusiness = biz
     }
 
     const name = source?.name ?? template?.name ?? 'My MCOM card'
@@ -380,6 +401,11 @@ export class ConsumerService {
       await this.materializeClaimedContent(existing.id, source?.id ?? null, templateId)
       return this.mapCard(existing)
     }
+
+    if (issuingBusiness && !options?.skipQuota) {
+      await this.assertConsumerIssuanceQuota(issuingBusiness)
+    }
+
     const card = await this.cardsRepo.save(
       this.cardsRepo.create({
         ownerId: userId,
@@ -404,6 +430,109 @@ export class ConsumerService {
 
     await this.invalidate(userId)
     return this.mapCard(await this.cardsRepo.findOne({ where: { id: card.id }, relations: { business: true, template: true } }) as Card)
+  }
+
+  private async loadClaimableIssuance(userId: string, token: string) {
+    const issuance = await this.cardIssuancesRepo.findOne({ where: { token } })
+    if (!issuance) throw new NotFoundException('Card invitation not found')
+    if (issuance.status !== 'pending') {
+      throw new BadRequestException('This card invitation is no longer active')
+    }
+    if (issuance.expiresAt.getTime() <= Date.now()) {
+      issuance.status = 'expired'
+      await this.cardIssuancesRepo.save(issuance).catch(() => undefined)
+      throw new BadRequestException('This card invitation has expired')
+    }
+
+    const user = await this.requireUser(userId)
+    if (String(user.email).trim().toLowerCase() !== String(issuance.email).trim().toLowerCase()) {
+      throw new ForbiddenException('This invitation was issued to a different email address')
+    }
+    return { issuance, user }
+  }
+
+  /** Authenticated claim-page details for a business-issued card invitation. */
+  async getCardIssuance(userId: string, token: string) {
+    const { issuance } = await this.loadClaimableIssuance(userId, token)
+    const [business, template] = await Promise.all([
+      this.businessesRepo.findOne({ where: { id: issuance.businessId } }),
+      issuance.templateId ? this.templatesRepo.findOne({ where: { id: issuance.templateId } }) : null,
+    ])
+    return {
+      id: issuance.id,
+      email: issuance.email,
+      status: issuance.status,
+      expires_at: issuance.expiresAt,
+      can_claim: true,
+      business: business ? { id: business.id, name: business.name, slug: business.slug } : null,
+      template: template ? { id: template.id, name: template.name } : null,
+    }
+  }
+
+  /**
+   * Claim a business-issued Consumer VCard. The pending issuance reserved a
+   * slot when it was created, so the claim skips the quota check (otherwise it
+   * would count itself and reject the last available slot).
+   */
+  async claimCardIssuance(userId: string, token: string) {
+    const { issuance } = await this.loadClaimableIssuance(userId, token)
+    const card = await this.claimCard(
+      userId,
+      { template_id: issuance.templateId ?? undefined, business_id: issuance.businessId },
+      { skipQuota: true },
+    )
+
+    issuance.status = 'claimed'
+    issuance.claimedByUserId = userId
+    issuance.claimedCardId = card.id
+    await this.cardIssuancesRepo.save(issuance)
+    await this.invalidate(userId)
+
+    return { card, issuance: this.serializeCardIssuance(issuance) }
+  }
+
+  private serializeCardIssuance(issuance: ConsumerCardIssuance) {
+    const base = String(process.env.WEB_PUBLIC_URL || process.env.API_PUBLIC_URL || 'http://localhost:9023')
+      .replace(/\/+$/, '')
+      .replace(/\/api$/, '')
+    return {
+      id: issuance.id,
+      business_id: issuance.businessId,
+      email: issuance.email,
+      template_id: issuance.templateId,
+      status: issuance.status,
+      claim_url: `${base}/claim-card/${issuance.token}`,
+      expires_at: issuance.expiresAt,
+      claimed_by_user_id: issuance.claimedByUserId,
+      claimed_card_id: issuance.claimedCardId,
+      created_at: issuance.createdAt,
+      updated_at: issuance.updatedAt,
+    }
+  }
+
+  /**
+   * Enforce the business plan's consumer-card issuance quota. The Admin plan
+   * capability `maxConsumerCardsIssued` is authoritative; when an older plan
+   * predates the key, a conservative default applies so issuance can never be
+   * unbounded by accident.
+   */
+  private async assertConsumerIssuanceQuota(business: Business): Promise<void> {
+    const resolved = await this.capabilities.resolveForUser(business.ownerId).catch(() => null)
+    const configured = resolved?.quotas?.maxConsumerCardsIssued
+    const limit = typeof configured === 'number' ? configured : 50
+    if (limit < 0) return
+
+    const issued = await this.cardsRepo.count({
+      where: [
+        { issuedByBusinessId: business.id, audience: CardAudience.CONSUMER },
+        { businessId: business.id, audience: CardAudience.CONSUMER },
+      ],
+    })
+    if (issued >= limit) {
+      throw new ForbiddenException(
+        `This business has reached its consumer VCard issuance limit (${limit}). Ask MCOM Support to increase the plan allowance.`,
+      )
+    }
   }
 
   /**
@@ -758,7 +887,7 @@ export class ConsumerService {
       this.computeProgressionMetrics(userId),
     ])
 
-    const activeMembership = memberships.find((m) => m.status === 'active') ?? memberships[0] ?? null
+    const activeMembership = memberships.find((m) => isMembershipActive(m)) ?? null
     let currentTier: MembershipTier | null = activeMembership?.tier ?? null
     if (!currentTier && user.mcomMembershipLevel) {
       currentTier = tiers.find((t) => t.name.toLowerCase() === user.mcomMembershipLevel!.toLowerCase()) ?? null
@@ -796,6 +925,8 @@ export class ConsumerService {
             id: currentTier.id,
             name: currentTier.name,
             slug: currentTier.slug,
+            group_key: currentTier.groupKey,
+            variant: currentTier.variant,
             family_card_limit: currentTier.familyCardLimit,
             friend_card_limit: currentTier.friendCardLimit,
             e_card_allowed: currentTier.eCardAllowed,
@@ -814,6 +945,8 @@ export class ConsumerService {
         id: t.id,
         name: t.name,
         slug: t.slug,
+        group_key: t.groupKey,
+        variant: t.variant,
         display_order: t.displayOrder ?? t.sortOrder,
         family_card_limit: t.familyCardLimit,
         friend_card_limit: t.friendCardLimit,
@@ -991,9 +1124,37 @@ export class ConsumerService {
       this.membershipsRepo.find({ where: { userId }, relations: { tier: true }, order: { createdAt: 'DESC' } }),
     ])
 
+    let tier: MembershipTier | null = memberships.find((m) => isMembershipActive(m))?.tier ?? null
+    if (!tier) {
+      tier = await findTierByIdentity(
+        this.membershipTiersRepo,
+        user.mcomMembershipLevel,
+        user.mcomMembershipTier,
+      )
+    }
+    if (!tier) tier = await findDefaultTier(this.membershipTiersRepo)
+
     return {
       active: subscription ? this.mapPlan(subscription.plan, subscription) : null,
-      tier: memberships.find((m) => m.status === 'active')?.tier ?? memberships[0]?.tier ?? null,
+      tier: tier
+        ? {
+            id: tier.id,
+            name: tier.name,
+            slug: tier.slug,
+            group_key: tier.groupKey,
+            variant: tier.variant,
+            description: tier.description,
+            discount_type: tier.discountType,
+            discount_value: tier.discountValue,
+            family_card_limit: tier.familyCardLimit,
+            friend_card_limit: tier.friendCardLimit,
+            e_card_allowed: tier.eCardAllowed,
+            max_e_cards: tier.maxECards,
+            e_card_max_value: tier.eCardMaxValue,
+            display_order: tier.displayOrder ?? tier.sortOrder,
+            is_active: tier.isActive,
+          }
+        : null,
       history: memberships.map((m) => ({
         id: m.id,
         state: m.tier?.name ?? user.mcomMembershipLevel ?? 'Membership',
@@ -1548,16 +1709,23 @@ export class ConsumerService {
       order: { createdAt: 'DESC' },
     })
 
-    let tier: MembershipTier | null = list.find((membership) => membership.status === 'active')?.tier ?? list[0]?.tier ?? null
+    let tier: MembershipTier | null = list.find((membership) => isMembershipActive(membership))?.tier ?? null
 
     if (!tier) {
-      const level = String(user.mcomMembershipLevel ?? user.mcomMembershipTier ?? '').trim()
-      if (level) {
-        tier = await this.membershipTiersRepo
-          .createQueryBuilder('tier')
-          .where('LOWER(tier.name) = LOWER(:level)', { level })
-          .getOne()
-      }
+      // Central Hub sends level and variant separately (e.g. Gold + Pro), so
+      // resolve the explicit group/variant before falling back to a name match.
+      tier = await findTierByIdentity(
+        this.membershipTiersRepo,
+        user.mcomMembershipLevel,
+        user.mcomMembershipTier,
+      )
+    }
+
+    // Consumers enter through a business and never buy a plan. When Central has
+    // not assigned a level yet, the Admin-defined entry tier is their base level
+    // (so the wallet, subcards and eCard allowance are not silently zero).
+    if (!tier) {
+      tier = await findDefaultTier(this.membershipTiersRepo)
     }
 
     const familyDefault = tier?.familyCardLimit ?? 0
@@ -1587,8 +1755,12 @@ export class ConsumerService {
     const live = pending.filter(
       (invitation) => invitation.id !== excludeInvitationId && invitation.expiresAt.getTime() > Date.now(),
     )
-    const familyMembers = links.filter((link) => String(link.relationship ?? '').toLowerCase() !== 'friend').length
-    const friendMembers = links.filter((link) => String(link.relationship ?? '').toLowerCase() === 'friend').length
+    const familyMembers = links.filter(
+      (link) => (link.relationshipType ?? (String(link.relationship ?? '').toLowerCase() === 'friend' ? 'FRIEND' : 'FAMILY')) === 'FAMILY',
+    ).length
+    const friendMembers = links.filter(
+      (link) => (link.relationshipType ?? (String(link.relationship ?? '').toLowerCase() === 'friend' ? 'FRIEND' : 'FAMILY')) === 'FRIEND',
+    ).length
     const familyPending = live.filter((invitation) => invitation.kind !== 'Friend').length
     const friendPending = live.filter((invitation) => invitation.kind === 'Friend').length
 
@@ -1822,6 +1994,13 @@ export class ConsumerService {
             canUseWallet: !isFriend,
             canManage: false,
             walletAllocation: isFriend ? null : 0,
+            // The invitation is the consumer's allocation confirmation. Lock it
+            // immediately so it cannot be moved between FAMILY/FRIEND without
+            // the Admin unlock workflow.
+            isLocked: true,
+            lockedAt: new Date(),
+            lockedByUserId: inviter.id,
+            unlockStatus: 'none',
           }),
         )
       }

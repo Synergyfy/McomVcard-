@@ -35,7 +35,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     const roles = await this.rolesService.getRoleNamesForUser(user.id)
 
     return {
-      ...UserResponseDto.fromEntity(user),
+      ...UserResponseDto.fromEntity(user, roles),
       roles,
       ...(payload.impersonated_by ? { impersonated_by: payload.impersonated_by } : {}),
     }

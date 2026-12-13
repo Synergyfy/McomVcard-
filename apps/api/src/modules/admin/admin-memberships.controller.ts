@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   Delete,
   Get,
@@ -52,6 +53,7 @@ import { MembershipTier } from '../memberships/entities/membership-tier.entity'
 import { Benefit } from '../memberships/entities/benefit.entity'
 import { User } from '../users/entities/user.entity'
 import { ProgressionRule } from '../consumer/entities/progression-rule.entity'
+import { normalizeVariant, parseTierIdentity, variantLabel } from '../memberships/utils/tier-resolver'
 import { ConsumerProgressionEvent } from '../consumer/entities/consumer-progression-event.entity'
 import { Business } from '../businesses/entities/business.entity'
 import { ActivityLog } from '../activity/entities/activity-log.entity'
@@ -87,6 +89,17 @@ class CreateTierBodyDto {
   @IsString()
   @MaxLength(80)
   slug?: string
+
+  @ApiPropertyOptional({ example: 'gold', description: 'Base level used to group variants' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  group_key?: string
+
+  @ApiPropertyOptional({ enum: ['standard', 'pro', 'pro_plus'], description: 'Variant within the base level' })
+  @IsOptional()
+  @IsIn(['standard', 'pro', 'pro_plus'])
+  variant?: string
 
   @ApiPropertyOptional({ example: 'Premium tier with exclusive benefits', description: 'Tier description' })
   @IsOptional()
@@ -171,6 +184,17 @@ class UpdateTierBodyDto {
   @IsString()
   @MaxLength(80)
   slug?: string
+
+  @ApiPropertyOptional({ example: 'platinum' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  group_key?: string
+
+  @ApiPropertyOptional({ enum: ['standard', 'pro', 'pro_plus'] })
+  @IsOptional()
+  @IsIn(['standard', 'pro', 'pro_plus'])
+  variant?: string
 
   @ApiPropertyOptional({ example: 'Updated description', description: 'Tier description' })
   @IsOptional()
@@ -493,10 +517,25 @@ export class AdminMembershipsController {
   @ApiCreatedResponse({ description: 'Created tier' })
   async createTier(@CurrentUser() admin: UserResponseDto, @Body() body: CreateTierBodyDto) {
     const slug = body.slug?.trim().toLowerCase() || body.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')
+    const groupKey =
+      body.group_key?.trim().toLowerCase() ||
+      parseTierIdentity(body.name).groupKey ||
+      slug.split('-')[0] ||
+      slug
+    const variant = normalizeVariant(body.variant ?? body.name)
+
+    const duplicate = await this.tierRepo.findOne({ where: { groupKey, variant } })
+    if (duplicate) {
+      throw new ConflictException(
+        `A ${variantLabel(variant)} variant already exists for ${groupKey}`,
+      )
+    }
 
     const tier = this.tierRepo.create({
       name: body.name,
       slug,
+      groupKey,
+      variant,
       description: body.description ?? null,
       discountType: body.discount_type ?? 'percentage',
       discountValue: body.discount_value ?? 0,
@@ -532,6 +571,36 @@ export class AdminMembershipsController {
 
     if (body.name !== undefined) tier.name = body.name
     if (body.slug !== undefined) tier.slug = body.slug
+
+    const nextGroupKey =
+      body.group_key !== undefined
+        ? body.group_key.trim().toLowerCase() || null
+        : body.name !== undefined
+          ? parseTierIdentity(body.name).groupKey ?? tier.groupKey
+          : tier.groupKey
+    const nextVariant = normalizeVariant(
+      body.variant !== undefined
+        ? body.variant
+        : body.name !== undefined
+          ? normalizeVariant(body.name)
+          : tier.variant,
+    )
+    if (
+      nextGroupKey &&
+      (nextGroupKey !== tier.groupKey || nextVariant !== tier.variant)
+    ) {
+      const duplicate = await this.tierRepo.findOne({
+        where: { groupKey: nextGroupKey, variant: nextVariant },
+      })
+      if (duplicate && duplicate.id !== tier.id) {
+        throw new ConflictException(
+          `A ${variantLabel(nextVariant)} variant already exists for ${nextGroupKey}`,
+        )
+      }
+    }
+    tier.groupKey = nextGroupKey
+    tier.variant = nextVariant
+
     if (body.description !== undefined) tier.description = body.description ?? null
     if (body.discount_type !== undefined) tier.discountType = body.discount_type
     if (body.discount_value !== undefined) tier.discountValue = body.discount_value
@@ -908,6 +977,8 @@ export class AdminMembershipsController {
       id: tier.id,
       name: tier.name,
       slug: tier.slug ?? null,
+      group_key: tier.groupKey ?? null,
+      variant: tier.variant ?? 'standard',
       description: tier.description,
       discount_type: tier.discountType,
       discount_value: tier.discountValue,

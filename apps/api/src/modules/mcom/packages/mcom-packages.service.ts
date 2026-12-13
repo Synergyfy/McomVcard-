@@ -235,7 +235,7 @@ export class McomPackagesService {
           method: dto.provider,
           reference,
           description: `MCOM VCard — ${resolved.planName ?? 'Plan'} (${resolved.variant.name})`,
-          mcomUserId: user.mcomUserId as string,
+          mcomUserId: user.mcomUserId,
           externalCustomerId: user.id,
           metadata: {
             purpose: 'vcard-plan',
@@ -249,7 +249,7 @@ export class McomPackagesService {
         idempotencyKey,
       )
 
-      const activated = await this.activateIfPaid(result.charge, resolved, user.id)
+      const activated = await this.activateIfPaid(result.charge, resolved, user.id, user.mcomUserId)
 
       return {
         charge: result.charge,
@@ -280,7 +280,7 @@ export class McomPackagesService {
     }
 
     const resolved = await this.resolvePurchaseVariant(dto.externalPlanId, dto.variant, dto.billingCycle)
-    await this.requireLinkedUser(userId)
+    const user = await this.requireLinkedUser(userId)
 
     try {
       let charge = await this.mcomPay.getCharge(dto.chargeId)
@@ -289,21 +289,29 @@ export class McomPackagesService {
       const expectedAmountMinor = String(Math.round(resolved.variant.price * 100))
       if (
         charge.reference !== expectedReference ||
-        charge.externalCustomerId !== userId ||
+        (charge.externalCustomerId != null && charge.externalCustomerId !== userId) ||
         charge.amountMinor !== expectedAmountMinor
       ) {
         throw new BadRequestException('This charge does not match the selected plan')
       }
+      this.assertChargePayer(charge, user.mcomUserId)
 
       // Stripe / PayPal settle via the provider after the browser returns or
-      // the customer approves. Confirm with MCOM Pay using the provider handle.
+      // the customer approves. Confirm with MCOM Pay using the provider handle
+      // and the SAME CHS payer id the charge was created with.
       if (charge.status === 'pending' && dto.paymentIntentId) {
-        charge = await this.mcomPay.confirmCharge(charge.id, { paymentIntentId: dto.paymentIntentId })
+        charge = await this.mcomPay.confirmCharge(charge.id, {
+          mcomUserId: user.mcomUserId,
+          paymentIntentId: dto.paymentIntentId,
+        })
       } else if (charge.status === 'pending' && dto.orderId) {
-        charge = await this.mcomPay.confirmCharge(charge.id, { orderId: dto.orderId })
+        charge = await this.mcomPay.confirmCharge(charge.id, {
+          mcomUserId: user.mcomUserId,
+          orderId: dto.orderId,
+        })
       }
 
-      const activated = await this.activateIfPaid(charge, resolved, userId)
+      const activated = await this.activateIfPaid(charge, resolved, userId, user.mcomUserId)
 
       return {
         charge,
@@ -388,7 +396,7 @@ export class McomPackagesService {
           method: dto.provider,
           reference,
           description: `MCOM VCard — ${resolved.name} (${resolved.durationDays} days)`,
-          mcomUserId: user.mcomUserId as string,
+          mcomUserId: user.mcomUserId,
           externalCustomerId: user.id,
           metadata: {
             purpose: 'vcard-access-pass',
@@ -401,7 +409,7 @@ export class McomPackagesService {
         idempotencyKey,
       )
 
-      const activated = await this.activateAccessPassIfPaid(result.charge, resolved, user.id)
+      const activated = await this.activateAccessPassIfPaid(result.charge, resolved, user.id, user.mcomUserId)
 
       return {
         charge: result.charge,
@@ -427,7 +435,7 @@ export class McomPackagesService {
     }
 
     const resolved = await this.resolveAccessPassPurchase(dto.accessPassId)
-    await this.requireLinkedUser(userId)
+    const user = await this.requireLinkedUser(userId)
 
     try {
       let charge = await this.mcomPay.getCharge(dto.chargeId)
@@ -436,19 +444,26 @@ export class McomPackagesService {
       const expectedAmountMinor = String(Math.round(resolved.price * 100))
       if (
         charge.reference !== expectedReference ||
-        charge.externalCustomerId !== userId ||
+        (charge.externalCustomerId != null && charge.externalCustomerId !== userId) ||
         charge.amountMinor !== expectedAmountMinor
       ) {
         throw new BadRequestException('This charge does not match the selected access pass')
       }
+      this.assertChargePayer(charge, user.mcomUserId)
 
       if (charge.status === 'pending' && dto.paymentIntentId) {
-        charge = await this.mcomPay.confirmCharge(charge.id, { paymentIntentId: dto.paymentIntentId })
+        charge = await this.mcomPay.confirmCharge(charge.id, {
+          mcomUserId: user.mcomUserId,
+          paymentIntentId: dto.paymentIntentId,
+        })
       } else if (charge.status === 'pending' && dto.orderId) {
-        charge = await this.mcomPay.confirmCharge(charge.id, { orderId: dto.orderId })
+        charge = await this.mcomPay.confirmCharge(charge.id, {
+          mcomUserId: user.mcomUserId,
+          orderId: dto.orderId,
+        })
       }
 
-      const activated = await this.activateAccessPassIfPaid(charge, resolved, userId)
+      const activated = await this.activateAccessPassIfPaid(charge, resolved, userId, user.mcomUserId)
 
       return {
         charge,
@@ -544,17 +559,30 @@ export class McomPackagesService {
 
   // ── helpers ────────────────────────────────────────────────────────────────
 
+  /**
+   * Never let a charge minted for one person activate access for another. The
+   * charge id comes from the browser, so the payer recorded on the charge must
+   * match the authenticated Central Hub user.
+   */
+  private assertChargePayer(charge: AppCharge, mcomUserId: string): void {
+    if (charge.mcomUserId && charge.mcomUserId !== mcomUserId) {
+      throw new BadRequestException('This charge belongs to a different MCOM account')
+    }
+  }
+
   private async activateIfPaid(
     charge: AppCharge,
     resolved: ResolvedPurchase,
     userId: string,
+    expectedMcomUserId?: string,
   ): Promise<boolean> {
     if (charge.status !== 'paid') return false
 
     const expectedReference = `${PLAN_PAYMENT_REFERENCE_PREFIX}${resolved.planId}:${resolved.variant.key}`
     if (
       charge.reference !== expectedReference ||
-      (charge.externalCustomerId != null && charge.externalCustomerId !== userId)
+      (charge.externalCustomerId != null && charge.externalCustomerId !== userId) ||
+      (expectedMcomUserId && charge.mcomUserId && charge.mcomUserId !== expectedMcomUserId)
     ) {
       throw new BadRequestException('This charge does not belong to this account or plan')
     }
@@ -577,13 +605,15 @@ export class McomPackagesService {
     charge: AppCharge,
     resolved: ResolvedAccessPassPurchase,
     userId: string,
+    expectedMcomUserId?: string,
   ): Promise<boolean> {
     if (charge.status !== 'paid') return false
 
     const expectedReference = `${ACCESS_PASS_PAYMENT_REFERENCE_PREFIX}${resolved.accessPassId}`
     if (
       charge.reference !== expectedReference ||
-      (charge.externalCustomerId != null && charge.externalCustomerId !== userId)
+      (charge.externalCustomerId != null && charge.externalCustomerId !== userId) ||
+      (expectedMcomUserId && charge.mcomUserId && charge.mcomUserId !== expectedMcomUserId)
     ) {
       throw new BadRequestException('This charge does not belong to this account or access pass')
     }
@@ -670,14 +700,18 @@ export class McomPackagesService {
     }
   }
 
-  /** The wallet owner on Central is the linked MCOM user id. */
+  /**
+   * The payer on Central is the linked Central Hub Solution user id (from SSO).
+   * Every charge we create or confirm must carry it — guest payments do not
+   * exist, and an app-local id is rejected by MCOM.
+   */
   private async requireLinkedUser(userId: string) {
     const dbUser = await this.usersService.findById(userId)
     if (!dbUser) throw new NotFoundException('User not found')
     if (!dbUser.mcomUserId) {
       throw new BadRequestException('Account is not linked to MCOM Solutions — sign in with MCOM first')
     }
-    return dbUser
+    return dbUser as typeof dbUser & { mcomUserId: string }
   }
 
   /** Translate partner errors into stable HTTP responses for the SPA. */

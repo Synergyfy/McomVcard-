@@ -4,7 +4,8 @@ import { Helmet } from 'react-helmet-async'
 import toast from 'react-hot-toast'
 import { consumerService, type ConsumerProgressionSummary } from '../../services/consumer'
 import type { ConsumerProfile, ExchangeItem } from '../../services/consumer'
-import { businessService } from '../../services/businessApi'
+import { businessService, type VCardSocialLink } from '../../services/businessApi'
+import { userService } from '../../services/user'
 import type { BizSectionState } from '../../services/businessVCardEditorStore'
 import { apiCentreControlsToConfigs, apiSectionsToBizStates } from '../../services/vcardSectionMapping'
 import { publicCardUrl } from '../../services/publicUrls'
@@ -130,6 +131,10 @@ export default function ConsumerMyVCardPage() {
   const [assignedChecked, setAssignedChecked] = useState(false)
   const [progression, setProgression] = useState<ConsumerProgressionSummary | null>(null)
   const [shareables, setShareables] = useState<ShareableContentItem[]>([])
+  const [socialLinks, setSocialLinks] = useState<VCardSocialLink[]>([])
+  const [socialPlatform, setSocialPlatform] = useState('instagram')
+  const [socialUrl, setSocialUrl] = useState('')
+  const [socialBusy, setSocialBusy] = useState(false)
 
   const loadVCard = () => {
     setLoading(true)
@@ -156,6 +161,57 @@ export default function ConsumerMyVCardPage() {
     loadVCard()
   }, [])
 
+  const mainCard = useMemo(
+    () => profile?.savedCards?.find((card) => card.slug === profile.cardId) ?? profile?.savedCards?.[0] ?? null,
+    [profile],
+  )
+
+  useEffect(() => {
+    if (!mainCard?.id) return
+    let cancelled = false
+    userService
+      .getSocialLinks(mainCard.id)
+      .then((links) => {
+        if (!cancelled) setSocialLinks((Array.isArray(links) ? links : []) as unknown as VCardSocialLink[])
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [mainCard?.id])
+
+  const addSocialLink = async () => {
+    if (!mainCard?.id || socialBusy) return
+    const url = socialUrl.trim()
+    if (!/^https?:\/\/.+/i.test(url)) {
+      toast.error('Enter a full URL starting with http:// or https://')
+      return
+    }
+    setSocialBusy(true)
+    try {
+      const created = await userService.createSocialLink(mainCard.id, { platform: socialPlatform, url } as any)
+      setSocialLinks((prev) => [...prev, created as unknown as VCardSocialLink])
+      setSocialUrl('')
+      toast.success('Social link added')
+    } catch {
+      toast.error('Could not add that social link')
+    } finally {
+      setSocialBusy(false)
+    }
+  }
+
+  const removeSocialLink = async (link: VCardSocialLink) => {
+    if (!mainCard?.id || socialBusy) return
+    setSocialBusy(true)
+    try {
+      await userService.deleteSocialLink(mainCard.id, link.id)
+      setSocialLinks((prev) => prev.filter((item) => item.id !== link.id))
+      toast.success('Social link removed')
+    } catch {
+      toast.error('Could not remove that social link')
+    } finally {
+      setSocialBusy(false)
+    }
+  }
+
   /* Prefer the Admin-assigned consumer template. The public resolved endpoint
      is safe here: the consumer is opening their own issued card and the card
      content is already personalised by the API. */
@@ -179,14 +235,83 @@ export default function ConsumerMyVCardPage() {
     return () => { cancelled = true }
   }, [profile?.cardId])
 
-  const sections = useMemo(
-    () => assignedSections ?? (profile ? buildConsumerSections(profile, exchange) : []),
-    [assignedSections, profile, exchange, redeem]
-  )
-  const centres = useMemo(
-    () => assignedCentres ?? (profile ? buildConsumerCentres(exchange, redeem, profile) : undefined),
-    [assignedCentres, profile, exchange, redeem]
-  )
+  const sections = useMemo(() => {
+    const base = assignedSections ?? (profile ? buildConsumerSections(profile, exchange) : [])
+    if (!base.length) return base
+    return base.map((section) => {
+      if (section.schemaId === 'social') {
+        return {
+          ...section,
+          enabled: socialLinks.length > 0,
+          items: {
+            ...section.items,
+            links: socialLinks.map((link) => ({ platform: link.platform, url: link.url })),
+          },
+        }
+      }
+      if (!profile) return section
+
+      // The Admin template supplies the layout, but the consumer's live
+      // profile fills any field the template left empty, so the preview never
+      // shows generic placeholders such as "Business Name".
+      if (section.schemaId === 'profile') {
+        const joined = new Date(profile.joined)
+        return {
+          ...section,
+          values: {
+            ...section.values,
+            name: section.values.name?.trim() || profile.name,
+            designation: section.values.designation?.trim() || profile.membership,
+            description:
+              section.values.description?.trim() ||
+              `Member since ${Number.isNaN(joined.getTime()) ? profile.joined : joined.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' })}${profile.primaryIssuingBusiness ? ` · ${profile.primaryIssuingBusiness}` : ''}`,
+          },
+        }
+      }
+
+      if (section.schemaId === 'contacts') {
+        const cards = Array.isArray(section.items.cards) ? section.items.cards : []
+        if (cards.some((card) => String(card.value || '').trim())) return section
+        return {
+          ...section,
+          items: {
+            ...section.items,
+            cards: [
+              { type: 'Email', label: 'Email', value: profile.email },
+              { type: 'Phone', label: 'Phone', value: profile.phone },
+              { type: 'Location', label: 'Location', value: profile.location },
+              { type: 'Website', label: 'Website', value: profile.cardId ? publicCardUrl(profile.cardId) : '' },
+            ].filter((card) => card.value),
+          },
+        }
+      }
+
+      return section
+    })
+  }, [assignedSections, profile, exchange, redeem, socialLinks])
+  const centres = useMemo(() => {
+    const generated = profile ? buildConsumerCentres(exchange, redeem, profile) : undefined
+    if (!assignedCentres) return generated
+    if (!generated) return assignedCentres
+
+    // Admin template settings control labels/layout; the consumer's live
+    // shares, exchange items and redeemable eCards supply the actual rows.
+    const merged = { ...assignedCentres }
+    for (const key of ['share', 'exchange', 'redeem'] as const) {
+      const assigned = assignedCentres[key]
+      const live = generated[key]
+      if (!assigned || !live) continue
+      if (!assigned.items?.length) {
+        merged[key] = {
+          ...assigned,
+          contentMode: live.contentMode,
+          contentTitle: assigned.contentTitle || live.contentTitle,
+          items: live.items,
+        }
+      }
+    }
+    return merged
+  }, [assignedCentres, profile, exchange, redeem])
 
   const currentMembership = progression?.current_tier?.name || profile?.membership || 'Member'
   const nextMembership = progression?.next_tier?.name || (progression ? 'Highest active tier reached' : 'Next tier')
@@ -293,6 +418,61 @@ export default function ConsumerMyVCardPage() {
                   ))}
                 </div>
               )}
+
+              <div className="pt-2 border-t border-gray-100 dark:border-gray-800 space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Your social profiles</p>
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  These links appear in the top social hub of your public Consumer VCard.
+                </p>
+                {socialLinks.length > 0 && (
+                  <div className="space-y-1.5">
+                    {socialLinks.map((link) => (
+                      <div key={link.id} className="flex items-center justify-between gap-2 rounded-xl bg-gray-50 dark:bg-gray-800/60 px-3 py-2">
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-gray-900 dark:text-white capitalize">{link.platform}</p>
+                          <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{link.url}</p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={socialBusy}
+                          onClick={() => void removeSocialLink(link)}
+                          className="shrink-0 px-2 py-1 rounded-lg border border-red-200 dark:border-red-900/40 text-xs font-semibold text-red-600 dark:text-red-300 disabled:opacity-50"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <select
+                    value={socialPlatform}
+                    onChange={(event) => setSocialPlatform(event.target.value)}
+                    aria-label="Social platform"
+                    className="h-10 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 text-xs text-gray-900 dark:text-white"
+                  >
+                    {['instagram', 'facebook', 'x', 'tiktok', 'linkedin', 'youtube', 'website', 'other'].map((platform) => (
+                      <option key={platform} value={platform}>{platform}</option>
+                    ))}
+                  </select>
+                  <input
+                    value={socialUrl}
+                    onChange={(event) => setSocialUrl(event.target.value)}
+                    placeholder="https://instagram.com/yourname"
+                    inputMode="url"
+                    aria-label="Social profile URL"
+                    className="flex-1 h-10 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 text-xs text-gray-900 dark:text-white"
+                  />
+                  <button
+                    type="button"
+                    disabled={socialBusy || !socialUrl.trim()}
+                    onClick={() => void addSocialLink()}
+                    className="h-10 px-4 rounded-xl bg-accent-500 text-white text-xs font-bold disabled:opacity-50"
+                  >
+                    Add link
+                  </button>
+                </div>
+              </div>
             </div>
 
             <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm p-5">

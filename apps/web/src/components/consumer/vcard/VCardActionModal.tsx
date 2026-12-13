@@ -41,7 +41,7 @@ const actionConfig: Record<VCardAction, {
         title: 'Redeem',
         subtitle: 'Verify and redeem eCards or coupons with transactional confirmation.',
         gradient: 'from-emerald-500 to-teal-600',
-        buttonClass: 'bg-emerald-500 hover:bg-emerald-600 text-white',
+        buttonClass: 'bg-emerald-700 hover:bg-emerald-800 text-white',
         icon: 'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z',
     },
 }
@@ -447,7 +447,7 @@ export default function VCardActionModal({ open, action, onClose, profile, excha
                                         type="button"
                                         disabled={submitting || !redeemCodeInput.trim()}
                                         onClick={() => handleVerifyRedeem()}
-                                        className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold disabled:opacity-50"
+                                        className="px-3.5 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold disabled:opacity-50"
                                     >
                                         Verify
                                     </button>
@@ -464,7 +464,7 @@ export default function VCardActionModal({ open, action, onClose, profile, excha
                                             type="button"
                                             disabled={submitting}
                                             onClick={handleConfirmRedeem}
-                                            className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700"
+                                            className="px-3.5 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold hover:bg-emerald-800"
                                         >
                                             Confirm Redeem
                                         </button>

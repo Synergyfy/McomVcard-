@@ -90,6 +90,8 @@ export interface ConsumerProgressionSummary {
     id: string
     name: string
     slug: string
+    group_key?: string | null
+    variant?: string
     family_card_limit: number
     friend_card_limit: number
     e_card_allowed: boolean
@@ -105,6 +107,8 @@ export interface ConsumerProgressionSummary {
     id: string
     name: string
     slug: string
+    group_key?: string | null
+    variant?: string
     display_order: number
     family_card_limit: number
     friend_card_limit: number
@@ -620,6 +624,24 @@ export const consumerService = {
       business_id: business,
     })
     return unwrap<SavedCard>(res)
+  },
+
+  async getCardIssuance(token: string): Promise<{
+    id: string
+    email: string
+    status: string
+    expires_at: string
+    can_claim: boolean
+    business: { id: string; name: string; slug: string } | null
+    template: { id: string; name: string } | null
+  }> {
+    const res = await api.get(`/consumer/card-issuances/${encodeURIComponent(token)}`)
+    return unwrap(res)
+  },
+
+  async claimCardIssuance(token: string): Promise<{ card: SavedCard; issuance: { id: string; status: string } }> {
+    const res = await api.post('/consumer/cards/claim-issuance', { token })
+    return unwrap(res)
   },
 
   async getCardBalance(): Promise<number> {

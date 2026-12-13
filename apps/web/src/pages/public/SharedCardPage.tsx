@@ -14,9 +14,10 @@ import { businessService, type VCard } from '../../services/businessApi'
 function mapCardToProfile(card: Record<string, any>): ConsumerProfile {
     const profile = card.profile || {}
     const business = card.business || {}
+    const ownerName = [card.owner?.first_name, card.owner?.last_name].filter(Boolean).join(' ')
     return {
         id: String(card.ownerId || card.id || ''),
-        name: profile.display_name || card.name || 'MCOM member',
+        name: profile.display_name || ownerName || card.name || 'MCOM member',
         email: profile.email || '',
         phone: profile.phone || '',
         location: profile.location || '',
@@ -24,7 +25,7 @@ function mapCardToProfile(card: Record<string, any>): ConsumerProfile {
         joined: card.created_at || '',
         consumerId: '',
         centralUserId: '',
-        membership: card.template?.name || card.category || 'MCOM Member',
+        membership: card.membership_level || card.template?.name || card.category || 'MCOM Member',
         membershipStatus: card.status || 'Active',
         vcardStatus: card.status || 'Active',
         cardStatus: card.status || 'Active',

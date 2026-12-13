@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
 import { Type } from 'class-transformer'
-import { IsBoolean, IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator'
+import { IsBoolean, IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from 'class-validator'
 
 export class ConsumerPageQueryDto {
   @ApiPropertyOptional({ example: 1, description: 'Page number (1-based)', minimum: 1, default: 1 })
@@ -77,6 +77,14 @@ export class ConsumerClaimCardDto {
   @IsString()
   @MaxLength(200)
   business_id?: string
+}
+
+export class ClaimConsumerCardIssuanceDto {
+  @ApiProperty({ description: 'Invitation token from a business-issued Consumer VCard email' })
+  @IsString()
+  @MinLength(16)
+  @MaxLength(128)
+  token!: string
 }
 
 export class ConsumerNotificationUpdateDto {

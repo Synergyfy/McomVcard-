@@ -104,7 +104,7 @@ export class AuthService {
       await this.emailVerificationService.sendVerificationLink(saved)
 
       return ApiResponse.success(
-        { token: auth.accessToken, refresh_token: auth.refreshToken, user: UserResponseDto.fromEntity(saved) },
+        { token: auth.accessToken, refresh_token: auth.refreshToken, user: UserResponseDto.fromEntity(saved, auth.roles) },
         'Registration successful',
         201,
       )
@@ -139,7 +139,7 @@ export class AuthService {
     const auth = await this.issueTokens(user.id, meta)
 
     return ApiResponse.success(
-      { token: auth.accessToken, refresh_token: auth.refreshToken, user: UserResponseDto.fromEntity(user) },
+      { token: auth.accessToken, refresh_token: auth.refreshToken, user: UserResponseDto.fromEntity(user, auth.roles) },
       'Login successful',
       200,
     )
@@ -181,7 +181,7 @@ export class AuthService {
       {
         token: auth.accessToken,
         refresh_token: auth.refreshToken,
-        user: UserResponseDto.fromEntity(user),
+        user: UserResponseDto.fromEntity(user, roles),
         roles,
       },
       'Admin login successful',
@@ -216,7 +216,7 @@ export class AuthService {
     this.logger.log(`Admin impersonation started for user ${user.id} by ${impersonatedBy}`)
 
     return ApiResponse.success(
-      { token: auth.accessToken, refresh_token: auth.refreshToken, user: UserResponseDto.fromEntity(user) },
+      { token: auth.accessToken, refresh_token: auth.refreshToken, user: UserResponseDto.fromEntity(user, targetRoles) },
       'Impersonation successful',
       200,
     )
@@ -284,7 +284,7 @@ export class AuthService {
     const currentUser = await this.reconcileLocalPlanAccess(user)
 
     return ApiResponse.success(
-      { token: accessToken, refresh_token: newRefreshToken, user: UserResponseDto.fromEntity(currentUser), roles },
+      { token: accessToken, refresh_token: newRefreshToken, user: UserResponseDto.fromEntity(currentUser, roles), roles },
       'Token refreshed',
       200,
     )
@@ -481,7 +481,7 @@ async mcomProvisionAndIssue(
     return {
       accessToken: auth.accessToken,
       refreshToken: auth.refreshToken,
-      user: UserResponseDto.fromEntity(user),
+      user: UserResponseDto.fromEntity(user, auth.roles),
     }
   }
 
@@ -517,7 +517,8 @@ async syncMcomSession(
       await this.rolesService.syncCanonicalRole(userId, profileType)
     }
 
-    return UserResponseDto.fromEntity(updated)
+    const roles = await this.rolesService.getRoleNamesForUser(userId)
+    return UserResponseDto.fromEntity(updated, roles)
   }
 
   /** True when the user has a locally paid, unexpired plan or access pass. */
@@ -723,7 +724,7 @@ async syncMcomSession(
     return {
       accessToken: auth.accessToken,
       refreshToken: auth.refreshToken,
-      user: UserResponseDto.fromEntity(user),
+      user: UserResponseDto.fromEntity(user, auth.roles),
     }
   }
 
@@ -732,7 +733,7 @@ async syncMcomSession(
     const accessToken = this.jwtService.sign({ user_id: userId, roles, ...(extraClaims ?? {}) })
     const { token } = await this.createRefreshToken(userId, meta)
 
-    return { accessToken, refreshToken: token }
+    return { accessToken, refreshToken: token, roles }
   }
 
   private async recordImpersonationActivity(

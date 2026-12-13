@@ -46,6 +46,7 @@ const MCOMSolutionsPage = lazy(() => import('./pages/onboarding/MCOMSolutionsPag
 const ChooseMembershipPage = lazy(() => import('./pages/onboarding/ChooseMembershipPage'))
 const PublicTemplatePage = lazy(() => import('./pages/public/PublicTemplatePage'))
 const SharedCardPage = lazy(() => import('./pages/public/SharedCardPage'))
+const ClaimCardPage = lazy(() => import('./pages/public/ClaimCardPage'))
 const QRResolvePage = lazy(() => import('./pages/public/QRResolvePage'))
 const SharedFamilyCardPage = lazy(() => import('./pages/public/SharedFamilyCardPage'))
 const PublicPricingPage = lazy(() => import('./pages/public/PublicPricingPage'))
@@ -108,6 +109,7 @@ const BusinessWalletPage = lazy(() => import('./pages/business/WalletPage'))
 const BusinessDynamicQrPage = lazy(() => import('./pages/business/DynamicQrPage'))
 const BusinessECardsPage = lazy(() => import('./pages/business/ECardsPage'))
 const BusinessCatalogPage = lazy(() => import('./pages/business/CatalogPage'))
+const BusinessConsumerDistributionPage = lazy(() => import('./pages/business/ConsumerDistributionPage'))
 const ConsumerECardsPage = lazy(() => import('./pages/consumer/ConsumerECardsPage'))
 const ConsumerProgressPage = lazy(() => import('./pages/consumer/ConsumerProgressPage'))
 const ConsumerActionsPage = lazy(() => import('./pages/consumer/ConsumerActionsPage'))
@@ -149,6 +151,7 @@ export default function App() {
                   <Route path="/contact" element={<ContactPage />} />
                   <Route path="/t/:templateId" element={<PublicTemplatePage />} />
                   <Route path="/c/:cardId" element={<SharedCardPage />} />
+                  <Route path="/claim-card/:token" element={<ClaimCardPage />} />
                   <Route path="/family/invite/:token" element={<FamilyInvitationPage />} />
                   <Route path="/qr/:id" element={<QRResolvePage />} />
                   <Route path="/f/:id" element={<SharedFamilyCardPage />} />
@@ -231,6 +234,7 @@ export default function App() {
                   <Route path="/b/qr" element={<CapabilityGate capability="customQrCodes"><BusinessDynamicQrPage /></CapabilityGate>} />
                   <Route path="/b/ecards" element={<BusinessECardsPage />} />
                   <Route path="/b/catalog" element={<BusinessCatalogPage />} />
+                  <Route path="/b/distribution" element={<BusinessConsumerDistributionPage />} />
                 </Route>
                 </Route>
 

@@ -148,6 +148,8 @@ export interface User {
   is_active?: boolean
   /** Dynamic platform access permissions synchronized from MCOM Solutions */
   permissions?: { can_access_vcard?: boolean } | null
+  /** MCOM Solutions user ID when linked to Central Hub */
+  mcom_user_id?: string | null
   /** MCOM membership level (Central) or null for local accounts */
   membership_level?: string | null
   /** MCOM membership status (Central) or null for local accounts */
@@ -811,6 +813,8 @@ export interface MembershipTierConfig {
   id: string
   name: string
   slug: string
+  group_key?: string | null
+  variant?: 'standard' | 'pro' | 'pro_plus' | string
   description: string | null
   discount_type: string
   discount_value: number

@@ -41,6 +41,23 @@ export class WalletService {
     return this.mcomWallet.enabled
   }
 
+  /**
+   * Central Hub wallet page. Prefer the explicit top-up URL, then derive it
+   * from the membership URL, and only fall back to the API host for local
+   * development.
+   */
+  private get walletTopUpUrl(): string {
+    const configured = this.config.get<string>('mcom.walletTopUpUrl')
+    if (configured) return configured
+
+    const membership = this.config.get<string>('MCOM_MEMBERSHIP_URL') || ''
+    const derived = membership.replace(/\/dashboard\/memberships\/?$/, '/dashboard/wallet')
+    if (derived && derived !== membership) return derived
+
+    const solutions = (this.config.get<string>('MCOM_SOLUTIONS_URL') || 'http://localhost:3010').replace(/\/+$/, '')
+    return `${solutions}/dashboard/wallet`
+  }
+
   /** True when balances/writes live on the centralized MCOM Wallet. */
   get usesCentralWallet(): boolean {
     return this.centralEnabled
@@ -64,12 +81,11 @@ export class WalletService {
    */
   private rethrowCentralError(err: McomWalletError): never {
     if (err.code === 'INSUFFICIENT_BALANCE' && err.httpStatus === 422) {
-      const solutionsUrl = this.config.get<string>('MCOM_SOLUTIONS_URL') || 'http://localhost:3010'
       throw new HttpException(
         {
           error: 'WALLET_INSUFFICIENT_FUNDS',
           message: 'Top up your MCOM Wallet to continue.',
-          topUpUrl: `${solutionsUrl.replace(/\/+$/, '')}/dashboard/wallet`,
+          topUpUrl: this.walletTopUpUrl,
         },
         402,
       )
@@ -312,12 +328,11 @@ export class WalletService {
     if (this.centralEnabled) {
       // Top-ups are performed on Central Hub; this app must never mint credits.
       if (dto.type === 'CREDIT') {
-        const solutionsUrl = this.config.get<string>('MCOM_SOLUTIONS_URL') || 'http://localhost:3010'
         throw new HttpException(
           {
             error: 'WALLET_TOPUP_REQUIRED',
             message: 'Top up your MCOM Wallet on Central Hub Solution.',
-            topUpUrl: `${solutionsUrl.replace(/\/+$/, '')}/dashboard/wallet`,
+            topUpUrl: this.walletTopUpUrl,
           },
           400,
         )

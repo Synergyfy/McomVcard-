@@ -312,6 +312,12 @@ export class PublicCardResponseDto {
   @ApiPropertyOptional({ type: TemplateResponseDto }) template!: TemplateResponseDto | null
   @ApiPropertyOptional() owner!: { id: string; first_name: string | null; last_name: string | null } | null
   @ApiPropertyOptional() business!: { id: string; name: string; slug: string; phone: string | null; website: string | null } | null
+  /**
+   * The card owner's current consumer VCard level (for example "Bronze").
+   * Public and safe: it is the tier badge shown on the shared consumer card,
+   * never the underlying membership record.
+   */
+  @ApiPropertyOptional() membership_level!: string | null
   @ApiProperty({ type: Array }) sections!: any[]
   @ApiProperty({ type: Array }) centre_controls!: any[]
   @ApiProperty() is_passcode_protected!: boolean
@@ -353,6 +359,7 @@ export class PublicCardResponseDto {
           website: card.business.website ?? null,
         }
       : null
+    dto.membership_level = null
     dto.sections = (card.sections ?? []).map(CardSectionResponseDto.fromEntity)
     dto.centre_controls = (card.centreControls ?? []).map(CardCentreControlResponseDto.fromEntity)
     dto.is_passcode_protected = Boolean(card.access?.isEnabled)

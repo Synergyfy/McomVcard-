@@ -214,12 +214,18 @@ export default function ECardsPage() {
         </div>
         <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
           <p className="text-xs text-gray-500">Active eCards</p>
-          <p className="text-2xl font-bold text-green-600 mt-1">{ecards.filter((e) => e.status === 'active').length}</p>
+          <p className="text-2xl font-bold text-green-600 mt-1">
+            {ecards.filter((e) => !['CANCELLED', 'REDEEMED', 'EXPIRED'].includes(String(e.status || '').toUpperCase())).length}
+          </p>
         </div>
         <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
           <p className="text-xs text-gray-500">Remaining Value</p>
           <p className="text-2xl font-bold text-orange-600 mt-1">
-            £{ecards.reduce((s, e) => s + Number(e.remaining_balance ?? e.value ?? 0), 0).toFixed(2)}
+            £
+            {ecards
+              .filter((e) => !['CANCELLED', 'REDEEMED', 'EXPIRED'].includes(String(e.status || '').toUpperCase()))
+              .reduce((s, e) => s + Number(e.remaining_balance ?? e.value ?? 0), 0)
+              .toFixed(2)}
           </p>
         </div>
         <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">

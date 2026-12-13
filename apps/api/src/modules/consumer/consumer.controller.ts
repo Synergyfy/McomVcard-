@@ -35,6 +35,7 @@ import {
   AttachECardSubcardDto,
   ConsumerActivityQueryDto,
   ConsumerClaimCardDto,
+  ClaimConsumerCardIssuanceDto,
   ConsumerInviteDto,
   ConsumerNotificationQueryDto,
   ConsumerNotificationUpdateDto,
@@ -135,6 +136,31 @@ export class ConsumerController {
   @ApiCreatedResponse({ description: 'Card added' })
   async claimCard(@CurrentUser() user: UserResponseDto, @Body() body: ConsumerClaimCardDto) {
     return ApiResponse.success(await this.consumerService.claimCard(user.id, body), 'Card added', 201)
+  }
+
+  @Get('card-issuances/:token')
+  @ApiOperation({ summary: 'View a business-issued Consumer VCard invitation' })
+  async cardIssuance(@CurrentUser() user: UserResponseDto, @Param('token') token: string) {
+    return ApiResponse.success(
+      await this.consumerService.getCardIssuance(user.id, token),
+      'Card invitation retrieved',
+      200,
+    )
+  }
+
+  @Post('cards/claim-issuance')
+  @ApiOperation({ summary: 'Claim a business-issued Consumer VCard invitation' })
+  @ApiBody({ type: ClaimConsumerCardIssuanceDto })
+  @ApiCreatedResponse({ description: 'Card claimed' })
+  async claimCardIssuance(
+    @CurrentUser() user: UserResponseDto,
+    @Body() body: ClaimConsumerCardIssuanceDto,
+  ) {
+    return ApiResponse.success(
+      await this.consumerService.claimCardIssuance(user.id, body.token),
+      'Consumer VCard claimed',
+      201,
+    )
   }
 
   @Get('membership')

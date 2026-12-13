@@ -216,7 +216,7 @@ export default function QRResolvePage() {
                       onClick={() => handleSocialShare(btn.id)}
                       className={`py-2.5 px-3 rounded-xl text-xs font-bold transition-colors ${
                         sharedPlatform === btn.id
-                          ? 'bg-emerald-600 text-white'
+                          ? 'bg-emerald-700 text-white'
                           : 'bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800'
                       }`}
                     >

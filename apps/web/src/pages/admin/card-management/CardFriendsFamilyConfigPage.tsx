@@ -1,12 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useEffect } from 'react'
 import { Helmet } from 'react-helmet-async'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
   getCardTemplate, upsertCardTemplate, defaultFriendsFamily, normalizeFriendsFamily,
-  FF_TIER_GROUPS, FF_TIERS,
+  FF_TIER_GROUPS,
   type FriendsFamilyConfig,
 } from '../../../services/cardTemplateStore'
+import { adminService } from '../../../services/admin'
 import { LayoutFaceContent } from '../../../components/admin/CardPreview'
 
 /* ------------------------------------------------------------------ */
@@ -74,6 +75,31 @@ export default function CardFriendsFamilyConfigPage() {
     normalizeFriendsFamily(id ? (getCardTemplate(id)?.builder.friendsFamily ?? defaultFriendsFamily()) : defaultFriendsFamily()))
   const [dirty, setDirty] = useState(false)
   const [openSection, setOpenSection] = useState<string | null>(null)
+  const [tierGroups, setTierGroups] = useState<{ tier: string; variants: string[] }[]>(FF_TIER_GROUPS)
+
+  useEffect(() => {
+    let cancelled = false
+    adminService
+      .getMembershipTiers()
+      .then((tiers) => {
+        if (cancelled || !Array.isArray(tiers) || tiers.length === 0) return
+        const grouped = new Map<string, { tier: string; variants: string[]; order: number }>()
+        for (const tier of tiers) {
+          const key = (tier.group_key || tier.name || 'custom').toLowerCase()
+          const label = key.charAt(0).toUpperCase() + key.slice(1)
+          if (!grouped.has(key)) grouped.set(key, { tier: label, variants: [], order: tier.display_order ?? 0 })
+          grouped.get(key)!.variants.push(tier.name)
+        }
+        const groups = [...grouped.values()]
+          .sort((a, b) => a.order - b.order)
+          .map(({ tier, variants }) => ({ tier, variants }))
+        setTierGroups(groups)
+      })
+      .catch(() => undefined)
+    return () => { cancelled = true }
+  }, [])
+
+  const allTiers = useMemo(() => tierGroups.flatMap((group) => group.variants), [tierGroups])
   const section = (num: string) => ({
     open: openSection === 'ff-' + num,
     onToggle: () => setOpenSection(openSection === 'ff-' + num ? null : 'ff-' + num),
@@ -108,12 +134,12 @@ export default function CardFriendsFamilyConfigPage() {
   const validate = (): boolean => {
     if (disabled) return true
     if (config.tiers.length === 0) { toast.error('Select at least one membership level in Availability'); return false }
-    for (const t of FF_TIERS) {
+    for (const t of allTiers) {
       const v = config.allocations[t]
       if (v != null && (!Number.isInteger(v) || v < 0)) { toast.error(`${t} allocation must be a whole number of 0 or more`); return false }
     }
     if (config.giftCardsEnabled) {
-      for (const t of FF_TIERS) {
+      for (const t of allTiers) {
         const v = config.giftCardAmounts[t]
         if (v == null || !Number.isInteger(v) || v < 0) { toast.error(`${t} e-gift amount must be a whole number of 0 or more`); return false }
       }
@@ -131,7 +157,7 @@ export default function CardFriendsFamilyConfigPage() {
 
   const goBack = () => navigate(`/admin/card-management/card-template-builder?id=${template.id}&type=${type}&tab=content`)
 
-  const allocatedCount = FF_TIERS.filter(t => config.allocations[t] !== null).length
+  const allocatedCount = allTiers.filter(t => config.allocations[t] !== null).length
 
   const actions = (
     <div className="flex items-center gap-2 shrink-0">
@@ -212,7 +238,7 @@ export default function CardFriendsFamilyConfigPage() {
               <SectionCard num="1" {...section('1')} title="Availability & Allocation" desc="Which membership levels unlock Friends & Family, and how many spaces each one gets."
                 tip="Tick a level to unlock Friends & Family for it, then set how many people members of that level can invite. Unticked levels see a locked state. Each space = one person the member can invite; the engine enforces these limits.">
                 <div className="space-y-2">
-                  {FF_TIER_GROUPS.map(g => (
+                  {tierGroups.map(g => (
                     <div key={g.tier} className="rounded-lg border border-gray-100 dark:border-gray-700 px-3 py-2">
                       <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1.5">{g.tier}</p>
                       <div className="space-y-1">
@@ -249,7 +275,7 @@ export default function CardFriendsFamilyConfigPage() {
                   ))}
                 </div>
                 {config.tiers.length === 0 && <p className="text-xs text-amber-600 mt-2">Select at least one level to save.</p>}
-                <p className="text-xs text-gray-400 mt-2">{allocatedCount} of {FF_TIERS.length} levels can grant unlimited spaces.</p>
+                <p className="text-xs text-gray-400 mt-2">{allocatedCount} of {allTiers.length} levels can grant unlimited spaces.</p>
               </SectionCard>
 
               <SectionCard num="2" {...section('2')} title="Card" desc="How Friends & Family appears on the card."
@@ -289,7 +315,7 @@ export default function CardFriendsFamilyConfigPage() {
                         </p>
                       ) : (
                         <div className="mt-3 border-t border-gray-50 dark:border-gray-700/50 pt-3 space-y-2">
-                          {FF_TIER_GROUPS.filter(g => g.variants.some(v => config.tiers.includes(v))).map(g => (
+                          {tierGroups.filter(g => g.variants.some(v => config.tiers.includes(v))).map(g => (
                             <div key={g.tier}>
                               <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1">{g.tier}</p>
                               <div className="space-y-1">

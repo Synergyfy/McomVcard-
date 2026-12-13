@@ -28,8 +28,11 @@ const vcardIcon = 'M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-
 const cardIcon = 'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z'
 const bookIcon = 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z'
 
-function timeAgo(dateStr: string): string {
-    const seconds = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000)
+function timeAgo(dateStr: string | null | undefined): string {
+    if (!dateStr) return ''
+    const timestamp = new Date(dateStr).getTime()
+    if (!Number.isFinite(timestamp)) return ''
+    const seconds = Math.floor((Date.now() - timestamp) / 1000)
     if (seconds < 60) return 'Just now'
     const minutes = Math.floor(seconds / 60)
     if (minutes < 60) return `${minutes}m ago`
@@ -256,6 +259,9 @@ export default function BusinessHomePage() {
                     <Link to="/b/ecards" className="px-3 py-1.5 rounded-xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-200 hover:border-orange-300">
                         Issue eCards
                     </Link>
+                    <Link to="/b/distribution" className="px-3 py-1.5 rounded-xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-200 hover:border-orange-300">
+                        Consumer Distribution
+                    </Link>
                     <Link to="/b/catalog" className="px-3 py-1.5 rounded-xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-200 hover:border-orange-300">
                         Catalog &amp; Shareable Content
                     </Link>
@@ -277,7 +283,7 @@ export default function BusinessHomePage() {
                                 <p className="text-sm font-semibold text-gray-900 dark:text-white">{n.title}</p>
                                 {n.message && <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{n.message}</p>}
                             </div>
-                            <span className="text-xs text-gray-400 shrink-0">{timeAgo(n.created_at)}</span>
+                            <span className="text-xs text-gray-400 shrink-0">{timeAgo(n.created_at ?? n.createdAt)}</span>
                         </div>
                     ))}
                 </div>
@@ -297,7 +303,7 @@ export default function BusinessHomePage() {
                                     <p className="text-sm font-medium text-gray-900 dark:text-white">{a.title}</p>
                                     <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{a.description}</p>
                                 </div>
-                                <span className="text-xs text-gray-400 shrink-0">{timeAgo(a.created_at)}</span>
+                                <span className="text-xs text-gray-400 shrink-0">{timeAgo(a.created_at ?? a.createdAt)}</span>
                             </div>
                         ))}
                     </div>

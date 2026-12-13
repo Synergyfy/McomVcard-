@@ -5,6 +5,7 @@ import { ChildCard, SubcardRelationshipType } from './entities/child-card.entity
 import { Card } from '../cards/entities/card.entity'
 import { Membership } from '../memberships/entities/membership.entity'
 import { MembershipTier } from '../memberships/entities/membership-tier.entity'
+import { findDefaultTier, findTierByIdentity, isMembershipActive } from '../memberships/utils/tier-resolver'
 import { Wallet } from '../finance/entities/wallet.entity'
 import { WalletTransaction } from '../finance/entities/wallet-transaction.entity'
 import { Voucher } from '../vouchers/entities/voucher.entity'
@@ -85,16 +86,17 @@ export class ChildCardsService {
       order: { startedAt: 'DESC' },
     })
 
-    let tier = membership?.tier ?? null
+    let tier = isMembershipActive(membership) ? (membership?.tier ?? null) : null
     if (!tier) {
-      const level = String(parent.mcomMembershipLevel ?? parent.mcomMembershipTier ?? '').trim()
-      if (level) {
-        tier = await this.tiersRepo
-          .createQueryBuilder('t')
-          .where('LOWER(t.name) = LOWER(:level)', { level })
-          .getOne()
-      }
+      // Central sends the base level and variant separately (Gold + Pro), so
+      // resolve the explicit group/variant before falling back to a name match.
+      tier = await findTierByIdentity(
+        this.tiersRepo,
+        parent.mcomMembershipLevel,
+        parent.mcomMembershipTier,
+      )
     }
+    if (!tier) tier = await findDefaultTier(this.tiersRepo)
 
     const familyLimit = Math.max(0, Math.floor(parent.familyCardLimit ?? tier?.familyCardLimit ?? 0))
     const friendLimit = Math.max(0, Math.floor(parent.friendCardLimit ?? tier?.friendCardLimit ?? 0))

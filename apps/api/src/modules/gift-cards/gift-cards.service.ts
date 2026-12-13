@@ -12,6 +12,7 @@ import { VoucherVendor } from '../vouchers/entities/voucher-vendor.entity'
 import { VoucherTransaction } from '../vouchers/entities/voucher-transaction.entity'
 import { VoucherResponseDto } from '../vouchers/dto/voucher-response.dto'
 import { ChildCard } from '../child-cards/entities/child-card.entity'
+import { VouchersService } from '../vouchers/vouchers.service'
 import { UserResponseDto } from '../../lib/utils/dto/user-response.dto'
 
 type GiftCardActor = UserResponseDto & { roles?: string[] }
@@ -21,6 +22,7 @@ export class GiftCardsService {
   constructor(
     @InjectRepository(GiftCard) private readonly giftCardsRepo: Repository<GiftCard>,
     private readonly businessesService: BusinessesService,
+    private readonly vouchersService: VouchersService,
     @Optional() private readonly dataSource?: DataSource,
   ) {}
 
@@ -123,6 +125,10 @@ export class GiftCardsService {
 
     const value = dto.value ?? Number(giftCard.value)
     const code = dto.code?.trim().toUpperCase() || `ECARD-${crypto.randomBytes(5).toString('hex').toUpperCase()}`
+
+    if (dto.assigned_to_user_id) {
+      await this.vouchersService.assertConsumerECardAllowance(dto.assigned_to_user_id, value)
+    }
 
     const saved = await this.dataSource.transaction(async (manager) => {
       if (dto.assigned_child_card_id) {

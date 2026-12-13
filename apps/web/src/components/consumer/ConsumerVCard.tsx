@@ -93,7 +93,9 @@ export default function ConsumerVCard({ profile, onTap, seasonLabel }: ConsumerV
                             <div className="min-w-0">
                                 <p className="text-white text-lg font-bold leading-tight truncate">{profile.name}</p>
                                 <p className="text-white/90 text-xs mt-0.5 font-mono tracking-wide truncate">{profile.cardId}</p>
-                                <p className="text-white/90 text-xs mt-1 truncate">Issued by {profile.primaryIssuingBusiness}</p>
+                                {profile.primaryIssuingBusiness && (
+                                    <p className="text-white/90 text-xs mt-1 truncate">Issued by {profile.primaryIssuingBusiness}</p>
+                                )}
                             </div>
                         </div>
                         <div className="shrink-0 bg-white rounded-2xl p-2.5 shadow-lg">

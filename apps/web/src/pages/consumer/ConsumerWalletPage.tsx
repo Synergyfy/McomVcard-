@@ -531,7 +531,7 @@ export default function ConsumerWalletPage() {
                           type="button"
                           disabled={busy}
                           onClick={() => handleQuickRedeemECard(ec)}
-                          className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-50"
+                          className="px-3 py-1.5 rounded-xl bg-emerald-700 text-white text-xs font-bold hover:bg-emerald-800 disabled:opacity-50"
                         >
                           Redeem
                         </button>

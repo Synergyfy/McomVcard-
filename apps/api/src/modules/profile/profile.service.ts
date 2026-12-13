@@ -4,6 +4,7 @@ import { Repository } from 'typeorm'
 import { UsersService } from '../users/users.service'
 import { User } from '../users/entities/user.entity'
 import { AuthService } from '../auth/auth.service'
+import { RolesService } from '../roles/roles.service'
 import { ApiResponse } from '../../lib/utils/api-response'
 import { UserResponseDto } from '../../lib/utils/dto/user-response.dto'
 import { UpdateProfileDto } from './dto/update-profile.dto'
@@ -17,6 +18,7 @@ export class ProfileService {
   constructor(
     private usersService: UsersService,
     private authService: AuthService,
+    private rolesService: RolesService,
     @InjectRepository(Card) private cardsRepo: Repository<Card>,
     @InjectRepository(ChildCard) private childCardsRepo: Repository<ChildCard>,
     @InjectRepository(Wallet) private walletsRepo: Repository<Wallet>,
@@ -26,7 +28,8 @@ export class ProfileService {
     const user = await this.usersService.findById(userId)
     if (!user) throw new BadRequestException('User not found')
 
-    return ApiResponse.success(UserResponseDto.fromEntity(user), 'Profile retrieved', 200)
+    const roles = await this.rolesService.getRoleNamesForUser(userId)
+    return ApiResponse.success(UserResponseDto.fromEntity(user, roles), 'Profile retrieved', 200)
   }
 
   async updateProfile(userId: string, dto: UpdateProfileDto) {
@@ -52,7 +55,9 @@ export class ProfileService {
 
     const updated = await this.usersService.update(user.id, patch as Partial<User>)
 
-    return ApiResponse.success(updated ? UserResponseDto.fromEntity(updated) : null, 'Profile updated', 200)
+    if (!updated) return ApiResponse.success(null, 'Profile updated', 200)
+    const roles = await this.rolesService.getRoleNamesForUser(user.id)
+    return ApiResponse.success(UserResponseDto.fromEntity(updated, roles), 'Profile updated', 200)
   }
 
   async getSettings(userId: string) {

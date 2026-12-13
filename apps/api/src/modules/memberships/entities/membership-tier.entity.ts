@@ -1,14 +1,23 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, OneToMany } from 'typeorm'
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, OneToMany, Index } from 'typeorm'
 import { MembershipBenefit } from './membership-benefit.entity'
 import { Membership } from './membership.entity'
 
 @Entity({ name: 'membership_tiers' })
+@Index('uq_membership_tiers_group_variant', ['groupKey', 'variant'], { unique: true, where: '"group_key" IS NOT NULL' })
 export class MembershipTier {
   @PrimaryGeneratedColumn('uuid')
   id!: string
 
   @Column()
   name!: string
+
+  /** Base level (e.g. bronze, silver, gold, platinum) used to group variants. */
+  @Column({ name: 'group_key', type: 'varchar', length: 40, nullable: true })
+  groupKey!: string | null
+
+  /** Variant within the base level: standard, pro or pro_plus. */
+  @Column({ type: 'varchar', length: 20, default: 'standard' })
+  variant!: string
 
   @Column({ type: 'text', nullable: true })
   description!: string | null

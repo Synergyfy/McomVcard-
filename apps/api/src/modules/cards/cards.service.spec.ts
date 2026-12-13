@@ -1089,6 +1089,20 @@ describe('CardsService', () => {
       expect(walletSec.protected).toBe(true)
     })
 
+    it('exposes the owner membership level on the public resolved card', async () => {
+      cardsRepo.findOne!.mockResolvedValue(
+        makeCard({
+          status: 'active',
+          ownerId: 'u1',
+          owner: { id: 'u1', firstName: 'Jane', lastName: 'Doe', email: 'secret@example.com', mcomMembershipLevel: null } as any,
+        }),
+      )
+      membershipsRepo.findOne!.mockResolvedValue({ status: 'active', tier: { name: 'Bronze' } } as any)
+
+      const res = await service.findResolvedBySlug('my-card')
+      expect((res.data as any).membership_level).toBe('Bronze')
+    })
+
     it('verifies passcode on unlockPublicCard and rejects wrong passcode', async () => {
       const hash = await bcrypt.hash('123456', 4)
       cardsRepo.findOne!.mockResolvedValue(

@@ -56,7 +56,7 @@ const BUSINESS_PLANS: Array<{
     isDefault: true,
     monthly: 49,
     features: ['10 Business VCards', 'Standard QR codes', 'Email support'],
-    quotas: { maxVCards: 10, maxBusinessCards: 10, maxCards: 10, maxFriendsFamily: 5, maxTeamMembers: 1 },
+    quotas: { maxVCards: 10, maxBusinessCards: 10, maxCards: 10, maxFriendsFamily: 5, maxTeamMembers: 1, maxConsumerCardsIssued: 25 },
     featureFlags: { allowNfc: false, customDomains: false, share: true, exchange: true, redeem: true, dynamicQr: true, eCards: false },
   },
   {
@@ -67,7 +67,7 @@ const BUSINESS_PLANS: Array<{
     isDefault: false,
     monthly: 149,
     features: ['50 Business VCards', 'Custom QR codes', 'Priority support'],
-    quotas: { maxVCards: 50, maxBusinessCards: 50, maxCards: 50, maxFriendsFamily: 15, maxTeamMembers: 5 },
+    quotas: { maxVCards: 50, maxBusinessCards: 50, maxCards: 50, maxFriendsFamily: 15, maxTeamMembers: 5, maxConsumerCardsIssued: 100 },
     featureFlags: { allowNfc: true, customDomains: false, share: true, exchange: true, redeem: true, dynamicQr: true, eCards: true },
   },
   {
@@ -78,7 +78,7 @@ const BUSINESS_PLANS: Array<{
     isDefault: false,
     monthly: 449,
     features: ['Unlimited Business VCards', 'Analytics dashboard', 'Custom domains'],
-    quotas: { maxVCards: 999, maxBusinessCards: 999, maxCards: 999, maxFriendsFamily: 50, maxTeamMembers: 20 },
+    quotas: { maxVCards: 999, maxBusinessCards: 999, maxCards: 999, maxFriendsFamily: 50, maxTeamMembers: 20, maxConsumerCardsIssued: 500 },
     featureFlags: { allowNfc: true, customDomains: true, share: true, exchange: true, redeem: true, dynamicQr: true, eCards: true },
   },
 ]
@@ -165,6 +165,8 @@ const DEFAULT_MEMBERSHIP_TIERS = [
   {
     name: 'Bronze',
     slug: 'bronze',
+    groupKey: 'bronze',
+    variant: 'standard',
     description: 'Entry consumer VCard level with core sharing, wallet, and starter subcard allowances.',
     discountType: 'percentage',
     discountValue: 5,
@@ -182,6 +184,8 @@ const DEFAULT_MEMBERSHIP_TIERS = [
   {
     name: 'Silver',
     slug: 'silver',
+    groupKey: 'silver',
+    variant: 'standard',
     description: 'Growing consumer level with expanded Friends & Family subcards and higher eCard limits.',
     discountType: 'percentage',
     discountValue: 10,
@@ -199,6 +203,8 @@ const DEFAULT_MEMBERSHIP_TIERS = [
   {
     name: 'Gold',
     slug: 'gold',
+    groupKey: 'gold',
+    variant: 'standard',
     description: 'Premium consumer level with generous subcard allocations and priority offers.',
     discountType: 'percentage',
     discountValue: 15,
@@ -216,6 +222,8 @@ const DEFAULT_MEMBERSHIP_TIERS = [
   {
     name: 'Platinum',
     slug: 'platinum',
+    groupKey: 'platinum',
+    variant: 'standard',
     description: 'Top-tier consumer membership level with maximum subcards and VIP eCard privileges.',
     discountType: 'percentage',
     discountValue: 20,
