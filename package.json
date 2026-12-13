@@ -14,7 +14,8 @@
     "smoke": "node scripts/smoke-card-flow.mjs",
     "check:demo": "node scripts/check-demo-data.mjs",
     "test:print": "playwright test print.spec.ts",
-    "test:a11y": "playwright test a11y.spec.ts"
+    "test:a11y": "playwright test a11y.spec.ts",
+    "test:routes": "playwright test route-health.spec.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
