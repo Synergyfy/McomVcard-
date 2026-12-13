@@ -12,7 +12,7 @@ export default function NotificationBadge({ count, dot = false, className = '' }
                 <span className="w-2 h-2 rounded-full bg-red-500" aria-label={`${count} unread`} />
             ) : (
                 <span
-                    className="min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center"
+                    className="min-w-5 h-5 px-1.5 rounded-full bg-red-600 text-white text-xs font-bold flex items-center justify-center"
                     aria-label={`${count} unread`}
                 >
                     {count > 99 ? '99+' : count}

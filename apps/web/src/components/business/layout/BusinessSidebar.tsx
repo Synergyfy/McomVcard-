@@ -64,7 +64,7 @@ export default function BusinessSidebar() {
                     </div>
                     <div className="min-w-0">
                         <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">{displayName}</p>
-                        <p className="text-[11px] text-gray-500 dark:text-gray-400 truncate">{categoryName}</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{categoryName}</p>
                     </div>
                 </div>
             </div>
@@ -95,7 +95,7 @@ export default function BusinessSidebar() {
                 to="/b/vcards"
                 className="mx-4 mb-3 rounded-xl bg-gradient-to-br from-orange-500 to-orange-600 text-white p-4"
             >
-                <p className="text-[11px] text-white/80">{tierName}</p>
+                <p className="text-xs text-white/80">{tierName}</p>
                 <p className="text-lg font-bold">
                     {membership
                         ? membership.expires_at
@@ -106,7 +106,7 @@ export default function BusinessSidebar() {
             </Link>
 
             <div className="px-4 py-4 border-t border-gray-200 dark:border-gray-800">
-                <p className="text-[11px] text-gray-400 dark:text-gray-500 leading-relaxed">
+                <p className="text-xs text-gray-400 dark:text-gray-500 leading-relaxed">
                     Managed by MCOM Solutions · Templates assigned by Admin
                 </p>
             </div>

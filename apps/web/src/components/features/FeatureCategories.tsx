@@ -47,12 +47,12 @@ export default function FeatureCategories() {
                 <div className="flex items-center gap-2 mb-2">
                   <h3 className="text-xl font-bold text-gray-900 dark:text-white">{cat.name}</h3>
                   {cat.id === 'business' && (
-                    <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wide bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                    <span className="px-2 py-0.5 rounded-full text-xs font-extrabold uppercase tracking-wide bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400">
                       Business
                     </span>
                   )}
                   {cat.id === 'consumer' && (
-                    <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wide bg-purple-50 dark:bg-purple-500/10 text-purple-600 dark:text-purple-400">
+                    <span className="px-2 py-0.5 rounded-full text-xs font-extrabold uppercase tracking-wide bg-purple-50 dark:bg-purple-500/10 text-purple-600 dark:text-purple-400">
                       Consumer
                     </span>
                   )}

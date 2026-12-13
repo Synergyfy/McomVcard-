@@ -71,15 +71,15 @@ export default function PublicBusinessCardView({ card }: PublicBusinessCardViewP
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-widest text-orange-500">
+        <div className="min-w-0">
+          <p className="text-xs font-bold uppercase tracking-widest text-orange-700 dark:text-orange-400">
             {isShortCard ? 'Business Card' : 'Business VCard'}
           </p>
-          <h1 className="mt-1 text-xl font-extrabold text-gray-900 dark:text-white">
+          <h1 className="mt-1 text-xl font-extrabold text-gray-900 dark:text-white break-words">
             {card.business?.name || card.name || 'MCOM VCard'}
           </h1>
-          {card.description && <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{card.description}</p>}
-          <p className="mt-1 text-[11px] text-gray-400">{publicUrl}</p>
+          {card.description && <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">{card.description}</p>}
+          <p className="mt-1 text-xs text-gray-600 dark:text-gray-300 break-all">{publicUrl}</p>
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -107,7 +107,7 @@ export default function PublicBusinessCardView({ card }: PublicBusinessCardViewP
         <div className="flex flex-col items-center gap-3 rounded-2xl border border-gray-100 bg-white p-5 text-center shadow-sm dark:border-gray-800 dark:bg-gray-900">
           <QrImage value={publicUrl} size={190} />
           <p className="text-xs font-semibold text-gray-700 dark:text-gray-200">Scan to open this card</p>
-          <p className="max-w-full break-all text-[10px] text-gray-400">{publicUrl}</p>
+          <p className="max-w-full break-all text-xs text-gray-600 dark:text-gray-300">{publicUrl}</p>
         </div>
       )}
 

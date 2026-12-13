@@ -4,7 +4,7 @@ import {
   participatingBusinessService,
   type ParticipatingBusiness,
 } from '../../services/participatingBusinesses'
-import type { PlanLevel } from '../../services/membershipPricingStore'
+import type { PlanLevel } from '../public/PricingCards'
 
 const MEMBERSHIP_BADGE: Record<PlanLevel, string> = {
     Bronze: 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300',
@@ -37,16 +37,16 @@ function BusinessCard({ business }: { business: ParticipatingBusiness }) {
                 </div>
                 <div className="min-w-0">
                     <p className="text-sm font-bold text-gray-900 dark:text-white truncate group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors">{business.name}</p>
-                    <p className="text-[11px] text-gray-500 dark:text-gray-400">{business.industry} · {business.city}</p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400">{business.industry} · {business.city}</p>
                 </div>
             </div>
-            <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-relaxed line-clamp-2 mb-3">{business.description}</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed line-clamp-2 mb-3">{business.description}</p>
             <div className="flex items-center gap-1.5">
-                <span className={`inline-block px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wide ${MEMBERSHIP_BADGE[business.membershipLevel]}`}>
+                <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wide ${MEMBERSHIP_BADGE[business.membershipLevel]}`}>
                     {business.membership}
                 </span>
                 {business.featured && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-50 dark:bg-purple-500/10 text-purple-600 dark:text-purple-400 text-[9px] font-bold uppercase tracking-wide">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-50 dark:bg-purple-500/10 text-purple-600 dark:text-purple-400 text-xs font-bold uppercase tracking-wide">
                         <svg className="w-2.5 h-2.5" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.196-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" /></svg>
                         Featured
                     </span>

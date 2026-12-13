@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../../../contexts/AuthContext'
 import BottomSheet from '../../business/primitives/BottomSheet'
 
 interface ConsumerMoreSheetProps {
@@ -8,6 +9,7 @@ interface ConsumerMoreSheetProps {
 
 export default function ConsumerMoreSheet({ open, onClose }: ConsumerMoreSheetProps) {
     const navigate = useNavigate()
+    const { logout } = useAuth()
 
     const items = [
         {
@@ -53,9 +55,10 @@ export default function ConsumerMoreSheet({ open, onClose }: ConsumerMoreSheetPr
         navigate(to)
     }
 
-    const handleLogout = () => {
+    const handleLogout = async () => {
         onClose()
-        navigate('/')
+        await logout()
+        navigate('/login', { replace: true })
     }
 
     return (

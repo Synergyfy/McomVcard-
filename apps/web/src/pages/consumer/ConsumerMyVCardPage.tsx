@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
-import { consumerService } from '../../services/consumer'
+import toast from 'react-hot-toast'
+import { consumerService, type ConsumerProgressionSummary } from '../../services/consumer'
 import type { ConsumerProfile, ExchangeItem } from '../../services/consumer'
 import { businessService } from '../../services/businessApi'
 import type { BizSectionState } from '../../services/businessVCardEditorStore'
 import { apiCentreControlsToConfigs, apiSectionsToBizStates } from '../../services/vcardSectionMapping'
 import { publicCardUrl } from '../../services/publicUrls'
-import MembershipProgressionModal, { buildLadder, parseMembership } from '../../components/consumer/MembershipProgressionModal'
+import type { ShareableContentItem } from '../../types'
+import MembershipProgressionModal from '../../components/consumer/MembershipProgressionModal'
 import ScrollingVCard from '../../components/common/ScrollingVCard'
+import ComingSoonSection from '../../components/common/ComingSoonSection'
 import VCardActions from '../../components/consumer/vcard/VCardActions'
 import VCardActionModal, { type VCardAction } from '../../components/consumer/vcard/VCardActionModal'
 import {
@@ -48,7 +51,7 @@ function buildConsumerSections(p: ConsumerProfile, exchange: ExchangeItem[]): Se
     { type: 'Email', label: 'Email', value: p.email },
     { type: 'Phone', label: 'Phone', value: p.phone },
     { type: 'Location', label: 'Location', value: p.location },
-    { type: 'Website', label: 'Website', value: p.cardId ? `${window.location.origin}/c/${p.cardId}` : '' },
+    { type: 'Website', label: 'Website', value: p.cardId ? publicCardUrl(p.cardId) : '' },
   ]
 
   const social = byId('social')
@@ -125,15 +128,25 @@ export default function ConsumerMyVCardPage() {
   const [assignedSections, setAssignedSections] = useState<BizSectionState[] | null>(null)
   const [assignedCentres, setAssignedCentres] = useState<Record<string, CentreConfig> | null>(null)
   const [assignedChecked, setAssignedChecked] = useState(false)
+  const [progression, setProgression] = useState<ConsumerProgressionSummary | null>(null)
+  const [shareables, setShareables] = useState<ShareableContentItem[]>([])
 
   const loadVCard = () => {
     setLoading(true)
     setError(false)
-    Promise.all([consumerService.getProfile(), consumerService.getExchangeItems(), consumerService.getRedeemItems()])
-      .then(([p, ex, rd]) => {
+    Promise.all([
+      consumerService.getProfile(),
+      consumerService.getExchangeItems(),
+      consumerService.getRedeemItems(),
+      consumerService.getProgression().catch(() => null),
+      consumerService.listShareableContent().catch(() => []),
+    ])
+      .then(([p, ex, rd, prog, sh]) => {
         setProfile(p)
         setExchange(ex)
         setRedeem(rd)
+        setProgression(prog)
+        setShareables(sh)
       })
       .catch(() => setError(true))
       .finally(() => setLoading(false))
@@ -175,14 +188,8 @@ export default function ConsumerMyVCardPage() {
     [assignedCentres, profile, exchange, redeem]
   )
 
-  const membershipLadder = buildLadder()
-  const parsedMembership = profile ? parseMembership(profile.membership) : { level: 'Bronze', tier: 'Standard' }
-  const currentMembership = `${parsedMembership.level} ${parsedMembership.tier}`
-  const currentMembershipIndex = Math.max(
-    0,
-    membershipLadder.findIndex((entry) => entry.toLowerCase() === currentMembership.toLowerCase()),
-  )
-  const nextMembership = membershipLadder[Math.min(currentMembershipIndex + 1, membershipLadder.length - 1)]
+  const currentMembership = progression?.current_tier?.name || profile?.membership || 'Member'
+  const nextMembership = progression?.next_tier?.name || (progression ? 'Highest active tier reached' : 'Next tier')
   const businessCards = (profile?.savedCards ?? []).filter(card => card.source === 'Issuing Business')
 
   if (loading) {
@@ -236,6 +243,58 @@ export default function ConsumerMyVCardPage() {
         </div>
 
         <div className="space-y-4">
+            {/* Top Social Sharing Section */}
+            <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h2 className="text-base font-bold text-gray-900 dark:text-white">Social Sharing &amp; Public Link</h2>
+                  <p className="text-xs text-gray-600 dark:text-gray-300 break-all">
+                    {profile.cardId ? publicCardUrl(profile.cardId) : 'Your canonical Consumer VCard link'}
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const url = profile.cardId ? publicCardUrl(profile.cardId) : window.location.href
+                      await navigator.clipboard?.writeText(url).catch(() => {})
+                      await consumerService.recordShare({ card_id: profile.savedCards?.[0]?.id, platform: 'clipboard', metadata: { url } }).catch(() => {})
+                      toast.success('VCard link copied!')
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-accent-500 text-white text-xs font-bold hover:bg-accent-600"
+                  >
+                    Copy Share Link
+                  </button>
+                  <Link to="/c/actions" className="px-3.5 py-2 rounded-xl border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-700 dark:text-gray-200">
+                    Actions Hub
+                  </Link>
+                </div>
+              </div>
+              {shareables.length > 0 && (
+                <div className="pt-2 border-t border-gray-100 dark:border-gray-800 space-y-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Shareable Local &amp; Business Content</p>
+                  {shareables.slice(0, 3).map((item) => (
+                    <div key={item.id} className="flex items-center justify-between gap-2 rounded-xl bg-gray-50 dark:bg-gray-800/60 px-3 py-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-gray-900 dark:text-white truncate">{item.title}</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 capitalize">{item.content_type.replace('_', ' ')}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await consumerService.recordShare({ shareable_content_id: item.id, platform: 'vcard', metadata: { title: item.title } }).catch(() => {})
+                          toast.success(`Shared "${item.title}"`)
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-700 dark:text-gray-200"
+                      >
+                        Share
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm p-5">
                 <h2 className="text-base font-bold text-gray-900 dark:text-white mb-3">Share / Exchange / Redeem</h2>
                 <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">
@@ -249,17 +308,33 @@ export default function ConsumerMyVCardPage() {
 
           <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm p-5">
             <div className="flex items-center justify-between gap-2 mb-3">
-              <h2 className="text-base font-bold text-gray-900 dark:text-white">Membership</h2>
+              <h2 className="text-base font-bold text-gray-900 dark:text-white">My Level &amp; Progress</h2>
+              <Link to="/c/progress" className="text-xs font-bold text-accent-600 dark:text-accent-400 hover:underline">
+                View all →
+              </Link>
             </div>
             <div className="flex items-center gap-2">
-              <span className="rounded-full bg-accent-50 px-2.5 py-1 text-[11px] font-bold text-accent-600 dark:bg-accent-500/10 dark:text-accent-400">
-                {profile.membership}
+              <span className="rounded-full bg-amber-100 text-amber-900 px-2.5 py-1 text-xs font-bold dark:bg-amber-500/20 dark:text-amber-200">
+                {progression?.current_tier?.name || profile.membership}
               </span>
               <span className="text-xs text-gray-500 dark:text-gray-400">{profile.membershipStatus}</span>
             </div>
             <div className="mt-3 rounded-xl bg-gray-50 p-3 dark:bg-gray-800/60">
-              <p className="text-[10px] font-semibold text-gray-400">Next level</p>
-              <p className="mt-0.5 text-sm font-extrabold text-gray-900 dark:text-white">{nextMembership}</p>
+              <p className="text-xs font-semibold text-gray-500 dark:text-gray-400">Next level</p>
+              <p className="mt-0.5 text-sm font-extrabold text-gray-900 dark:text-white">
+                {progression?.next_tier?.name || nextMembership}
+              </p>
+              {progression && progression.rules[0] && (
+                <div className="mt-2 space-y-1">
+                  <div className="flex justify-between text-xs text-gray-600 dark:text-gray-300">
+                    <span className="capitalize">{progression.rules[0].metric.replace(/_/g, ' ')}</span>
+                    <span>{progression.rules[0].current_value} / {progression.rules[0].threshold}</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden">
+                    <div className="h-full rounded-full bg-accent-500" style={{ width: `${Math.min(100, progression.rules[0].progress_percent)}%` }} />
+                  </div>
+                </div>
+              )}
             </div>
             <button
               onClick={() => setProgressOpen(true)}
@@ -285,7 +360,7 @@ export default function ConsumerMyVCardPage() {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold text-gray-900 dark:text-white">{card.name || card.business}</span>
-                      <span className="block truncate text-[11px] text-gray-500 dark:text-gray-400">{card.business || card.type}</span>
+                      <span className="block truncate text-xs text-gray-600 dark:text-gray-300">{card.business || card.type}</span>
                     </span>
                     <svg className="h-4 w-4 shrink-0 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                   </Link>
@@ -294,21 +369,26 @@ export default function ConsumerMyVCardPage() {
             </div>
           )}
 
-          <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm p-5">
-            <h2 className="text-base font-bold text-gray-900 dark:text-white mb-3">Wallet at a glance</h2>
+          <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-gray-900 dark:text-white">Wallet &amp; eCards at a glance</h2>
+              <Link to="/c/ecards" className="text-xs font-bold text-accent-600 dark:text-accent-400 hover:underline">My eCards →</Link>
+            </div>
             <div className="grid grid-cols-3 gap-2.5">
               {[
                 { label: 'Points', value: profile.wallet.points.toString() },
                 { label: 'Cashback', value: `£${profile.wallet.cashback.toFixed(0)}` },
-                { label: 'Vouchers', value: profile.wallet.vouchers.toString() },
+                { label: 'eCards', value: profile.wallet.vouchers.toString() },
               ].map((w) => (
                 <div key={w.label} className="rounded-xl bg-gray-50 dark:bg-gray-800/60 p-3 text-center">
                   <p className="text-lg font-extrabold text-gray-900 dark:text-white">{w.value}</p>
-                  <p className="text-[10px] text-gray-500 dark:text-gray-400 font-medium">{w.label}</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 font-medium">{w.label}</p>
                 </div>
               ))}
             </div>
           </div>
+
+          <ComingSoonSection audience="consumer" title="Coming Soon for Members" compact />
         </div>
       </div>
 
@@ -325,8 +405,9 @@ export default function ConsumerMyVCardPage() {
         open={progressOpen}
         onClose={() => setProgressOpen(false)}
         profile={profile}
+        progression={progression}
         current={currentMembership}
-        target={nextMembership}
+        target={progression?.next_tier?.name}
       />
     </div>
   )

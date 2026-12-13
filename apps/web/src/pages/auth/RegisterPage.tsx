@@ -65,7 +65,7 @@ export default function RegisterPage() {
         >
           {mcomLoading ? t('common.loading') : 'Continue to Central Hub Solution'}
         </button>
-        <p className="text-[10px] text-blue-200 mt-2 text-center">
+        <p className="text-xs text-blue-200 mt-2 text-center">
           We'll take you to the Central Hub Solution to verify your business identity.
         </p>
       </div>

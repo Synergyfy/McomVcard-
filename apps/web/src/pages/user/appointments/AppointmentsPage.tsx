@@ -203,9 +203,9 @@ export default function AppointmentsPage() {
                 </div>
                 <div className="grid grid-cols-7 gap-1.5">
                   {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day, i) => (
-                    <div key={day} className={`text-center p-2 rounded-lg text-[10px] font-medium ${i < 5 ? 'bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400' : 'bg-gray-50 dark:bg-gray-700 text-gray-400'}`}>
+                    <div key={day} className={`text-center p-2 rounded-lg text-xs font-medium ${i < 5 ? 'bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400' : 'bg-gray-50 dark:bg-gray-700 text-gray-400'}`}>
                       <p className="mb-1">{day}</p>
-                      {i < 5 ? <p className="text-[9px]">9:00-17:00</p> : <p className="text-[9px]">Closed</p>}
+                      {i < 5 ? <p className="text-xs">9:00-17:00</p> : <p className="text-xs">Closed</p>}
                     </div>
                   ))}
                 </div>
@@ -254,8 +254,8 @@ export default function AppointmentsPage() {
                             </div>
                             <div>
                               <p className="text-sm font-medium text-gray-900 dark:text-white">{b.customer_name}</p>
-                              <p className="text-[11px] text-gray-400">{b.customer_email}</p>
-                              {b.customer_phone && <p className="text-[11px] text-gray-400">{b.customer_phone}</p>}
+                              <p className="text-xs text-gray-400">{b.customer_email}</p>
+                              {b.customer_phone && <p className="text-xs text-gray-400">{b.customer_phone}</p>}
                             </div>
                           </div>
                         </td>
@@ -269,8 +269,8 @@ export default function AppointmentsPage() {
                         <td className="px-5 py-4 text-sm text-gray-600 dark:text-gray-400">{b.duration_minutes} min</td>
                         <td className="px-5 py-4 text-sm font-medium text-gray-900 dark:text-white">{b.amount ? `£${b.amount}` : '—'}</td>
                         <td className="px-5 py-4">
-                          <span className={`text-[10px] px-2.5 py-1 rounded-full font-medium ${statusColors[b.status]}`}>{b.status}</span>
-                          {b.notes && <p className="text-[10px] text-gray-400 mt-1 max-w-[120px] truncate" title={b.notes}>{b.notes}</p>}
+                          <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${statusColors[b.status]}`}>{b.status}</span>
+                          {b.notes && <p className="text-xs text-gray-400 mt-1 max-w-[120px] truncate" title={b.notes}>{b.notes}</p>}
                         </td>
                         <td className="px-5 py-4 relative">
                           <button onClick={() => setOpenMenuId(openMenuId === b.id ? null : b.id)} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">

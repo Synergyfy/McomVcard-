@@ -32,7 +32,7 @@ export default function LockedState({
                 >
                     View Membership
                 </Link>
-                <span className="text-[11px] text-gray-400 dark:text-gray-500">
+                <span className="text-xs text-gray-400 dark:text-gray-500">
                     Current plan: {planLevel}
                 </span>
             </div>

@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
+import toast from 'react-hot-toast'
 import { consumerService, type ConsumerProfile } from '../../services/consumer'
 import CardProtectionPanel from '../../components/consumer/settings/CardProtectionPanel'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTheme } from '../../contexts/ThemeContext'
-import api from '../../services/api'
 
 const NOTIFICATION_PREFS = [
   { key: 'reward_reminders', label: 'Reward Reminders', desc: 'Get notified when rewards are about to expire' },
@@ -16,7 +16,6 @@ const NOTIFICATION_PREFS = [
   { key: 'promotional_offers', label: 'Promotional Offers', desc: 'Special deals and offers from saved businesses' },
 ] as const
 
-const PREF_KEY = 'mcom.consumer.notification-prefs'
 const LANGUAGES = [
   { value: 'en', label: 'English' },
   { value: 'es', label: 'Spanish' },
@@ -28,6 +27,35 @@ const LANGUAGES = [
   { value: 'tr', label: 'Turkish' },
   { value: 'zh', label: 'Chinese' },
 ]
+
+const NOTIFICATION_PREFS_STORAGE_PREFIX = 'vcard_consumer_notification_prefs_'
+
+function getNotificationPrefsStorageKey(userId?: string): string {
+  return `${NOTIFICATION_PREFS_STORAGE_PREFIX}${userId || 'default'}`
+}
+
+function loadStoredNotificationPrefs(userId?: string): Record<string, boolean> {
+  const defaults = Object.fromEntries(NOTIFICATION_PREFS.map((pref) => [pref.key, true]))
+  try {
+    const raw = localStorage.getItem(getNotificationPrefsStorageKey(userId))
+    if (!raw) return defaults
+    const parsed = JSON.parse(raw)
+    if (parsed && typeof parsed === 'object') {
+      return { ...defaults, ...parsed }
+    }
+  } catch {
+    // ignore storage/parse errors
+  }
+  return defaults
+}
+
+function saveStoredNotificationPrefs(userId: string | undefined, prefs: Record<string, boolean>) {
+  try {
+    localStorage.setItem(getNotificationPrefsStorageKey(userId), JSON.stringify(prefs))
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export default function ConsumerSettingsPage() {
   const [profile, setProfile] = useState<ConsumerProfile | null>(null)
@@ -45,46 +73,57 @@ export default function ConsumerSettingsPage() {
   const [activeTab, setActiveTab] = useState<'profile' | 'security' | 'notifications' | 'preferences'>('profile')
   const [confirmLogout, setConfirmLogout] = useState(false)
   const { theme, toggleTheme } = useTheme()
-  const [language, setLanguage] = useState('en')
-  const [notificationPrefs, setNotificationPrefs] = useState<Record<string, boolean>>(() => {
-    try {
-      const raw = localStorage.getItem(PREF_KEY)
-      if (raw) return JSON.parse(raw)
-    } catch {
-      /* ignore corrupt preferences */
-    }
-    return Object.fromEntries(NOTIFICATION_PREFS.map((pref) => [pref.key, true]))
-  })
+  const [language, setLanguage] = useState(() => user?.language || 'en')
+  const [notificationPrefs, setNotificationPrefs] = useState<Record<string, boolean>>(() =>
+    loadStoredNotificationPrefs(user?.id),
+  )
 
   useEffect(() => {
     if (profile) setForm({ name: profile.name, email: profile.email, phone: profile.phone, location: profile.location })
   }, [profile])
 
   useEffect(() => {
-    api.get('/users/me/settings')
-      .then((res) => {
-        const settings = res.data as { language?: string }
-        if (settings?.language) setLanguage(settings.language)
+    setNotificationPrefs(loadStoredNotificationPrefs(user?.id))
+  }, [user?.id])
+
+  useEffect(() => {
+    consumerService
+      .getUserSettings()
+      .then((settings) => {
+        if (settings?.language && LANGUAGES.some((l) => l.value === settings.language)) {
+          setLanguage(settings.language)
+        }
+        if (settings?.notifications) {
+          setNotificationPrefs((prev) => {
+            const merged = { ...prev, ...settings.notifications }
+            saveStoredNotificationPrefs(user?.id, merged)
+            return merged
+          })
+        }
       })
-      .catch(() => { /* keep default */ })
-  }, [])
+      .catch(() => { /* keep defaults */ })
+  }, [user?.id])
 
   const updateNotificationPref = (key: string, value: boolean) => {
     const next = { ...notificationPrefs, [key]: value }
     setNotificationPrefs(next)
-    try {
-      localStorage.setItem(PREF_KEY, JSON.stringify(next))
-    } catch {
-      /* ignore quota errors */
-    }
+    saveStoredNotificationPrefs(user?.id, next)
+    toast.success('Preference updated')
   }
 
   const updateLanguage = async (value: string) => {
     setLanguage(value)
     try {
-      await api.patch('/users/me/settings', { language: value })
+      await consumerService.updateUserSettings({ language: value })
+      if (user) {
+        updateUser({ ...user, language: value })
+      }
+      toast.success('Language updated')
     } catch {
-      /* keep the selected value; the server will be retried on next change */
+      if (user) {
+        updateUser({ ...user, language: value })
+      }
+      toast.success('Language preference saved locally')
     }
   }
 
@@ -185,7 +224,7 @@ export default function ConsumerSettingsPage() {
                   title="Your full name as it appears on your customer card"
                   placeholder="Jane Smith" maxLength={100} required
                   className="w-full px-4 py-2.5 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500" />
-                <p className="text-[11px] text-gray-400">Shown on your card and activity.</p>
+                <p className="text-xs text-gray-400">Shown on your card and activity.</p>
               </div>
               <div className="space-y-1.5">
                 <label htmlFor="settings-email" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Email</label>
@@ -193,7 +232,7 @@ export default function ConsumerSettingsPage() {
                   title="Contact email. Changing it requires re-verification."
                   placeholder="jane@example.com" required
                   className="w-full px-4 py-2.5 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500" />
-                <p className="text-[11px] text-gray-400">We use this for receipts and account notices.</p>
+                <p className="text-xs text-gray-400">We use this for receipts and account notices.</p>
               </div>
               <div className="space-y-1.5">
                 <label htmlFor="settings-phone" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Phone</label>
@@ -201,7 +240,7 @@ export default function ConsumerSettingsPage() {
                   title="Optional contact phone number"
                   placeholder="+44 7700 900123" maxLength={40}
                   className="w-full px-4 py-2.5 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500" />
-                <p className="text-[11px] text-gray-400">Optional — used by businesses you book with.</p>
+                <p className="text-xs text-gray-400">Optional — used by businesses you book with.</p>
               </div>
               <div className="space-y-1.5">
                 <label htmlFor="settings-location" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Location</label>
@@ -209,7 +248,7 @@ export default function ConsumerSettingsPage() {
                   title="Your city or region — shown on your shared card"
                   placeholder="London, UK" maxLength={255}
                   className="w-full px-4 py-2.5 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500" />
-                <p className="text-[11px] text-gray-400">Helps businesses show relevant nearby offers.</p>
+                <p className="text-xs text-gray-400">Helps businesses show relevant nearby offers.</p>
               </div>
             </div>
 

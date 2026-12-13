@@ -28,7 +28,7 @@ export default function UserBottomNav() {
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h.01M15 12h.01M12 12h.01M12 5.5h.01M12 18.5h.01" />
             </svg>
-            <span className="text-[10px] font-semibold leading-none">More</span>
+            <span className="text-xs font-semibold leading-none truncate max-w-full px-0.5">More</span>
         </button>
     )
 
@@ -45,7 +45,7 @@ export default function UserBottomNav() {
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={slot.icon} />
             </svg>
-            <span className="text-[10px] font-semibold leading-none">{slot.label}</span>
+            <span className="text-xs font-semibold leading-none truncate max-w-full px-0.5">{slot.label}</span>
         </NavLink>
     )
 

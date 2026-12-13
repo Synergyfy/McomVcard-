@@ -23,12 +23,15 @@ export interface CardTopUpResult {
   processedAt: string
 }
 
+let fallbackIdempotencyCounter = 0
+
 /** A UUID suitable for X-Idempotency-Key (one per business event). */
 export function newIdempotencyKey(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
     return crypto.randomUUID()
   }
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`
+  fallbackIdempotencyCounter += 1
+  return `${Date.now()}-${fallbackIdempotencyCounter}`
 }
 
 /**

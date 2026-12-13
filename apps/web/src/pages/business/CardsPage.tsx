@@ -135,12 +135,12 @@ export default function BusinessCardsPage() {
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                     <div>
                         <div className="flex items-center gap-2 mb-1">
-                            <span className="text-[10px] text-orange-600">Business Dashboard</span>
+                            <span className="text-xs text-orange-600">Business Dashboard</span>
                             <svg className="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
                             <h1 className="text-sm font-bold text-gray-900 dark:text-white">My Business Cards</h1>
                         </div>
                         <p className="text-xs text-gray-500 dark:text-gray-400">Static 85 × 55 mm identity cards assigned to your business by Admin — design and structure are fixed, you choose the template and customize your content.</p>
-                        <div className="flex items-center gap-3 text-[10px] text-gray-400 mt-1">
+                        <div className="flex items-center gap-3 text-xs text-gray-400 mt-1">
                             <span>{cards.length} of {cardLimitLabel} created</span>
                             {permissions && (
                                 <>
@@ -165,31 +165,31 @@ export default function BusinessCardsPage() {
             <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
                 <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
                     <div className="p-2.5">
-                        <p className="text-[10px] text-gray-400">Total Cards</p>
+                        <p className="text-xs text-gray-400">Total Cards</p>
                         <p className="text-lg font-bold text-gray-900 dark:text-white">{cards.length}</p>
                     </div>
                     <div className="p-2.5">
-                        <p className="text-[10px] text-gray-400">Active</p>
+                        <p className="text-xs text-gray-400">Active</p>
                         <p className="text-lg font-bold text-green-600">{cards.filter(c => c.status === 'active').length}</p>
                     </div>
                     <div className="p-2.5">
-                        <p className="text-[10px] text-gray-400">Needs Update</p>
+                        <p className="text-xs text-gray-400">Needs Update</p>
                         <p className="text-lg font-bold text-amber-600">{cards.filter(c => c.status === 'needs_update').length}</p>
                     </div>
                     <div className="p-2.5">
-                        <p className="text-[10px] text-gray-400">Locked</p>
+                        <p className="text-xs text-gray-400">Locked</p>
                         <p className="text-lg font-bold text-gray-400">{cards.filter(c => c.status === 'locked').length}</p>
                     </div>
                     <div className="p-2.5">
-                        <p className="text-[10px] text-gray-400">Total Views</p>
+                        <p className="text-xs text-gray-400">Total Views</p>
                         <p className="text-lg font-bold text-blue-600">{totals.views.toLocaleString()}</p>
                     </div>
                     <div className="p-2.5">
-                        <p className="text-[10px] text-gray-400">Total Scans</p>
+                        <p className="text-xs text-gray-400">Total Scans</p>
                         <p className="text-lg font-bold text-indigo-600">{totals.scans.toLocaleString()}</p>
                     </div>
                     <div className="p-2.5">
-                        <p className="text-[10px] text-gray-400">Total Shares</p>
+                        <p className="text-xs text-gray-400">Total Shares</p>
                         <p className="text-lg font-bold text-purple-600">{totals.shares.toLocaleString()}</p>
                     </div>
                 </div>
@@ -251,12 +251,12 @@ export default function BusinessCardsPage() {
                                 className="w-full aspect-[85/55] flex items-end p-2"
                                 style={{ background: `linear-gradient(135deg, ${t.primary_color ?? '#0F172A'}, ${t.secondary_color ?? '#334155'})` }}
                             >
-                                <span className="text-[8px] font-bold text-white/80 uppercase tracking-wide truncate">{t.category ?? 'Business'}</span>
+                                <span className="text-xs font-bold text-white/80 uppercase tracking-wide truncate">{t.category ?? 'Business'}</span>
                             </div>
                             <div className="p-3 bg-white dark:bg-gray-900">
                                 <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">{t.name}</p>
-                                <p className="text-[11px] text-gray-500">{t.category} · used {t.usage}×</p>
-                                {activeCard?.template_id === t.id && <span className="inline-block mt-1 text-[10px] font-bold text-orange-600">● In use</span>}
+                                <p className="text-xs text-gray-500">{t.category} · used {t.usage}×</p>
+                                {activeCard?.template_id === t.id && <span className="inline-block mt-1 text-xs font-bold text-orange-600">● In use</span>}
                             </div>
                         </div>
                     ))}
@@ -326,7 +326,7 @@ function FlipCard({ faces, widthClass = 'w-[300px] sm:w-[340px]', flipHint = tru
                 </div>
             </div>
             {flipHint && (
-                <p className="text-center text-[10px] font-medium text-gray-500 dark:text-gray-300 mt-2">
+                <p className="text-center text-xs font-medium text-gray-500 dark:text-gray-300 mt-2">
                     {flipped ? 'Back' : 'Front'} · click the card to flip · 85 × 55 mm
                 </p>
             )}

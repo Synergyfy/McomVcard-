@@ -9,16 +9,23 @@
 
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { loadMembershipPricing, type MembershipPricingState, type PlanLevel, type PlanTier } from '../../services/membershipPricingStore'
-import { planStyle, TIER_LABEL, ACCESS_META } from '../public/PricingCards'
+import {
+  planStyle,
+  TIER_LABEL,
+  ACCESS_META,
+  usePublicBusinessPlans,
+  type MembershipPricingState,
+  type PlanLevel,
+  type PlanTier,
+} from '../public/PricingCards'
 
 const TIER_ORDER: PlanTier[] = ['Normal', 'Pro', 'Pro+']
 
-export default function MembershipOverview({ ctaTo = '/register', ctaLabel = 'Compare membership' }: {
+export default function MembershipOverview({ ctaTo = '/membership', ctaLabel = 'Compare membership' }: {
   ctaTo?: string
   ctaLabel?: string
 }) {
-  const [state] = useState(() => loadMembershipPricing())
+  const { state } = usePublicBusinessPlans()
 
   return (
     <section className="py-16 md:py-20 bg-white dark:bg-gray-950">
@@ -56,7 +63,18 @@ export default function MembershipOverview({ ctaTo = '/register', ctaLabel = 'Co
 function LevelCard({ level, state }: { level: PlanLevel; state: MembershipPricingState }) {
   const [hoverTier, setHoverTier] = useState<PlanTier>('Pro')
   const plan = state.plans.find((p) => p.id === level) ?? state.plans[0]
-  const st = planStyle(plan.id)
+  const st = planStyle(plan?.id ?? level)
+
+  if (!plan) {
+    return (
+      <div className="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 overflow-hidden">
+        <div className={`h-14 bg-gradient-to-br ${st.gradient} flex items-center justify-center`}>
+          <span className={`px-3 py-1 rounded-full text-xs font-extrabold ${st.chip}`}>{level}</span>
+        </div>
+        <div className="p-5 text-xs text-gray-500 dark:text-gray-400">Configured by Admin via Business Plans.</div>
+      </div>
+    )
+  }
 
   const headline = plan.rules.filter((r) => r.scope === 'All' || r.scope === 'Public page')
   const topRules = headline.slice(0, 3)
@@ -69,7 +87,7 @@ function LevelCard({ level, state }: { level: PlanLevel; state: MembershipPricin
       }`}
     >
       {plan.popular && (
-        <span className={`absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-gradient-to-r ${st.badge} text-white text-[10px] font-bold shadow`}>
+        <span className={`absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-gradient-to-r ${st.badge} text-white text-xs font-bold shadow`}>
           Most Popular
         </span>
       )}
@@ -79,11 +97,11 @@ function LevelCard({ level, state }: { level: PlanLevel; state: MembershipPricin
       </div>
 
       <div className="p-5 flex-1 flex flex-col">
-        <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-relaxed mb-4">{plan.tagline}</p>
+        <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed mb-4">{plan.tagline}</p>
 
         <ul className="space-y-2 mb-4 flex-1">
           {topRules.map((r) => (
-            <li key={r.label} className="flex items-center justify-between gap-2 text-[11px]">
+            <li key={r.label} className="flex items-center justify-between gap-2 text-xs">
               <span className="text-gray-600 dark:text-gray-300 truncate">{r.label}</span>
               <span className="font-bold text-gray-900 dark:text-white shrink-0">{r.values[hoverTier]}</span>
             </li>
@@ -96,7 +114,7 @@ function LevelCard({ level, state }: { level: PlanLevel; state: MembershipPricin
             <button
               key={t}
               onClick={() => setHoverTier(t)}
-              className={`flex-1 px-1.5 py-1 rounded-md text-[9px] font-bold transition-colors ${
+              className={`flex-1 px-1.5 py-1 rounded-md text-xs font-bold transition-colors ${
                 hoverTier === t ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow' : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
               }`}
             >
@@ -104,7 +122,7 @@ function LevelCard({ level, state }: { level: PlanLevel; state: MembershipPricin
             </button>
           ))}
         </div>
-        <p className="text-[8px] text-gray-400 mt-1 text-center">{ACCESS_META[hoverTier].sub}</p>
+        <p className="text-xs text-gray-400 mt-1 text-center">{ACCESS_META[hoverTier].sub}</p>
       </div>
     </div>
   )

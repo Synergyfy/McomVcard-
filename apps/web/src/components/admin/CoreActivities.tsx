@@ -48,8 +48,8 @@ export function CoreActivitiesPanel({ activities, onToggle, compact = false }: {
     <div className="rounded-xl border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 p-3">
       <div className="flex items-center justify-between mb-2.5">
         <div>
-          <p className="text-[11px] font-bold text-gray-800 dark:text-white">Four Core Activities</p>
-          <p className="text-[9px] text-gray-400">Share · Exchange · Redeem · Build Groups</p>
+          <p className="text-xs font-bold text-gray-800 dark:text-white">Four Core Activities</p>
+          <p className="text-xs text-gray-400">Share · Exchange · Redeem · Build Groups</p>
         </div>
       </div>
       <div className="grid grid-cols-2 gap-2">
@@ -70,10 +70,10 @@ export function CoreActivitiesPanel({ activities, onToggle, compact = false }: {
                 <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d={act.icon} /></svg>
               </span>
               <span className="min-w-0">
-                <span className={`block text-[10px] font-semibold ${enabled ? 'text-orange-600 dark:text-orange-400' : 'text-gray-600 dark:text-gray-300'}`}>
+                <span className={`block text-xs font-semibold ${enabled ? 'text-orange-600 dark:text-orange-400' : 'text-gray-600 dark:text-gray-300'}`}>
                   {act.name}
                 </span>
-                {!compact && <span className="block text-[8px] text-gray-400 leading-snug">{act.desc}</span>}
+                {!compact && <span className="block text-xs text-gray-400 leading-snug">{act.desc}</span>}
               </span>
             </button>
           )

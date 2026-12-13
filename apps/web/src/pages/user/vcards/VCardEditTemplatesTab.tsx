@@ -65,7 +65,7 @@ export default function VCardEditTemplatesTab({ vcard, onUpdate }: Props) {
               </div>
               <div className="p-2.5">
                 <p className="text-xs font-medium text-gray-900 dark:text-white truncate">{t.name}</p>
-                <p className="text-[10px] text-gray-400">{t.category} · {t.font_family}</p>
+                <p className="text-xs text-gray-400">{t.category} · {t.font_family}</p>
               </div>
             </button>
           )

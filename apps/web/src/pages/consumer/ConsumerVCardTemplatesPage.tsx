@@ -1,15 +1,14 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import { MembershipLimitCard } from '../../components/membership/MembershipLimitCard'
-import { loadMembershipPricing } from '../../services/membershipPricingStore'
-import { getRuleValue, parseLimit } from '../../services/membershipEnforcement'
+import { usePublicBusinessPlans } from '../../components/public/PricingCards'
+import { getPlanLevelFromName, getRuleValue, parseLimit } from '../../services/membershipEnforcement'
 import { consumerService, type ConsumerProfile, type SavedCard } from '../../services/consumer'
-import { parseMembership } from '../../services/consumerMembership'
 import ErrorState from '../../components/common/ErrorState'
 
 export default function ConsumerVCardTemplatesPage() {
-  const pricingState = useMemo(() => loadMembershipPricing(), [])
+  const { state: pricingState } = usePublicBusinessPlans()
   const [profile, setProfile] = useState<ConsumerProfile | null>(null)
   const [cards, setCards] = useState<SavedCard[]>([])
   const [loading, setLoading] = useState(true)
@@ -45,7 +44,7 @@ export default function ConsumerVCardTemplatesPage() {
     )
   }
 
-  const membershipLevel = parseMembership(profile.membership).level
+  const membershipLevel = getPlanLevelFromName(profile.membership)
   const conVCardLimit = parseLimit(getRuleValue(pricingState, membershipLevel, 'Consumer VCards'))
   const atLimit = conVCardLimit !== null && conVCardLimit !== Infinity && cards.length >= conVCardLimit
 
@@ -82,14 +81,14 @@ export default function ConsumerVCardTemplatesPage() {
                   <div className="w-full max-w-[280px] rounded-2xl overflow-hidden shadow-lg border border-gray-200 dark:border-gray-600">
                     <div className="relative aspect-[3/4] overflow-hidden bg-gradient-to-br from-orange-400 to-orange-600">
                       <div className="absolute inset-0 flex flex-col items-center justify-center text-white p-5 text-center">
-                        <p className="text-[10px] uppercase tracking-widest text-white/70">MCOM VCard</p>
+                        <p className="text-xs uppercase tracking-widest text-white/70">MCOM VCard</p>
                         <p className="text-xl font-bold mt-2">{card.name}</p>
                         <p className="text-xs text-white/80 mt-1">{card.template || card.type}</p>
-                        <p className="text-[10px] text-white/60 mt-4">{card.business}</p>
+                        <p className="text-xs text-white/60 mt-4">{card.business}</p>
                       </div>
                       <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/60 to-transparent p-4">
                         <p className="text-white text-xs font-semibold capitalize">{card.type}</p>
-                        <p className="text-white/70 text-[10px]">{card.status}</p>
+                        <p className="text-white/70 text-xs">{card.status}</p>
                       </div>
                     </div>
                   </div>
@@ -102,26 +101,26 @@ export default function ConsumerVCardTemplatesPage() {
                         <h2 className="text-lg font-bold text-gray-900 dark:text-white">{card.name}</h2>
                         <p className="text-xs text-gray-500">{card.template || 'Your vCard'} · {card.type}</p>
                       </div>
-                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${card.status === 'active' ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/20 dark:text-emerald-400' : 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400'}`}>
+                      <span className={`px-2.5 py-1 rounded-full text-xs font-bold uppercase ${card.status === 'active' ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/20 dark:text-emerald-400' : 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400'}`}>
                         {card.status}
                       </span>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
                       <div className="p-3 rounded-lg bg-gray-50 dark:bg-gray-700/50">
-                        <span className="text-[10px] text-gray-400 uppercase tracking-wider">Issued by</span>
+                        <span className="text-xs text-gray-400 uppercase tracking-wider">Issued by</span>
                         <p className="text-gray-900 dark:text-white font-medium mt-0.5">{card.business}</p>
                       </div>
                       <div className="p-3 rounded-lg bg-gray-50 dark:bg-gray-700/50">
-                        <span className="text-[10px] text-gray-400 uppercase tracking-wider">Source</span>
+                        <span className="text-xs text-gray-400 uppercase tracking-wider">Source</span>
                         <p className="text-gray-900 dark:text-white font-medium mt-0.5">{card.source}</p>
                       </div>
                       <div className="p-3 rounded-lg bg-gray-50 dark:bg-gray-700/50">
-                        <span className="text-[10px] text-gray-400 uppercase tracking-wider">Views</span>
+                        <span className="text-xs text-gray-400 uppercase tracking-wider">Views</span>
                         <p className="text-gray-900 dark:text-white font-medium mt-0.5">{card.views ?? 0}</p>
                       </div>
                       <div className="p-3 rounded-lg bg-gray-50 dark:bg-gray-700/50">
-                        <span className="text-[10px] text-gray-400 uppercase tracking-wider">Scans</span>
+                        <span className="text-xs text-gray-400 uppercase tracking-wider">Scans</span>
                         <p className="text-gray-900 dark:text-white font-medium mt-0.5">{card.scans ?? 0}</p>
                       </div>
                     </div>

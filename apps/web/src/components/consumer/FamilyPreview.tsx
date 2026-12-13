@@ -60,7 +60,7 @@ export default function FamilyPreview({ profile }: FamilyPreviewProps) {
                         </div>
                         <div className="min-w-0">
                             <p className="text-sm font-medium text-gray-900 dark:text-white leading-tight truncate">{card.name}</p>
-                            <p className="text-[11px] text-gray-500 dark:text-gray-400">{card.relationship}</p>
+                            <p className="text-xs text-gray-500 dark:text-gray-400">{card.relationship}</p>
                         </div>
                     </div>
                 ))}

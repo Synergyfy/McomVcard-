@@ -197,18 +197,18 @@ export default function ConsumerNotificationsPage() {
                             <div className="min-w-0 flex-1">
                                 <div className="flex items-center justify-between gap-2">
                                     <p className="text-sm font-bold text-gray-900 dark:text-white">{n.title}</p>
-                                    <span className="text-[11px] text-gray-400 shrink-0">{formatNotificationTime(n.time)}</span>
+                                    <span className="text-xs text-gray-400 shrink-0">{formatNotificationTime(n.time)}</span>
                                 </div>
                                 <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5 leading-snug">{n.message}</p>
                                 <div className="flex items-center gap-2 mt-2.5 flex-wrap">
-                                    <span className="px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 text-[10px] font-semibold uppercase tracking-wide">
+                                    <span className="px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 text-xs font-semibold uppercase tracking-wide">
                                         {CATEGORY_LABELS[n.type] || n.type}
                                     </span>
                                     {n.action && (
                                         <Link
                                             to={n.action.to}
                                             onClick={() => markRead(n.id)}
-                                            className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-accent-50 dark:bg-accent-500/10 text-accent-700 dark:text-accent-300 text-[11px] font-semibold hover:bg-accent-100 dark:hover:bg-accent-500/20 transition-colors"
+                                            className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-accent-50 dark:bg-accent-500/10 text-accent-700 dark:text-accent-300 text-xs font-semibold hover:bg-accent-100 dark:hover:bg-accent-500/20 transition-colors"
                                         >
                                             {n.action.label}
                                             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">

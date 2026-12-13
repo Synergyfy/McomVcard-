@@ -42,7 +42,7 @@ export default function PasswordProtectionPrompt({
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
                 </svg>
             </div>
-            <p className="text-[11px] font-bold uppercase tracking-widest text-amber-500 mb-2">Protected Content</p>
+            <p className="text-xs font-bold uppercase tracking-widest text-amber-500 mb-2">Protected Content</p>
             <h2 className="text-xl font-extrabold text-gray-900 dark:text-white">{title}</h2>
             <p className="text-sm text-gray-500 dark:text-gray-400 mt-2">{description}</p>
 

@@ -172,7 +172,7 @@ export default function AccessPassDetailPage() {
                   <span className="mt-0.5 text-green-500">✓</span>
                   <span>
                     {feature.text}
-                    {feature.description && <span className="block text-[11px] text-gray-400">{feature.description}</span>}
+                    {feature.description && <span className="block text-xs text-gray-400">{feature.description}</span>}
                   </span>
                 </li>
               ))}

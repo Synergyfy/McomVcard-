@@ -1,13 +1,9 @@
 /* ------------------------------------------------------------------ */
-/*  MCOMVCard Business VCard Content Editor — mock data store.         */
-/*  Businesses edit the CONTENT of an admin-assigned VCard template.   */
-/*  The structure, layout and locked fields come from the Admin.       */
-/*  This module mirrors the admin builder's section schema so the      */
-/*  live preview renders exactly like the template the Admin created.  */
+/*  MCOMVCard Business VCard Content Editor — pure structural schema   */
+/*  & in-memory editor state helpers (zero localStorage, zero mock     */
+/*  business profiles). Live content is persisted via `/cards/:id/*`.  */
 /* ------------------------------------------------------------------ */
 
-import { getAllAssignedVCards, isClaimedVCard, mockBusinessProfile } from './businessStore'
-import { loadSeasons } from './catalogStore'
 import { buildDefaultCentreConfigs, type CentreConfig } from '../pages/admin/card-management/TemplateBuilderPage'
 
 /* ------------------------------------------------------------------ */
@@ -677,113 +673,21 @@ export const BIZ_CUSTOM_BLOCK_DEFS: { type: BizCustomBlockType; name: string; ic
   { type: 'button', name: 'Button', icon: 'M5 3l14 9-14 9V3z', desc: 'Call-to-action button' },
 ]
 
-/* ------------------------------------------------------------------ */
-/*  Default content per section (mirrors the Admin's defaults + the    */
-/*  seeded GreenLeaf business data).                                   */
-/* ------------------------------------------------------------------ */
-
 function buildDefaultItems(): Record<string, Record<string, string>[]> {
-  return {
-    social: [
-      { platform: 'Facebook', url: 'https://facebook.com/greenleafcoffee' },
-      { platform: 'Instagram', url: 'https://instagram.com/greenleafcoffee' },
-      { platform: 'WhatsApp', url: 'https://wa.me/442079460958' },
-    ],
-    contacts: [
-      { type: 'Email', label: 'Email', value: mockBusinessProfile.email },
-      { type: 'Phone', label: 'Phone', value: mockBusinessProfile.phone },
-      { type: 'Website', label: 'Website', value: mockBusinessProfile.website },
-      { type: 'Address', label: 'Address', value: mockBusinessProfile.address },
-    ],
-    services: [
-      { icon: '☕', title: 'Specialty Coffee', description: 'Single-origin and house blends, roasted weekly.' },
-      { icon: '🥐', title: 'Fresh Food', description: 'Bakery, brunch and seasonal specials.' },
-      { icon: '🛎️', title: 'Catering', description: 'Coffee bars and catering for events.' },
-    ],
-    products: [
-      { image: '', title: 'House Blend Beans', description: '250g bag of our signature roast.', price: '£12' },
-      { image: '', title: 'GreenLeaf Merch', description: 'Mugs, cups and tote bags.', price: '£18' },
-    ],
-    testimonials: [
-      { avatar: '', name: 'Jane Doe', role: 'Regular customer', quote: 'Best coffee on King Street, hands down!' },
-      { avatar: '', name: 'John Smith', role: 'Local business owner', quote: 'We cater all our meetings with GreenLeaf.' },
-    ],
-    blog: [
-      { image: '', title: 'Meet our new single-origin', date: 'Jul 20, 2026', excerpt: 'A light, floral Ethiopian roast just landed…' },
-    ],
-    gallery: [{ url: '' }, { url: '' }, { url: '' }, { url: '' }, { url: '' }, { url: '' }],
-    hours: [
-      { day: 'Monday', hours: '7:00 AM – 5:00 PM', closed: '' },
-      { day: 'Tuesday', hours: '7:00 AM – 5:00 PM', closed: '' },
-      { day: 'Wednesday', hours: '7:00 AM – 5:00 PM', closed: '' },
-      { day: 'Thursday', hours: '7:00 AM – 5:00 PM', closed: '' },
-      { day: 'Friday', hours: '7:00 AM – 5:00 PM', closed: '' },
-      { day: 'Saturday', hours: '8:00 AM – 3:00 PM', closed: '' },
-      { day: 'Sunday', hours: '', closed: 'true' },
-    ],
-    payment: [
-      { method: 'Card', details: 'Visa, Mastercard, Amex', active: 'true' },
-      { method: 'Cash', details: '', active: 'true' },
-      { method: 'Bank transfer', details: '', active: 'true' },
-      { method: 'Gift card', details: 'GreenLeaf gift cards', active: 'true' },
-    ],
-    offers: [
-      { title: 'Free pastry with any coffee', description: 'Weekdays before 11am.', value: 'Free pastry', membership: 'Any' },
-      { title: '10% off first order', description: 'For new customers.', value: '10% off', membership: 'Any' },
-    ],
-    rewards: [
-      { title: 'Loyalty Points', description: 'Earn 1 point for every £1 spent.', value: '1 pt / £1', membership: 'Any' },
-      { title: 'Gold Member Perk', description: 'Free size upgrade on any drink.', value: 'Free upgrade', membership: 'Gold' },
-    ],
-    coupons: [
-      { code: 'BDAY15', title: 'Birthday Coupon', description: 'Birthday month treat.', value: '15% off', expiry: '30 days', membership: 'Any' },
-      { code: 'WELCOME10', title: 'Welcome Coupon', description: 'First visit.', value: '10% off', expiry: '90 days', membership: 'Any' },
-    ],
-    campaigns: [
-      { title: 'Summer Season Campaign', description: 'Seasonal reward during Summer 2026.', value: 'Double points', membership: 'Silver' },
-    ],
-    documents: [
-      { title: 'Menu (PDF)', type: 'PDF', url: 'https://example.com/greenleaf-menu.pdf' },
-      { title: 'Allergy guide', type: 'Doc', url: 'https://example.com/allergies.pdf' },
-    ],
-  }
+  return {}
 }
 
-function buildDefaultValues(vcardName: string, vcardDescription: string): Record<string, Record<string, string>> {
-  return {
-    banner: { image: '' },
-    profile: {
-      avatar: '',
-      name: mockBusinessProfile.name,
-      designation: 'Specialty Coffee Shop',
-      description: vcardDescription || 'Welcome to our business!',
-    },
-    appointment: { heading: 'Make an Appointment', button: 'Book a Table' },
-    qr: { qrMode: 'Generate by System', heading: 'Scan my QR Code', qrDestination: `https://vcard.mcom/b/${vcardName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, qrColor: '#111827', qrBgColor: '#ffffff', qrStyle: 'square', qrSize: 'Medium', qrPosition: 'Right', qrType: 'Open this VCard', qrDynamic: 'true' },
-    contactForm: { heading: 'Contact Us', button: 'Send Message' },
-    share: { downloadLabel: 'Download Vcard', shareLabel: 'Share' },
-    map: { address: mockBusinessProfile.address, embedUrl: '' },
-    countdown: { label: 'Season ends in', color: '#F97316', seasonIds: loadSeasons().map(s => s.id).join(',') },
-    exchange: { label: 'Exchange Contact', description: 'Tap to share your details' },
-    redeem: { label: 'Redeem Rewards', value: '250 points · 15% off', button: 'Redeem' },
-    buildGroup: { label: 'Build Group', description: 'Invite friends and grow together', button: 'Join Group' },
-    password: { password: '', hint: '', lockedMessage: 'This card is password protected' },
-    about: { heading: 'About GreenLeaf', text: 'Independent speciality coffee shop on King Street — roasting weekly and serving the neighbourhood since 2016.' },
-    website: { label: 'Visit our website', url: mockBusinessProfile.website },
-    video: { url: 'https://example.com/greenleaf-promo.mp4', poster: '' },
-    evergreen: { title: 'Coffee & Conversation — Live', url: 'https://example.com/live/greenleaf', mode: 'Live streaming' },
-    payment: {},
-  }
+function buildDefaultValues(): Record<string, Record<string, string>> {
+  return {}
 }
 
 /* ------------------------------------------------------------------ */
 /*  Build the full editor state for a vcard.                           */
 /* ------------------------------------------------------------------ */
 
-export function buildEditorSections(vcardId: number): BizSectionState[] {
-  const vcard = getAllAssignedVCards().find(v => v.id === vcardId) ?? getAllAssignedVCards()[0]
+export function buildEditorSections(_vcardId: number): BizSectionState[] {
   const defaults = buildDefaultItems()
-  const values = buildDefaultValues(vcard.name, vcard.description)
+  const values = buildDefaultValues()
 
   return BIZ_SECTIONS.map(section => {
     const sectionValues: Record<string, string> = {}
@@ -925,8 +829,6 @@ export const REDEMPTION_KIND_LABELS: Record<RedemptionOffer['kind'], string> = {
 }
 
 export function buildDefaultCentreControls(): BusinessCentreControls {
-  let id = 1
-  const nextId = () => id++
   return {
     share: {
       selections: {
@@ -946,29 +848,17 @@ export function buildDefaultCentreControls(): BusinessCentreControls {
       },
     },
     exchange: {
-      items: [
-        { id: nextId(), name: 'House Blend Beans', description: '250g bag of our signature roast.', value: '£12', availability: 'In stock', terms: 'Freshly roasted weekly.', membership: 'Any' },
-        { id: nextId(), name: 'Catering Package', description: 'Coffee bar for your event.', value: '£150', availability: 'Limited', terms: 'Book 7 days ahead.', membership: 'Gold' },
-      ],
-      incomingRequests: 2,
-      acceptedExchanges: 1,
-      completedExchanges: 12,
+      items: [],
+      incomingRequests: 0,
+      acceptedExchanges: 0,
+      completedExchanges: 0,
     },
     redeem: {
-      offers: [
-        { id: nextId(), title: 'Loyalty Points', description: 'Convert your points to store credit.', value: '1,000 pts', kind: 'reward', membership: 'Any' },
-        { id: nextId(), title: 'Cashback 5%', description: 'On your next purchase.', value: '5% back', kind: 'cashback', membership: 'Any' },
-        { id: nextId(), title: 'Birthday Coupon', description: 'Birthday month treat.', value: '15% off', kind: 'coupon', membership: 'Any' },
-        { id: nextId(), title: 'Gold Member Reward', description: 'Exclusive seasonal reward.', value: 'Free upgrade', kind: 'membership', membership: 'Gold' },
-      ],
-      pending: 3,
-      completed: 27,
-      expired: 4,
-      history: [
-        { id: nextId(), customer: 'Jane Doe', item: 'Loyalty Points', value: '1,000 pts', status: 'completed', date: 'Aug 2, 2026' },
-        { id: nextId(), customer: 'John Smith', item: 'Cashback 5%', value: '5% back', status: 'pending', date: 'Aug 6, 2026' },
-        { id: nextId(), customer: 'Priya Patel', item: 'Birthday Coupon', value: '15% off', status: 'expired', date: 'Jul 29, 2026' },
-      ],
+      offers: [],
+      pending: 0,
+      completed: 0,
+      expired: 0,
+      history: [],
     },
   }
 }
@@ -1132,46 +1022,21 @@ export function buildBusinessCentres(sections: BizSectionState[], controls?: Bus
 }
 
 /* ------------------------------------------------------------------ */
-/*  Per-vcard centre controls persisted to localStorage.                */
+/*  Per-vcard centre controls (in-memory, zero localStorage).          */
 /* ------------------------------------------------------------------ */
 
-const CONTROLS_KEY = 'mcom.business.vcard.centre-controls'
-
-function loadControlsRaw(): Record<string, BusinessCentreControls> {
-  try {
-    const raw = localStorage.getItem(CONTROLS_KEY)
-    return raw ? JSON.parse(raw) : {}
-  } catch {
-    return {}
-  }
-}
-
-function persistControls(vcardId: number, controls: BusinessCentreControls) {
-  const all = loadControlsRaw()
-  all[String(vcardId)] = controls
-  try {
-    localStorage.setItem(CONTROLS_KEY, JSON.stringify(all))
-  } catch {
-    /* storage unavailable — ignore */
-  }
-}
+const memoryControls: Record<string, BusinessCentreControls> = {}
 
 export function getBusinessCentreControls(vcardId: number): BusinessCentreControls {
-  return loadControlsRaw()[String(vcardId)] ?? buildDefaultCentreControls()
+  return memoryControls[String(vcardId)] ?? buildDefaultCentreControls()
 }
 
 export function saveBusinessCentreControls(vcardId: number, controls: BusinessCentreControls) {
-  persistControls(vcardId, controls)
+  memoryControls[String(vcardId)] = controls
 }
 
 export function resetBusinessCentreControls(vcardId: number) {
-  const all = loadControlsRaw()
-  delete all[String(vcardId)]
-  try {
-    localStorage.setItem(CONTROLS_KEY, JSON.stringify(all))
-  } catch {
-    /* ignore */
-  }
+  delete memoryControls[String(vcardId)]
 }
 
 /* ------------------------------------------------------------------ */
@@ -1235,7 +1100,7 @@ export function buildDefaultAppointmentSettings(): AppointmentSettings {
     bookingUrl: '',
     onlineBooking: true,
     phoneBooking: true,
-    phone: mockBusinessProfile.phone,
+    phone: '',
     duration: 60,
     buffer: 15,
     leadTime: 24,
@@ -1245,98 +1110,36 @@ export function buildDefaultAppointmentSettings(): AppointmentSettings {
     confirmationMessage: 'Thanks! Your appointment request has been received. We will confirm your slot shortly.',
     cancellationPolicy: 'Please give at least 24 hours notice to cancel or reschedule.',
     slots,
-    services: [
-      { id: id++, name: 'Standard visit', duration: 60, price: '£0' },
-      { id: id++, name: 'Extended visit', duration: 90, price: '' },
-    ],
+    services: [],
   }
 }
 
-const APPOINTMENT_KEY = 'mcom.business.vcard.appointment-settings'
-
-function loadAppointmentRaw(): Record<string, AppointmentSettings> {
-  try {
-    const raw = localStorage.getItem(APPOINTMENT_KEY)
-    return raw ? JSON.parse(raw) : {}
-  } catch {
-    return {}
-  }
-}
-
-function persistAppointment(vcardId: number, settings: AppointmentSettings) {
-  const all = loadAppointmentRaw()
-  all[String(vcardId)] = settings
-  try {
-    localStorage.setItem(APPOINTMENT_KEY, JSON.stringify(all))
-  } catch {
-    /* storage unavailable — ignore */
-  }
-}
+const memoryAppointments: Record<string, AppointmentSettings> = {}
 
 export function getAppointmentSettings(vcardId: number): AppointmentSettings {
-  return loadAppointmentRaw()[String(vcardId)] ?? buildDefaultAppointmentSettings()
+  return memoryAppointments[String(vcardId)] ?? buildDefaultAppointmentSettings()
 }
 
 export function saveAppointmentSettings(vcardId: number, settings: AppointmentSettings) {
-  persistAppointment(vcardId, settings)
+  memoryAppointments[String(vcardId)] = settings
 }
 
 export function resetAppointmentSettings(vcardId: number) {
-  const all = loadAppointmentRaw()
-  delete all[String(vcardId)]
-  try {
-    localStorage.setItem(APPOINTMENT_KEY, JSON.stringify(all))
-  } catch {
-    /* ignore */
-  }
+  delete memoryAppointments[String(vcardId)]
 }
 
 /* ------------------------------------------------------------------ */
-/*  Store — per-vcard editor content persisted to localStorage.        */
+/*  In-memory editor working copy (zero localStorage).                 */
 /* ------------------------------------------------------------------ */
 
-const STORAGE_KEY = 'mcom.business.vcard.editor'
-
-function loadRaw(): Record<string, BizSectionState[]> {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    return raw ? JSON.parse(raw) : {}
-  } catch {
-    return {}
-  }
-}
-
-function persist(id: number, sections: BizSectionState[]) {
-  const all = loadRaw()
-  all[String(id)] = sections
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(all))
-  } catch {
-    /* storage unavailable — ignore */
-  }
-}
+const memoryEditorContent: Record<string, BizSectionState[]> = {}
 
 export function getVCardEditorContent(vcardId: number): BizSectionState[] {
-  const all = loadRaw()
-  const saved = all[String(vcardId)]
+  const saved = memoryEditorContent[String(vcardId)]
   if (saved) {
-    if (isClaimedVCard(vcardId)) {
-      /* Claimed templates render exactly the sections the business saved —
-         no merging onto the full default schema. Locked flags stay from the
-         admin template definition so editable-vs-managed stays truthful. */
-      return saved.map(s => {
-        const def = BIZ_SECTIONS.find(d => d.id === s.schemaId)
-        return {
-          ...s,
-          locked: def?.locked ?? true,
-          blocksAllowed: !!def?.blocksAllowed,
-        }
-      })
-    }
-    /* Merge onto the template so schema changes (e.g. new locked flags) win. */
     const fresh = buildEditorSections(vcardId)
-    return fresh.map(tpl => {
-      const prev = saved.find(s => s.schemaId === tpl.schemaId)
+    return fresh.map((tpl) => {
+      const prev = saved.find((s) => s.schemaId === tpl.schemaId)
       if (!prev) return tpl
       return {
         ...tpl,
@@ -1350,98 +1153,41 @@ export function getVCardEditorContent(vcardId: number): BizSectionState[] {
 }
 
 export function saveVCardEditorContent(vcardId: number, sections: BizSectionState[]) {
-  persist(vcardId, sections)
+  memoryEditorContent[String(vcardId)] = sections
 }
 
 export function resetVCardEditorContent(vcardId: number) {
-  const all = loadRaw()
-  delete all[String(vcardId)]
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(all))
-  } catch {
-    /* ignore */
-  }
+  delete memoryEditorContent[String(vcardId)]
 }
-
-/* ------------------------------------------------------------------ */
-/*  Centre edit permission — Admin grants the business (via membership) */
-/*  permission to edit Share / Exchange / Redeem content. When NOT      */
-/*  granted the centres are locked, but their content stays visible so  */
-/*  the business can still see what they are sharing / exchanging /     */
-/*  redeeming. Persisted per vcard, defaulting to the membership tier.  */
-/* ------------------------------------------------------------------ */
 
 export type BusinessCentreId = 'share' | 'exchange' | 'redeem'
 
-const CENTRE_EDIT_KEY = 'mcom.business.vcard.centre-edit'
-
-function loadCentreEditRaw(): Record<string, boolean> {
-  try {
-    const raw = localStorage.getItem(CENTRE_EDIT_KEY)
-    return raw ? JSON.parse(raw) : {}
-  } catch {
-    return {}
-  }
-}
+const memoryCentreEdit: Record<string, boolean> = {}
 
 export function getCentreEditPermission(vcardId: number, centreId: BusinessCentreId): boolean {
-  const raw = loadCentreEditRaw()
   const key = `${vcardId}:${centreId}`
-  if (typeof raw[key] === 'boolean') return raw[key]
-  /* Default from the business membership — Pro / Pro+ tiers grant editing
-     of the three core centres (Gold Pro in the seed data). */
-  const tier = mockBusinessProfile.tier
-  return tier === 'Pro' || tier === 'Pro+'
+  if (typeof memoryCentreEdit[key] === 'boolean') return memoryCentreEdit[key]
+  return false
 }
 
 export function setCentreEditPermission(vcardId: number, centreId: BusinessCentreId, allowed: boolean) {
-  const raw = loadCentreEditRaw()
-  raw[`${vcardId}:${centreId}`] = allowed
-  try {
-    localStorage.setItem(CENTRE_EDIT_KEY, JSON.stringify(raw))
-  } catch {
-    /* ignore */
-  }
+  memoryCentreEdit[`${vcardId}:${centreId}`] = allowed
 }
 
-/* ------------------------------------------------------------------ */
-/*  Password protection — per vcard, business-owned.                   */
-/*  Sections listed in `sections` require the 6-digit PIN to unlock.   */
-/* ------------------------------------------------------------------ */
-
-const PROTECTION_KEY = 'mcom.business.vcard.protection'
-
-function loadProtectionRaw(): Record<string, VCardProtection> {
-  try {
-    const raw = localStorage.getItem(PROTECTION_KEY)
-    return raw ? JSON.parse(raw) : {}
-  } catch {
-    return {}
-  }
-}
-
-function persistProtection(vcardId: number, protection: VCardProtection) {
-  const all = loadProtectionRaw()
-  if (protection.enabled && protection.password.length >= 6 && protection.sections.length > 0) {
-    all[String(vcardId)] = protection
-  } else {
-    delete all[String(vcardId)]
-  }
-  try {
-    localStorage.setItem(PROTECTION_KEY, JSON.stringify(all))
-  } catch {
-    /* ignore */
-  }
-}
+const memoryProtection: Record<string, VCardProtection> = {}
 
 export function getVCardProtection(vcardId: number): VCardProtection {
-  return loadProtectionRaw()[String(vcardId)] ?? { enabled: false, password: '', hint: '', sections: [] }
+  return memoryProtection[String(vcardId)] ?? { enabled: false, password: '', hint: '', sections: [] }
 }
 
 export function saveVCardProtection(vcardId: number, protection: VCardProtection) {
-  persistProtection(vcardId, protection)
+  if (protection.enabled && protection.password.length >= 6 && protection.sections.length > 0) {
+    memoryProtection[String(vcardId)] = protection
+  } else {
+    delete memoryProtection[String(vcardId)]
+  }
 }
 
 export function clearVCardProtection(vcardId: number) {
-  persistProtection(vcardId, { enabled: false, password: '', hint: '', sections: [] })
+  delete memoryProtection[String(vcardId)]
 }

@@ -76,11 +76,11 @@ export default function TransferMoneySheet({ open, onClose, member, onUpdated }:
             {/* Balances */}
             <div className="grid grid-cols-2 gap-3 mb-5">
                 <div className="rounded-2xl bg-gray-50 dark:bg-gray-800/60 p-3.5">
-                    <p className="text-[10px] uppercase tracking-wide text-gray-400 dark:text-gray-500 font-semibold">Your card balance</p>
+                    <p className="text-xs uppercase tracking-wide text-gray-400 dark:text-gray-500 font-semibold">Your card balance</p>
                     <p className="text-lg font-extrabold text-gray-900 dark:text-white mt-0.5">£{ownerBalance.toFixed(2)}</p>
                 </div>
                 <div className="rounded-2xl bg-gray-50 dark:bg-gray-800/60 p-3.5">
-                    <p className="text-[10px] uppercase tracking-wide text-gray-400 dark:text-gray-500 font-semibold">After transfer</p>
+                    <p className="text-xs uppercase tracking-wide text-gray-400 dark:text-gray-500 font-semibold">After transfer</p>
                     <p className="text-lg font-extrabold text-gray-900 dark:text-white mt-0.5">
                         £{Math.max(0, ownerBalance - amount).toFixed(2)}
                     </p>
@@ -135,7 +135,7 @@ export default function TransferMoneySheet({ open, onClose, member, onUpdated }:
             >
                 {sending ? 'Transferring…' : `Transfer £${(amount || 0).toFixed(2)}`}
             </button>
-            <p className="text-[11px] text-center text-gray-400 dark:text-gray-500 mt-3">
+            <p className="text-xs text-center text-gray-400 dark:text-gray-500 mt-3">
                 Funds are available to {member.name} instantly at MCOM Mall, Expo &amp; partners.
             </p>
         </BottomSheet>

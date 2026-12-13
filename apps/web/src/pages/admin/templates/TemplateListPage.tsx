@@ -59,10 +59,17 @@ export default function TemplateListPage() {
     return matchSearch && matchCat
   })
 
-  const toggleStatus = (id: string) => {
-    setData((prev) => prev.map((t) => String(t.id) === id ? { ...t, status: t.status === 'published' ? 'archived' as const : 'published' as const } : t))
-    const t = data.find((x) => String(x.id) === id)
-    toast.success(`"${t?.name}" ${t?.status === 'published' ? 'archived' : 'published'}`)
+  const toggleStatus = async (id: string) => {
+    const target = data.find((x) => String(x.id) === id)
+    if (!target) return
+    const nextStatus: 'published' | 'draft' = target.status === 'published' ? 'draft' : 'published'
+    try {
+      await adminService.updateTemplate(id, { status: nextStatus })
+      setData((prev) => prev.map((t) => (String(t.id) === id ? { ...t, status: nextStatus } : t)))
+      toast.success(`"${target.name}" ${nextStatus === 'published' ? 'published' : 'unpublished (draft)'}`)
+    } catch {
+      toast.error('Failed to update template status')
+    }
   }
 
   const cloneTemplate = (t: AdminTemplate) => {
@@ -125,7 +132,7 @@ export default function TemplateListPage() {
           <div key={t.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden hover:shadow-2xl transition-all duration-500 group cursor-pointer" onClick={() => openPreview(t)}>
             <div className="relative aspect-[3/4] overflow-hidden bg-gray-50">
               <img src={t.template_url} alt={t.name} className="w-full transition-transform duration-[8000ms] ease-linear group-hover:translate-y-[-52%]" onError={(e) => { const target = e.target as HTMLImageElement; target.style.display = 'none' }} />
-              <span className="absolute top-3 right-3 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-white/80 dark:bg-gray-800/80 text-gray-600 dark:text-gray-300 backdrop-blur-sm">
+              <span className="absolute top-3 right-3 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-white/80 dark:bg-gray-800/80 text-gray-600 dark:text-gray-300 backdrop-blur-sm">
                 {t.usage} used
               </span>
             </div>
@@ -135,7 +142,7 @@ export default function TemplateListPage() {
                   <h3 className="text-sm font-semibold text-gray-900 dark:text-white">{t.name}</h3>
                   <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{t.category}</p>
                 </div>
-                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
                   t.status === 'published' ? 'bg-green-100 dark:bg-green-500/20 text-green-700 dark:text-green-300' :
                   t.status === 'draft' ? 'bg-gray-100 dark:bg-gray-500/20 text-gray-600 dark:text-gray-300' :
                   'bg-red-100 dark:bg-red-500/20 text-red-700 dark:text-red-300'
@@ -145,7 +152,7 @@ export default function TemplateListPage() {
                 <button onClick={(e) => { e.stopPropagation(); navigate(`/admin/templates/${t.id}/edit`) }} className="text-xs text-blue-600 hover:text-blue-700 dark:text-blue-400 font-medium">Edit</button>
                 <button onClick={(e) => { e.stopPropagation(); cloneTemplate(t) }} className="text-xs text-gray-500 hover:text-gray-700 dark:text-gray-400 font-medium">Clone</button>
                 <button onClick={(e) => { e.stopPropagation(); openPreview(t) }} className="text-xs text-gray-500 hover:text-gray-700 dark:text-gray-400 font-medium">Preview</button>
-                <button onClick={(e) => { e.stopPropagation(); toggleStatus(t.id) }} className={`text-xs font-medium ml-auto ${t.status === 'published' ? 'text-red-500 hover:text-red-600' : 'text-green-500 hover:text-green-600'}`}>{t.status === 'published' ? 'Archive' : 'Publish'}</button>
+                <button onClick={(e) => { e.stopPropagation(); toggleStatus(t.id) }} className={`text-xs font-medium ml-auto ${t.status === 'published' ? 'text-red-500 hover:text-red-600' : 'text-green-500 hover:text-green-600'}`}>{t.status === 'published' ? 'Unpublish' : 'Publish'}</button>
               </div>
             </div>
           </div>
@@ -183,7 +190,7 @@ export default function TemplateListPage() {
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {Object.entries(preview.sections).filter(([, v]) => v).map(([k]) => (
-                  <span key={k} className="inline-flex items-center px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 text-[10px] font-medium">{k}</span>
+                  <span key={k} className="inline-flex items-center px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 text-xs font-medium">{k}</span>
                 ))}
               </div>
               <div className="flex gap-3 pt-2">

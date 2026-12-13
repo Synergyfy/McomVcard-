@@ -42,7 +42,8 @@ export default function AuthCallbackPage() {
         const { user, returnTo } = await completeMcomCallback(code, state)
 
         if (returnTo) {
-          navigate(returnTo, { replace: true })
+          const safeReturnTo = /^\/(?![/\\])/.test(returnTo) ? returnTo : '/'
+          navigate(safeReturnTo, { replace: true })
           return
         }
 
@@ -68,7 +69,19 @@ export default function AuthCallbackPage() {
       } catch (err: any) {
         const data = err?.response?.data
         setError(data?.message || 'Central Hub Solution authentication failed. Please try again.')
-        setUpgradeUrl(data?.upgradeUrl || '')
+        const rawUpgrade = typeof data?.upgradeUrl === 'string' ? data.upgradeUrl.trim() : ''
+        let safeUpgrade = ''
+        if (rawUpgrade) {
+          try {
+            const parsed = new URL(rawUpgrade)
+            if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+              safeUpgrade = parsed.href
+            }
+          } catch {
+            safeUpgrade = ''
+          }
+        }
+        setUpgradeUrl(safeUpgrade)
       } finally {
         setHandled(true)
       }
@@ -101,7 +114,7 @@ export default function AuthCallbackPage() {
                 className="block w-full py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-700 text-white hover:opacity-95 transition-all text-center shadow-md shadow-blue-200"
               >
                 <span className="block text-sm font-bold">Buy MCOM VCard plans</span>
-                <span className="block text-[11px] text-white/80 mt-0.5">Choose Standard, Pro or Pro+ here</span>
+                <span className="block text-xs text-white/80 mt-0.5">Choose Standard, Pro or Pro+ here</span>
               </Link>
               <a
                 href={upgradeUrl}
@@ -110,7 +123,7 @@ export default function AuthCallbackPage() {
                 className="block w-full py-3 rounded-xl border-2 border-blue-600 text-blue-700 hover:bg-blue-50 transition-all text-center"
               >
                 <span className="block text-sm font-bold">Buy membership on Central Hub Solution</span>
-                <span className="block text-[11px] text-blue-500 mt-0.5">Opens your Central Hub membership page</span>
+                <span className="block text-xs text-blue-500 mt-0.5">Opens your Central Hub membership page</span>
               </a>
             </>
           )}

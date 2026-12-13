@@ -100,7 +100,7 @@ export default function VCardCreatePage() {
               Upload Profile Photo
             </button>
             <input ref={profileRef} type="file" accept="image/*" className="hidden" onChange={(e) => { if (e.target.files?.[0]) setProfilePreview(URL.createObjectURL(e.target.files[0])) }} />
-            <p className="text-[11px] text-gray-400 mt-1">Square image recommended</p>
+            <p className="text-xs text-gray-400 mt-1">Square image recommended</p>
           </div>
         </div>
 

@@ -1,50 +1,43 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
+import toast from 'react-hot-toast'
 import { participatingBusinessService } from '../../services/participatingBusinesses'
 import type { ParticipatingBusiness } from '../../services/participatingBusinesses'
-import type { PlanLevel } from '../../services/membershipPricingStore'
-import { publicCardUrl } from '../../services/publicUrls'
+import type { PlanLevel } from '../../components/public/PricingCards'
+import QrImage from '../../components/common/QrImage'
+import { useAuth } from '../../contexts/AuthContext'
+import api from '../../services/api'
+import { consumerService } from '../../services/consumer'
 
 const MEMBERSHIP_BADGE: Record<PlanLevel, string> = {
-    Bronze: 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300',
-    Silver: 'bg-slate-200 text-slate-700 dark:bg-slate-500/20 dark:text-slate-300',
-    Gold: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-500/20 dark:text-yellow-300',
-    Platinum: 'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300',
+    Bronze: 'bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200',
+    Silver: 'bg-slate-200 text-slate-800 dark:bg-slate-500/20 dark:text-slate-200',
+    Gold: 'bg-yellow-100 text-yellow-900 dark:bg-yellow-500/20 dark:text-yellow-200',
+    Platinum: 'bg-blue-100 text-blue-900 dark:bg-blue-500/20 dark:text-blue-200',
 }
 
 type Step = 'connect' | 'receive'
 
-function PseudoQR({ value, label }: { value: string; label?: string }) {
-    const cells = 9
-    const seed = value.split('').reduce((a, c) => a + c.charCodeAt(0), 0)
-    const matrix: boolean[][] = []
-    for (let r = 0; r < cells; r++) {
-        const row: boolean[] = []
-        for (let c = 0; c < cells; c++) {
-            row.push(((seed * (r + 3) + c * 7 + r * c * 11) % 3) !== 0)
+function safeExternalHttpUrl(raw?: string | null): string | null {
+    const trimmed = String(raw || '').trim()
+    if (!trimmed) return null
+    try {
+        const parsed = new URL(trimmed)
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+            return parsed.toString()
         }
-        matrix.push(row)
+        return null
+    } catch {
+        return null
     }
-    return (
-        <div className="text-center">
-            <div className="inline-block p-3 bg-white rounded-2xl shadow-sm">
-                <div className="grid grid-cols-9 gap-[3px]">
-                    {matrix.flat().map((on, i) => (
-                        <div key={i} className={`w-2.5 h-2.5 rounded-[2px] ${on ? 'bg-gray-900' : 'bg-transparent'}`} />
-                    ))}
-                </div>
-            </div>
-            {label && <p className="text-[10px] font-semibold text-gray-400 mt-1.5">{label}</p>}
-        </div>
-    )
 }
 
 function Stat({ value, label }: { value: string; label: string }) {
     return (
         <div className="text-center">
             <p className="text-lg font-extrabold text-gray-900 dark:text-white">{value}</p>
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">{label}</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{label}</p>
         </div>
     )
 }
@@ -52,24 +45,35 @@ function Stat({ value, label }: { value: string; label: string }) {
 export default function BusinessPublicProfilePage() {
     const navigate = useNavigate()
     const { id } = useParams<{ id: string }>()
+    const { isAuthenticated, user } = useAuth()
     const [business, setBusiness] = useState<ParticipatingBusiness | null>(null)
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState(false)
     const [step, setStep] = useState<Step>('connect')
     const [connecting, setConnecting] = useState(false)
+    const [claimedSlug, setClaimedSlug] = useState<string | null>(null)
 
-    const inviteCardId = useMemo(() => `MC-CARD-${(business?.id ?? 0).toString().padStart(6, '0')}`, [business])
+    const businessIdentifier = business?.slug || business?.id || id || ''
+    const profileShareUrl = useMemo(() => {
+        if (claimedSlug && typeof window !== 'undefined') {
+            return `${window.location.origin}/c/${encodeURIComponent(claimedSlug)}`
+        }
+        if (typeof window !== 'undefined' && businessIdentifier) {
+            return `${window.location.origin}/find-a-business/${encodeURIComponent(businessIdentifier)}`
+        }
+        return ''
+    }, [businessIdentifier, claimedSlug])
 
     const loadBusiness = useCallback(() => {
-        setLoading(true)
-        setError(false)
-        const numericId = Number(id)
-        if (!Number.isFinite(numericId)) {
+        const lookup = String(id || '').trim()
+        if (!lookup) {
             setBusiness(null)
             setLoading(false)
             return
         }
-        participatingBusinessService.getById(String(numericId))
+        setLoading(true)
+        setError(false)
+        participatingBusinessService.getById(lookup)
             .then((b) => {
                 setBusiness(b ?? null)
                 setLoading(false)
@@ -87,9 +91,33 @@ export default function BusinessPublicProfilePage() {
     const handleConfirmConnect = async () => {
         if (!business) return
         setConnecting(true)
-        await new Promise((r) => setTimeout(r, 900))
-        setConnecting(false)
-        setStep('receive')
+        try {
+            const role = String(user?.role || user?.profile_type || '').toUpperCase()
+            if (isAuthenticated && role === 'CUSTOMER') {
+                const tplRes = await api.get('/templates').catch(() => ({ data: [] }))
+                const rawTemplates = Array.isArray(tplRes.data) ? tplRes.data : (tplRes.data?.data ?? [])
+                const consumerTpl = rawTemplates.find((t: any) => t.status === 'published' && t.is_consumer) ?? rawTemplates.find((t: any) => t.status === 'published')
+                if (consumerTpl?.id) {
+                    const res = await api.post('/consumer/cards/claim', {
+                        template_id: consumerTpl.id,
+                        business_id: business.id,
+                    })
+                    const card = res.data?.data ?? res.data
+                    if (card?.slug) {
+                        setClaimedSlug(card.slug)
+                        toast.success(`Connected with ${business.name}!`)
+                    }
+                } else {
+                    await consumerService.getProfile().catch(() => null)
+                }
+            }
+            setStep('receive')
+        } catch (err: any) {
+            toast.error(err?.response?.data?.message || 'Sign in with a Consumer account to claim your card.')
+            setStep('receive')
+        } finally {
+            setConnecting(false)
+        }
     }
 
     if (loading) {
@@ -162,18 +190,18 @@ export default function BusinessPublicProfilePage() {
                             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-2">
                                 <h1 className="text-2xl md:text-3xl font-extrabold">{business.name}</h1>
                                 {business.verified && (
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/20 text-[10px] font-bold uppercase tracking-wide">
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/20 text-xs font-bold uppercase tracking-wide">
                                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-300" /> Verified
                                     </span>
                                 )}
                             </div>
                             <p className="text-sm text-white/85 mb-3">{business.industry} · {business.city}</p>
                             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                                <span className={`inline-block px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide ${MEMBERSHIP_BADGE[business.membershipLevel]}`}>
+                                <span className={`inline-block px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wide ${MEMBERSHIP_BADGE[business.membershipLevel]}`}>
                                     {business.membership}
                                 </span>
                                 {business.featured && (
-                                    <span className="inline-block px-2.5 py-1 rounded-full bg-white/20 text-[10px] font-bold uppercase tracking-wide">Featured</span>
+                                    <span className="inline-block px-2.5 py-1 rounded-full bg-white/20 text-xs font-bold uppercase tracking-wide">Featured</span>
                                 )}
                             </div>
                         </div>
@@ -217,24 +245,26 @@ export default function BusinessPublicProfilePage() {
                                     <div className="relative">
                                         <div className="flex items-center justify-between mb-6">
                                             <div className="w-11 h-11 rounded-2xl bg-white/20 flex items-center justify-center text-sm font-extrabold">{business.initials}</div>
-                                            <span className="px-3 py-1 rounded-full bg-white/20 text-[10px] font-bold uppercase tracking-wide">Consumer VCard</span>
+                                            <span className="px-3 py-1 rounded-full bg-white/20 text-xs font-bold uppercase tracking-wide">Consumer VCard</span>
                                         </div>
                                         <div className="flex items-center gap-3 mb-6">
-                                            <PseudoQR value={publicCardUrl(inviteCardId)} />
-                                            <div className="text-left">
-                                                <p className="text-[10px] uppercase tracking-wider text-white/70">Access link</p>
-                                                <p className="text-xs font-semibold break-all">{publicCardUrl(inviteCardId)}</p>
-                                                <p className="text-[10px] text-white/70 mt-1">Scan or open to claim your card</p>
+                                            <div className="bg-white rounded-2xl p-2 shrink-0">
+                                                <QrImage value={profileShareUrl} size={96} alt={`${business.name} QR code`} />
+                                            </div>
+                                            <div className="text-left min-w-0">
+                                                <p className="text-xs uppercase tracking-wider text-white/70">Access link</p>
+                                                <p className="text-xs font-semibold break-all">{profileShareUrl}</p>
+                                                <p className="text-xs text-white/75 mt-1">Scan or sign in to open your Consumer VCard</p>
                                             </div>
                                         </div>
                                         <div className="flex items-center justify-between">
                                             <div>
-                                                <p className="text-[10px] uppercase tracking-wider text-white/70">Issued by</p>
+                                                <p className="text-xs uppercase tracking-wider text-white/70">Issued by</p>
                                                 <p className="text-sm font-bold">{business.name}</p>
                                             </div>
                                             <div className="text-right">
-                                                <p className="text-[10px] uppercase tracking-wider text-white/70">Card ID</p>
-                                                <p className="text-sm font-bold font-mono">{inviteCardId}</p>
+                                                <p className="text-xs uppercase tracking-wider text-white/70">Business ID</p>
+                                                <p className="text-xs font-bold font-mono">{business.slug || business.id.slice(0, 8)}</p>
                                             </div>
                                         </div>
                                     </div>
@@ -244,21 +274,30 @@ export default function BusinessPublicProfilePage() {
                                     <p className="text-sm text-gray-600 dark:text-gray-300 text-center mb-5">
                                         Your MCOM account connects you to <span className="font-semibold text-gray-900 dark:text-white">{business.name}</span> and your MCOMVCard.
                                     </p>
+                                    {claimedSlug ? (
+                                        <button
+                                            onClick={() => navigate(`/c/${encodeURIComponent(claimedSlug)}`)}
+                                            className="w-full h-12 rounded-2xl bg-accent-500 text-white font-bold shadow-lg shadow-accent-500/25 hover:bg-accent-600 active:scale-[0.98] transition-transform"
+                                        >
+                                            Open Your Consumer VCard
+                                        </button>
+                                    ) : (
+                                        <button
+                                            onClick={() => navigate(`/login?business=${encodeURIComponent(business.id)}`)}
+                                            className="w-full h-12 rounded-2xl bg-accent-500 text-white font-bold shadow-lg shadow-accent-500/25 hover:bg-accent-600 active:scale-[0.98] transition-transform"
+                                        >
+                                            Sign In or Join with MCOM Solutions
+                                        </button>
+                                    )}
                                     <button
-                                        onClick={() => navigate(`/register?card=${inviteCardId}&business=${encodeURIComponent(business.name)}`)}
-                                        className="w-full h-12 rounded-2xl bg-accent-500 text-white font-bold shadow-lg shadow-accent-500/25 hover:bg-accent-600 active:scale-[0.98] transition-transform"
-                                    >
-                                        Create MCOM Account
-                                    </button>
-                                    <button
-                                        onClick={() => navigate(`/login?card=${inviteCardId}&business=${encodeURIComponent(business.name)}`)}
+                                        onClick={() => navigate('/c/dashboard')}
                                         className="w-full mt-3 h-12 rounded-2xl border border-gray-200 dark:border-gray-700 font-semibold text-gray-700 dark:text-gray-200 active:scale-[0.98] transition-transform"
                                     >
-                                        I already have an account — Sign in
+                                        Go to Consumer Dashboard
                                     </button>
                                     <button
                                         onClick={() => setStep('connect')}
-                                        className="w-full mt-2 h-12 rounded-2xl font-semibold text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
+                                        className="w-full mt-2 h-12 rounded-2xl font-semibold text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
                                     >
                                         Start over
                                     </button>
@@ -292,20 +331,30 @@ export default function BusinessPublicProfilePage() {
                             <h2 className="text-base font-extrabold text-gray-900 dark:text-white mb-4">Contact</h2>
                             <div className="space-y-3 text-sm">
                                 <div>
-                                    <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400 mb-0.5">Address</p>
+                                    <p className="text-xs font-bold uppercase tracking-wide text-gray-400 mb-0.5">Address</p>
                                     <p className="text-gray-600 dark:text-gray-300 leading-snug">{business.address}</p>
                                 </div>
                                 <div>
-                                    <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400 mb-0.5">Phone</p>
+                                    <p className="text-xs font-bold uppercase tracking-wide text-gray-400 mb-0.5">Phone</p>
                                     <a href={`tel:${business.phone.replace(/\s/g, '')}`} className="text-accent-600 dark:text-accent-400 hover:underline">{business.phone}</a>
                                 </div>
                                 <div>
-                                    <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400 mb-0.5">Email</p>
+                                    <p className="text-xs font-bold uppercase tracking-wide text-gray-400 mb-0.5">Email</p>
                                     <a href={`mailto:${business.email}`} className="text-accent-600 dark:text-accent-400 hover:underline break-all">{business.email}</a>
                                 </div>
                                 <div>
-                                    <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400 mb-0.5">Website</p>
-                                    <a href={business.website} target="_blank" rel="noreferrer" className="text-accent-600 dark:text-accent-400 hover:underline break-all">{business.website.replace(/^https?:\/\//, '')}</a>
+                                    <p className="text-xs font-bold uppercase tracking-wide text-gray-400 mb-0.5">Website</p>
+                                    {(() => {
+                                        const safeWebsiteUrl = safeExternalHttpUrl(business.website)
+                                        if (!safeWebsiteUrl) {
+                                            return <span className="text-gray-600 dark:text-gray-300 break-all">{business.website || '—'}</span>
+                                        }
+                                        return (
+                                            <a href={safeWebsiteUrl} target="_blank" rel="noopener noreferrer" className="text-accent-600 dark:text-accent-400 hover:underline break-all">
+                                                {business.website.replace(/^https?:\/\//, '')}
+                                            </a>
+                                        )
+                                    })()}
                                 </div>
                             </div>
                         </div>

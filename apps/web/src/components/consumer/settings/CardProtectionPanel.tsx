@@ -312,7 +312,7 @@ export function ExpirySelector({ value, onChange }: { value: AccessExpiry; onCha
     return (
         <div>
             <span className="text-xs font-semibold text-gray-600 dark:text-gray-300">Temporary Access</span>
-            <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5 mb-2">When should access expire? "Today" removes access tomorrow.</p>
+            <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5 mb-2">When should access expire? "Today" removes access tomorrow.</p>
             <div className="grid grid-cols-4 gap-1.5 bg-gray-100 dark:bg-gray-700 rounded-xl p-1">
                 {EXPIRY_OPTIONS.map((key) => (
                     <button

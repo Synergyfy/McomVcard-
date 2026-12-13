@@ -77,7 +77,7 @@ export default function BusinessTemplatesPage() {
                     onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }} />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
                   <div className="absolute top-3 left-3">
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/90 text-gray-700">{t.category}</span>
+                    <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-white/90 text-gray-700">{t.category}</span>
                   </div>
                   <div className="absolute bottom-0 left-0 right-0 p-4 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
                     <div className="flex gap-2">

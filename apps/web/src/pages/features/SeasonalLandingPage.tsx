@@ -54,15 +54,15 @@ export default function SeasonalLandingPage() {
         <div className="rounded-3xl border border-orange-100 dark:border-orange-500/20 bg-gradient-to-br from-orange-50 to-amber-50 dark:from-orange-500/10 dark:to-gray-900 p-6 md:p-8">
           <div className="grid md:grid-cols-3 gap-5 text-sm text-gray-600 dark:text-gray-300">
             <div>
-              <p className="font-bold text-orange-600 dark:text-orange-400 uppercase text-[11px] tracking-wide mb-1">Central hub</p>
+              <p className="font-bold text-orange-600 dark:text-orange-400 uppercase text-xs tracking-wide mb-1">Central hub</p>
               Seasonal messages, gifts, rewards, campaigns and videos are produced and distributed from one place.
             </div>
             <div>
-              <p className="font-bold text-orange-600 dark:text-orange-400 uppercase text-[11px] tracking-wide mb-1">90-day period</p>
+              <p className="font-bold text-orange-600 dark:text-orange-400 uppercase text-xs tracking-wide mb-1">90-day period</p>
               Each season is a campaign window that can hold several events — holidays, Black Friday, Christmas and more.
             </div>
             <div>
-              <p className="font-bold text-orange-600 dark:text-orange-400 uppercase text-[11px] tracking-wide mb-1">No rebuilds</p>
+              <p className="font-bold text-orange-600 dark:text-orange-400 uppercase text-xs tracking-wide mb-1">No rebuilds</p>
               A new season just means new configuration — no page code changes.
             </div>
           </div>

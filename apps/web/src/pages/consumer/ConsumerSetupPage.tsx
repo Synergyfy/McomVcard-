@@ -314,7 +314,7 @@ export default function ConsumerSetupPage() {
                   <h2 className="text-lg font-bold text-gray-900 dark:text-white">Your membership</h2>
                   <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Loading the membership issued to you.</p>
                   <div className="mt-5 rounded-2xl bg-gradient-to-br from-accent-500 to-accent-600 text-white p-5">
-                    <p className="text-[11px] uppercase tracking-wider text-accent-100 font-bold">Membership</p>
+                    <p className="text-xs uppercase tracking-wider text-accent-100 font-bold">Membership</p>
                     <p className="text-xl font-extrabold mt-1">Bronze</p>
                     <p className="text-xs text-accent-100 mt-1">Active · loaded to your account</p>
                   </div>

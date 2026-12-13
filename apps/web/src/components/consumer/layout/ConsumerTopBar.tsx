@@ -43,7 +43,7 @@ export default function ConsumerTopBar() {
         <header className="sticky top-0 z-30 bg-white/80 dark:bg-gray-900/80 backdrop-blur-lg border-b border-gray-100 dark:border-gray-800">
             <div className="max-w-md mx-auto px-4 h-16 flex items-center justify-between lg:max-w-5xl lg:px-8">
                 <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gray-900 dark:bg-white text-white dark:text-gray-900 text-[10px] font-bold uppercase tracking-wide shrink-0">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gray-900 dark:bg-white text-white dark:text-gray-900 text-xs font-bold uppercase tracking-wide shrink-0">
                         <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
                         </svg>
@@ -71,7 +71,7 @@ export default function ConsumerTopBar() {
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
                         </svg>
                         {unread > 0 && (
-                            <span className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center">
+                            <span className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-xs font-bold flex items-center justify-center">
                                 {unread}
                             </span>
                         )}
@@ -88,8 +88,8 @@ export default function ConsumerTopBar() {
                             </div>
                             <div className="text-left hidden sm:block">
                                 <p className="text-sm font-medium text-gray-900 dark:text-white leading-tight">{user?.name || profile?.name || ''}</p>
-                                <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-tight">{user?.email || profile?.email || ''}</p>
-                                <p className="text-[11px] font-semibold text-orange-600 dark:text-orange-400 leading-tight">{profile?.membership || ''}</p>
+                                <p className="text-xs text-gray-500 dark:text-gray-400 leading-tight">{user?.email || profile?.email || ''}</p>
+                                <p className="text-xs font-semibold text-orange-600 dark:text-orange-400 leading-tight">{profile?.membership || ''}</p>
                             </div>
                             <svg className={`w-4 h-4 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
@@ -102,7 +102,7 @@ export default function ConsumerTopBar() {
                                 <div className="px-4 py-3 border-b border-gray-100 dark:border-gray-700">
                                     <p className="text-sm font-semibold text-gray-900 dark:text-white">{user?.name || profile?.name || ''}</p>
                                     <p className="text-xs text-gray-500 dark:text-gray-400">{user?.email || profile?.email || ''}</p>
-                                    <p className="inline-flex items-center gap-1.5 mt-1.5 px-2 py-0.5 rounded-full bg-gradient-to-r from-orange-500/10 to-orange-600/5 dark:from-orange-500/20 dark:to-orange-600/10 border border-orange-200 dark:border-orange-800/40 text-[10px] font-semibold text-orange-600 dark:text-orange-400">
+                                    <p className="inline-flex items-center gap-1.5 mt-1.5 px-2 py-0.5 rounded-full bg-gradient-to-r from-orange-500/10 to-orange-600/5 dark:from-orange-500/20 dark:to-orange-600/10 border border-orange-200 dark:border-orange-800/40 text-xs font-semibold text-orange-600 dark:text-orange-400">
                                         <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
                                         {profile?.membership || ''}
                                     </p>

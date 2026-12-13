@@ -1,506 +1,282 @@
 import { useEffect, useState } from 'react'
-import toast from 'react-hot-toast'
 import { Link } from 'react-router-dom'
-import {
-  type BillingCycle, type MembershipPricingState, type PlanTier, type PlanCard,
-} from '../../../services/membershipPricingStore'
-import { getSystemResources, systemResource, resourceUsage, type SystemResource } from '../../../services/membershipResources'
-import { parseLimit } from '../../../services/membershipEnforcement'
-import { PricingCard, PricingTierTabs } from '../../public/PricingCards'
+import toast from 'react-hot-toast'
+import { plansService, type Plan } from '../../../services/plans'
+import { getCapabilitySchemaForAudience } from '../../../services/planCapabilitySchema'
 
-/* ------------------------------------------------------------------ */
-/*  Plans & Pricing — a single comparison-table editor (Stripe-style).  */
-/*  Columns are the plan cards. Tagline sits above Price; Price,        */
-/*  Feature and Rule are collapsible sections, each with a title and a  */
-/*  short description. The live preview below mirrors the public page.  */
-/*                                                                     */
-/*  Rule values are interactive: each input shows the live usage from   */
-/*  the page/feature it controls, supports "Unlimited", and links to    */
-/*  the page it drives.                                                 */
-/* ------------------------------------------------------------------ */
+export function PlansPricingSection() {
+  const [plans, setPlans] = useState<Plan[]>([])
+  const [loading, setLoading] = useState(true)
+  const [editing, setEditing] = useState<Plan | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const [newForm, setNewForm] = useState({
+    name: '',
+    description: '',
+    price: '0',
+    currency: 'GBP',
+    durationDays: '30',
+  })
 
-const PLAN_COLORS: Record<string, string> = {
-  Bronze: 'bg-amber-500',
-  Silver: 'bg-slate-400',
-  Gold: 'bg-yellow-500',
-  Platinum: 'bg-blue-600',
-}
-
-/**
- * A variant is a duration, not a separate billing choice:
- *   Standard = 90 days, Pro = 180 days, Pro+ = 1 year.
- * The legacy store still keys prices per tier × cycle, so each variant maps to
- * the one cycle that matches its duration.
- */
-const BILLING_BY_TIER: Record<PlanTier, BillingCycle> = {
-  Normal: 'quarterly',
-  Pro: 'semiannual',
-  'Pro+': 'annual',
-}
-
-const ACCESS_LABEL_BY_TIER: Record<PlanTier, string> = {
-  Normal: 'Standard',
-  Pro: 'Pro',
-  'Pro+': 'Pro+',
-}
-
-function Num({ value, onChange, prefix }: { value: number; onChange: (v: number) => void; prefix?: string }) {
-  return (
-    <div className="flex items-center gap-1">
-      {prefix && <span className="text-[10px] text-gray-400 shrink-0">{prefix}</span>}
-      <input
-        type="number"
-        min={0}
-        value={value}
-        onChange={e => onChange(Number(e.target.value) || 0)}
-        className="w-full min-w-[70px] border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40 focus:border-orange-400"
-      />
-    </div>
-  )
-}
-
-const cellInput = 'w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40 focus:border-orange-400'
-
-const rowLabel = 'text-[10px] font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap'
-
-/* ------------------------------------------------------------------ */
-/*  RuleValueInput — interactive input for a rule's per-tier value.     */
-/*  Shows live usage from the page it controls, supports "Unlimited",   */
-/*  and links to the page it drives.                                    */
-/* ------------------------------------------------------------------ */
-
-function RuleValueInput({ label, value, onChange, tier }: {
-  label: string
-  value: string
-  onChange: (v: string) => void
-  tier: PlanTier
-}) {
-  const usage = resourceUsage(label)
-  const limit = parseLimit(value)
-  const unlimited = limit === Infinity
-  const isCurrency = label.toLowerCase().includes('e-card') || label.toLowerCase().includes('face value')
-
-  const used = usage?.used ?? 0
-  const pct = !unlimited && limit && limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0
-  const atLimit = !unlimited && limit !== null && used >= limit
-  const nearLimit = !unlimited && limit !== null && used >= limit * 0.8 && !atLimit
-
-  const usageColor = atLimit
-    ? 'text-red-600 dark:text-red-400'
-    : nearLimit
-      ? 'text-amber-600 dark:text-amber-400'
-      : 'text-emerald-600 dark:text-emerald-400'
-
-  const usageBarColor = atLimit ? 'bg-red-500' : nearLimit ? 'bg-amber-400' : 'bg-emerald-500'
-
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-center gap-1">
-        <span className="text-[8px] text-gray-400 w-4 shrink-0">{tier === 'Pro+' ? 'P+' : tier.slice(0, 1)}</span>
-        {isCurrency ? (
-          <div className="flex items-center gap-0.5 flex-1">
-            <span className="text-[9px] text-gray-400 shrink-0">£</span>
-            <input
-              value={value.replace(/[£,\s]/g, '')}
-              onChange={e => onChange(e.target.value ? `£${e.target.value}` : '')}
-              placeholder="—"
-              className={cellInput}
-            />
-          </div>
-        ) : (
-          <input
-            value={unlimited ? 'Unlimited' : value}
-            onChange={e => onChange(e.target.value)}
-            placeholder="—"
-            className={cellInput}
-          />
-        )}
-        {/* Unlimited toggle */}
-        <button
-          type="button"
-          onClick={() => onChange(unlimited ? '' : 'Unlimited')}
-          title={unlimited ? 'Click to set a number' : 'Set to Unlimited'}
-          className={`px-1.5 py-1 rounded text-[8px] font-bold shrink-0 transition-colors ${unlimited ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400' : 'bg-gray-100 dark:bg-gray-700 text-gray-400 hover:text-emerald-500'}`}
-        >
-          ∞
-        </button>
-      </div>
-      {/* Live usage indicator */}
-      {usage && (
-        <div className="flex items-center gap-1.5 pl-5">
-          <div className="flex-1 h-1 rounded-full bg-gray-100 dark:bg-gray-700 overflow-hidden">
-            <div className={`h-full rounded-full transition-all ${usageBarColor}`} style={{ width: `${pct}%` }} />
-          </div>
-          <span className={`text-[8px] font-medium whitespace-nowrap ${usageColor}`}>
-            {usage.display ? usage.display : `${used} used`}
-          </span>
-        </div>
-      )}
-    </div>
-  )
-}
-
-/* Section header: title + collapsible chevron + editable description. */
-function SectionHeader({ title, count, open, onToggle, description, onDescription, accent }: {
-  title: string
-  count?: number
-  open: boolean
-  onToggle: () => void
-  description: string
-  onDescription: (v: string) => void
-  accent: string
-}) {
-  return (
-    <div className="flex flex-col sm:flex-row sm:items-center gap-2 px-4 py-2">
-      <button type="button" onClick={onToggle} className="flex items-center gap-2 text-left group">
-        <svg
-          className={`w-3.5 h-3.5 transition-transform duration-200 ${open ? 'rotate-90' : ''} text-gray-400 group-hover:text-orange-500`}
-          fill="none" stroke="currentColor" viewBox="0 0 24 24"
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-        </svg>
-        <span className={`w-2 h-2 rounded-full ${accent}`} />
-        <span className="text-xs font-bold text-gray-800 dark:text-white uppercase tracking-wide">{title}</span>
-        {typeof count === 'number' && <span className="text-[9px] text-gray-400 font-medium">({count})</span>}
-      </button>
-      <input
-        value={description}
-        onChange={e => onDescription(e.target.value)}
-        onClick={e => e.stopPropagation()}
-        placeholder={`${title} description…`}
-        className="flex-1 min-w-[200px] border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-[10px] bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
-      />
-    </div>
-  )
-}
-
-export function PlansPricingSection({ state, update }: {
-  state: MembershipPricingState
-  update: (fn: (s: MembershipPricingState) => MembershipPricingState) => void
-}) {
-  const [tier, setTier] = useState<PlanTier>('Normal')
-  const [open, setOpen] = useState<'price' | 'feature' | 'rule' | null>(null)
-  const [resources, setResources] = useState<SystemResource[]>([])
-
-  useEffect(() => {
-    getSystemResources().then(setResources)
-  }, [])
-
-  const colSpan = state.plans.length + 1
-  const toggle = (k: 'price' | 'feature' | 'rule') => setOpen(prev => (prev === k ? null : k))
-  const setSectionDesc = (k: 'price' | 'feature' | 'rule', v: string) =>
-    update(s => ({ ...s, sections: { ...s.sections, [k]: { description: v } } }))
-
-  const patchPlan = (id: string, fn: (p: PlanCard) => PlanCard) =>
-    update(s => ({ ...s, plans: s.plans.map(p => (p.id === id ? fn(p) : p)) }))
-
-  const newRule = () => ({ label: '', values: { Normal: '' as const, Pro: '' as const, 'Pro+': '' as const }, description: '', scope: 'All' as const })
-
-  // The selected variant determines the billing cycle — there is no separate
-  // 90/180/Annual switch, because that would allow "Pro+ for 90 days".
-  const billing = BILLING_BY_TIER[tier]
-
-  const setPrice = (id: string, v: number) =>
-    patchPlan(id, p => ({ ...p, tiers: { ...p.tiers, [tier]: { ...p.tiers[tier], [billing]: v } } }))
-
-  const setTagline = (id: string, v: string) => patchPlan(id, p => ({ ...p, tagline: v }))
-
-  const setFeature = (id: string, i: number, v: string) =>
-    patchPlan(id, p => {
-      const features = [...p.features]
-      features[i] = { ...features[i], text: v }
-      return { ...p, features }
-    })
-
-  const addFeatureRow = () => update(s => ({ ...s, plans: s.plans.map(p => ({ ...p, features: [...p.features, { text: '', description: '', scope: 'All' as const }] })) }))
-  const removeFeatureRow = (i: number) => update(s => ({ ...s, plans: s.plans.map(p => ({ ...p, features: p.features.filter((_, x) => x !== i) })) }))
-
-  const setRuleResource = (i: number, label: string) => {
-    const res = systemResource(label)
-    update(s => ({
-      ...s, plans: s.plans.map(p => {
-        const rules = [...p.rules]
-        while (rules.length <= i) rules.push(newRule())
-        rules[i] = { ...rules[i], label, description: res?.description ?? rules[i].description, scope: res?.scope ?? rules[i].scope }
-        return { ...p, rules }
-      })
-    }))
+  const loadPlans = async () => {
+    setLoading(true)
+    try {
+      const list = await plansService.list('business')
+      setPlans(Array.isArray(list) ? list : [])
+    } catch {
+      toast.error('Failed to load business plans')
+    } finally {
+      setLoading(false)
+    }
   }
 
-  const setRuleValue = (id: string, i: number, tier: PlanTier, value: string) =>
-    patchPlan(id, p => {
-      const rules = [...p.rules]
-      while (rules.length <= i) rules.push(newRule())
-      rules[i] = { ...rules[i], values: { ...rules[i].values, [tier]: value } }
-      return { ...p, rules }
-    })
+  useEffect(() => {
+    void loadPlans()
+  }, [])
 
-  const addRuleRow = () => update(s => {
-    const used = new Set(s.plans[0]?.rules.map(r => r.label) ?? [])
-    const next = resources.find(r => !used.has(r.label)) ?? resources[0]
-    return {
-      ...s,
-      plans: s.plans.map(p => ({
-        ...p,
-        rules: [...p.rules, {
-          label: next?.label ?? '',
-          values: { Normal: '', Pro: '', 'Pro+': '' },
-          description: next?.description ?? '',
-          scope: next?.scope ?? 'All',
-        }],
-      })),
+  const schema = getCapabilitySchemaForAudience('business')
+
+  const saveEdit = async () => {
+    if (!editing) return
+    setSaving(true)
+    try {
+      await plansService.update(editing.id, {
+        name: editing.name,
+        description: editing.description,
+        currency: editing.currency || 'GBP',
+        status: editing.status,
+        configuration: editing.configuration ?? undefined,
+        variants: editing.variants.map((v) => ({
+          key: v.key,
+          price: Number(v.price) || 0,
+          description: v.description,
+          isActive: v.isActive,
+        })),
+      })
+      toast.success(`${editing.name} saved`)
+      setEditing(null)
+      await loadPlans()
+    } catch {
+      toast.error('Failed to update plan')
+    } finally {
+      setSaving(false)
     }
-  })
-  const removeRuleRow = (i: number) => update(s => ({ ...s, plans: s.plans.map(p => ({ ...p, rules: p.rules.filter((_, x) => x !== i) })) }))
+  }
 
-  const maxFeatures = Math.max(1, ...state.plans.map(p => p.features.length))
-  const maxRules = Math.max(0, ...state.plans.map(p => p.rules.length))
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!newForm.name.trim()) return
+    setSaving(true)
+    try {
+      await plansService.create({
+        name: newForm.name.trim(),
+        description: newForm.description.trim(),
+        audience: 'business',
+        currency: newForm.currency || 'GBP',
+        status: 'active',
+        variants: [
+          {
+            key: 'standard',
+            price: Number(newForm.price) || 0,
+            isActive: true,
+          },
+        ],
+      })
+      toast.success('Business plan created')
+      setCreating(false)
+      setNewForm({ name: '', description: '', price: '0', currency: 'GBP', durationDays: '30' })
+      await loadPlans()
+    } catch {
+      toast.error('Failed to create plan')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const deletePlan = async (plan: Plan) => {
+    try {
+      await plansService.remove(plan.id)
+      toast.success(`${plan.name} deleted`)
+      await loadPlans()
+    } catch {
+      toast.error('Cannot delete plan (check active subscriptions)')
+    }
+  }
 
   return (
-    <div className="space-y-5">
-      {/* Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-4">
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm font-bold text-gray-900 dark:text-white">Plans & Pricing</h2>
-          <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
-            One variant at a time: <strong>Standard = 90 days</strong>, <strong>Pro = 180 days</strong>, <strong>Pro+ = 1 year</strong>.
-            Edit tagline, price, features and rules. Price, Feature and Rule are collapsible sections.
-          </p>
+          <h2 className="text-sm font-bold text-gray-900 dark:text-white">Business Plans &amp; Pricing</h2>
+          <p className="text-xs text-gray-500">Single source of truth stored in PostgreSQL (`/admin/plans?audience=business`). Zero hardcoded tiers.</p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <PricingTierTabs tier={tier} onChange={setTier} />
+        <div className="flex gap-2">
+          <Link to="/admin/plans" className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-700 dark:text-gray-200">
+            Full Plan Manager
+          </Link>
+          <button onClick={() => setCreating(true)} className="px-3.5 py-1.5 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600">
+            + Create Plan
+          </button>
         </div>
       </div>
 
-      {/* Comparison table editor */}
-      <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse min-w-[980px]">
-            <thead>
-              <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-900/30">
-                <th className="w-56 px-4 py-3 text-left">
-                  <span className={rowLabel}>Plan</span>
-                </th>
-                {state.plans.map(plan => (
-                  <th key={plan.id} className="min-w-[180px] px-3 py-3 text-left">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-2">
-                        <span className={`w-2.5 h-2.5 rounded-full ${PLAN_COLORS[plan.id] ?? 'bg-gray-400'}`} />
-                        <span className="text-xs font-bold text-gray-900 dark:text-white">{plan.name}</span>
-                      </span>
-                      <button
-                        onClick={() => patchPlan(plan.id, p => ({ ...p, popular: !p.popular }))}
-                        title="Toggle 'Most Popular'"
-                        className={`px-2 py-0.5 rounded-full text-[9px] font-bold transition-colors ${plan.popular ? 'bg-orange-500 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-400 hover:text-orange-500'}`}
-                      >
-                        ★ {plan.popular ? 'Popular' : 'Mark'}
-                      </button>
+      {loading ? (
+        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-10 text-center text-xs text-gray-400">
+          Loading business plans...
+        </div>
+      ) : plans.length === 0 ? (
+        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-10 text-center text-xs text-gray-500">
+          No business plans found in PostgreSQL. Click &ldquo;Create Plan&rdquo; to configure one.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {plans.map((p) => {
+            const basePrice = Number(p.variants?.[0]?.price ?? 0)
+            const quotas = p.configuration?.quotas || {}
+            const isActive = p.status === 'active'
+            return (
+              <div key={p.id} className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-gray-900 dark:text-white">{p.name}</h3>
+                    <p className="text-xs text-gray-500">{p.description || 'Business membership plan'}</p>
+                  </div>
+                  <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${isActive ? 'bg-green-50 text-green-600' : 'bg-gray-100 text-gray-500'}`}>
+                    {p.status}
+                  </span>
+                </div>
+                <div className="text-xl font-bold text-orange-600">
+                  {p.currency} {basePrice.toFixed(2)}
+                  <span className="text-xs font-normal text-gray-400"> / {p.variants?.[0]?.durationDays ?? 30}d</span>
+                </div>
+                <div className="text-xs text-gray-600 dark:text-gray-300 space-y-1 border-t border-gray-100 dark:border-gray-700 pt-2">
+                  {schema.quotas.slice(0, 4).map((q) => (
+                    <div key={q.key} className="flex justify-between">
+                      <span className="text-gray-400">{q.label}</span>
+                      <span className="font-medium">{quotas[q.key] === undefined ? '—' : String(quotas[q.key])}</span>
                     </div>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="text-left">
-              {/* Tagline */}
-              <tr className="border-b border-gray-50 dark:border-gray-700/50">
-                <td className="px-4 py-3">
-                  <p className={rowLabel}>Tagline</p>
-                  <p className="text-[9px] text-gray-400">One line under the plan name</p>
-                </td>
-                {state.plans.map(plan => (
-                  <td key={plan.id} className="px-3 py-3">
-                    <input value={plan.tagline} onChange={e => setTagline(plan.id, e.target.value)} placeholder="Short description…" className={cellInput} />
-                  </td>
-                ))}
-              </tr>
-
-              {/* Price section header */}
-              <tr className="bg-gray-50/70 dark:bg-gray-900/30 border-b border-gray-100 dark:border-gray-700">
-                <td colSpan={colSpan} className="p-0">
-                  <SectionHeader
-                    title="Price"
-                    open={open === 'price'}
-                    onToggle={() => toggle('price')}
-                    description={state.sections.price.description}
-                    onDescription={v => setSectionDesc('price', v)}
-                    accent="bg-orange-500"
-                  />
-                </td>
-              </tr>
-              {open === 'price' && (
-                <>
-                  {/* Price */}
-                  <tr className="border-b border-gray-50 dark:border-gray-700/50">
-                    <td className="px-4 py-3">
-                      <p className={rowLabel}>Price</p>
-                      <p className="text-[9px] text-gray-400">
-                        {ACCESS_LABEL_BY_TIER[tier]} · {billing === 'quarterly' ? '90 days' : billing === 'semiannual' ? '180 days' : '1 year'}
-                      </p>
-                    </td>
-                    {state.plans.map(plan => (
-                      <td key={plan.id} className="px-3 py-3">
-                        <Num prefix={state.currency === 'USD' ? '$' : '£'} value={plan.tiers[tier][billing]} onChange={v => setPrice(plan.id, v)} />
-                      </td>
-                    ))}
-                  </tr>
-
-                </>
-              )}
-
-              {/* Feature section header */}
-              <tr className="bg-gray-50/70 dark:bg-gray-900/30 border-b border-gray-100 dark:border-gray-700">
-                <td colSpan={colSpan} className="p-0">
-                  <SectionHeader
-                    title="Feature"
-                    count={maxFeatures}
-                    open={open === 'feature'}
-                    onToggle={() => toggle('feature')}
-                    description={state.sections.feature.description}
-                    onDescription={v => setSectionDesc('feature', v)}
-                    accent="bg-emerald-500"
-                  />
-                </td>
-              </tr>
-              {open === 'feature' && (
-                <>
-                  {Array.from({ length: maxFeatures }).map((_, i) => (
-                    <tr key={`f-${i}`} className="border-b border-gray-50 dark:border-gray-700/50">
-                      <td className="px-4 py-2">
-                        <div className="flex items-center justify-between gap-1">
-                          <p className={rowLabel}>Feature {i + 1}</p>
-                          <button
-                            onClick={() => removeFeatureRow(i)}
-                            disabled={maxFeatures <= 1}
-                            className="text-gray-300 hover:text-red-500 disabled:opacity-30 p-0.5"
-                            title="Remove this feature row"
-                          >
-                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-                          </button>
-                        </div>
-                      </td>
-                      {state.plans.map(plan => (
-                        <td key={plan.id} className="px-3 py-2">
-                          <input value={plan.features[i]?.text ?? ''} onChange={e => setFeature(plan.id, i, e.target.value)} placeholder="e.g. 50 Business VCards" className={cellInput} />
-                        </td>
-                      ))}
-                    </tr>
                   ))}
-                  <tr>
-                    <td className="px-4 py-2.5">
-                      <button onClick={addFeatureRow} className="text-[10px] font-semibold text-orange-500 hover:text-orange-600 flex items-center gap-1">
-                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
-                        Add feature row
-                      </button>
-                    </td>
-                  </tr>
-                </>
-              )}
-
-              {/* Rule section header */}
-              <tr className="bg-gray-50/70 dark:bg-gray-900/30 border-b border-gray-100 dark:border-gray-700">
-                <td colSpan={colSpan} className="p-0">
-                  <SectionHeader
-                    title="Rule"
-                    count={maxRules}
-                    open={open === 'rule'}
-                    onToggle={() => toggle('rule')}
-                    description={state.sections.rule.description}
-                    onDescription={v => setSectionDesc('rule', v)}
-                    accent="bg-blue-500"
-                  />
-                </td>
-              </tr>
-              {open === 'rule' && (
-                <>
-                  {Array.from({ length: maxRules }).map((_, i) => {
-                    const currentLabel = state.plans[0]?.rules[i]?.label ?? ''
-                    const res = systemResource(currentLabel)
-                    return (
-                      <tr key={`r-${i}`} className="border-b border-gray-50 dark:border-gray-700/50">
-                        <td className="px-4 py-2">
-                          <div className="flex flex-col gap-1">
-                            <div className="flex items-center gap-1">
-                              <select
-                                value={currentLabel}
-                                onChange={e => setRuleResource(i, e.target.value)}
-                                className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-[10px] bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40"
-                              >
-                                {currentLabel && !systemResource(currentLabel) && (
-                                  <option value={currentLabel}>{currentLabel} (custom)</option>
-                                )}
-                                {resources.map(s => (
-                                  <option key={s.label} value={s.label}>{s.label}</option>
-                                ))}
-                              </select>
-                              <button onClick={() => removeRuleRow(i)} className="text-gray-300 hover:text-red-500 p-0.5 shrink-0" title="Remove this rule">
-                                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-                              </button>
-                            </div>
-                            {res && (
-                              <div className="flex items-center justify-between gap-2">
-                                <p className="text-[9px] text-gray-400 leading-snug">{res.description}</p>
-                                <span className="px-1.5 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600 dark:text-orange-400 text-[8px] font-semibold whitespace-nowrap">{res.scope}</span>
-                              </div>
-                            )}
-                            {/* Link to the page this rule controls */}
-                            {res && res.pages.length > 0 && (
-                              <div className="flex flex-wrap gap-1.5">
-                                {res.pages.map((p, pi) => (
-                                  <Link
-                                    key={pi}
-                                    to={p.href}
-                                    className="inline-flex items-center gap-1 text-[8px] font-medium text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 w-fit"
-                                  >
-                                    <svg className="w-2.5 h-2.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" /></svg>
-                                    {p.label}
-                                  </Link>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        </td>
-                        {state.plans.map(plan => (
-                          <td key={plan.id} className="px-3 py-2">
-                            <RuleValueInput
-                              label={currentLabel}
-                              value={plan.rules[i]?.values[tier] ?? ''}
-                              onChange={v => setRuleValue(plan.id, i, tier, v)}
-                              tier={tier}
-                            />
-                          </td>
-                        ))}
-                      </tr>
-                    )
-                  })}
-                  <tr className="border-t border-gray-50 dark:border-gray-700/50">
-                    <td className="px-4 py-2.5">
-                      <button onClick={addRuleRow} className="text-[10px] font-semibold text-orange-500 hover:text-orange-600 flex items-center gap-1">
-                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
-                        Add rule row
-                      </button>
-                    </td>
-                  </tr>
-                </>
-              )}
-            </tbody>
-          </table>
+                </div>
+                <div className="flex gap-2 pt-2">
+                  <button onClick={() => setEditing({ ...p, variants: p.variants.map((v) => ({ ...v })), configuration: { quotas: { ...(p.configuration?.quotas || {}) }, featureFlags: { ...(p.configuration?.featureFlags || {}) } } })} className="flex-1 px-3 py-1.5 rounded-lg bg-orange-50 text-orange-600 text-xs font-semibold hover:bg-orange-100">
+                    Edit Pricing &amp; Entitlements
+                  </button>
+                  <button onClick={() => void deletePlan(p)} className="px-2.5 py-1.5 rounded-lg bg-red-50 text-red-600 text-xs hover:bg-red-100">
+                    Delete
+                  </button>
+                </div>
+              </div>
+            )
+          })}
         </div>
-        <p className="px-4 py-2.5 border-t border-gray-100 dark:border-gray-700 text-[9px] text-gray-400 bg-gray-50/50 dark:bg-gray-900/20">
-          Rules drive the comparison table on the public page and the limits enforced for admin setup, business usage and consumer usage. Features render as check-list items. Each rule value shows live usage from the page it controls.
-        </p>
-      </div>
+      )}
 
-      {/* Live preview */}
-      <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h3 className="text-xs font-bold text-gray-900 dark:text-white">Live preview</h3>
-            <p className="text-[10px] text-gray-400 mt-0.5">Exactly how the public pricing page renders.</p>
+      {editing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto" onClick={() => setEditing(null)}>
+          <div onClick={(e) => e.stopPropagation()} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 w-full max-w-xl p-5 space-y-4 my-8">
+            <h3 className="text-sm font-bold text-gray-900 dark:text-white">Edit Plan — {editing.name}</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div>
+                <label className="block text-xs text-gray-500 mb-1">Plan Name</label>
+                <input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-1.5 bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-500 mb-1">Base Variant Price ({editing.currency})</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={editing.variants[0]?.price ?? 0}
+                  onChange={(e) => {
+                    const nextVars = editing.variants.length > 0 ? [...editing.variants] : [{ key: 'standard' as const, name: 'Standard', durationDays: 30, price: 0, description: '', features: null, rules: null, configuration: null, stripePriceId: null, paypalPlanId: null, isActive: true }]
+                    nextVars[0] = { ...nextVars[0], price: Number(e.target.value) }
+                    setEditing({ ...editing, variants: nextVars })
+                  }}
+                  className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-1.5 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-500 mb-1">Status</label>
+                <select value={editing.status} onChange={(e) => setEditing({ ...editing, status: e.target.value })} className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-1.5 bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs text-gray-500 mb-1">Description</label>
+                <input value={editing.description} onChange={(e) => setEditing({ ...editing, description: e.target.value })} className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-1.5 bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+              </div>
+            </div>
+
+            <div className="border-t border-gray-100 dark:border-gray-700 pt-3 max-h-60 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              {schema.quotas.map((q) => {
+                const quotas = editing.configuration?.quotas || {}
+                const val = quotas[q.key]
+                return (
+                  <div key={q.key}>
+                    <label className="block text-xs text-gray-500 mb-1">{q.label}</label>
+                    <input
+                      type="number"
+                      value={val === undefined ? '' : String(val)}
+                      onChange={(e) => setEditing({
+                        ...editing,
+                        configuration: {
+                          ...editing.configuration,
+                          quotas: { ...quotas, [q.key]: Number(e.target.value) },
+                        },
+                      })}
+                      className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-1 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                    />
+                  </div>
+                )
+              })}
+              {schema.featureFlags.map((f) => {
+                const flags = editing.configuration?.featureFlags || {}
+                return (
+                  <label key={f.key} className="flex items-center gap-2 text-gray-700 dark:text-gray-300 pt-2">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(flags[f.key])}
+                      onChange={(e) => setEditing({
+                        ...editing,
+                        configuration: {
+                          ...editing.configuration,
+                          featureFlags: { ...flags, [f.key]: e.target.checked },
+                        },
+                      })}
+                    />
+                    {f.label}
+                  </label>
+                )
+              })}
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setEditing(null)} className="px-3.5 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-xs">Cancel</button>
+              <button disabled={saving} onClick={() => void saveEdit()} className="px-4 py-1.5 rounded-lg bg-orange-500 text-white text-xs font-semibold disabled:opacity-50">
+                {saving ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
           </div>
-          <Link to="/membership" className="text-[10px] font-medium text-blue-600 hover:underline">Open public page →</Link>
         </div>
-        <PricingCard state={state} tier={tier} billing={billing} onChoose={name => toast.success(`${name} — visitors can choose this on the public page`)} />
-      </div>
+      )}
+
+      {creating && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setCreating(false)}>
+          <form onSubmit={handleCreate} onClick={(e) => e.stopPropagation()} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 w-full max-w-md p-5 space-y-3 text-xs">
+            <h3 className="text-sm font-bold text-gray-900 dark:text-white">Create Business Plan</h3>
+            <input required placeholder="Plan name (e.g. Gold Pro)" value={newForm.name} onChange={(e) => setNewForm({ ...newForm, name: e.target.value })} className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+            <input placeholder="Short description" value={newForm.description} onChange={(e) => setNewForm({ ...newForm, description: e.target.value })} className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+            <div className="grid grid-cols-2 gap-2">
+              <input type="number" step="0.01" placeholder="Price" value={newForm.price} onChange={(e) => setNewForm({ ...newForm, price: e.target.value })} className="border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+              <input type="number" min="1" placeholder="Duration (days)" value={newForm.durationDays} onChange={(e) => setNewForm({ ...newForm, durationDays: e.target.value })} className="border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setCreating(false)} className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600">Cancel</button>
+              <button type="submit" disabled={saving} className="px-4 py-1.5 rounded-lg bg-orange-500 text-white font-semibold">Create</button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   )
 }

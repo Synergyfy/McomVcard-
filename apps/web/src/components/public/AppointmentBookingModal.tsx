@@ -139,7 +139,7 @@ export default function AppointmentBookingModal({ open, onClose, businessId, bus
       <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white shadow-2xl dark:bg-gray-900 sm:rounded-3xl">
         <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-gray-100 bg-white px-5 py-4 dark:border-gray-800 dark:bg-gray-900">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-widest text-orange-500">Book an appointment</p>
+            <p className="text-xs font-bold uppercase tracking-widest text-orange-500">Book an appointment</p>
             <h2 className="mt-0.5 text-lg font-extrabold text-gray-900 dark:text-white">{config?.business.name || businessName}</h2>
           </div>
           <button
@@ -261,7 +261,7 @@ export default function AppointmentBookingModal({ open, onClose, businessId, bus
               </div>
 
               {config.cancellation_policy && (
-                <p className="rounded-xl bg-gray-50 px-4 py-3 text-[11px] leading-relaxed text-gray-500 dark:bg-gray-800 dark:text-gray-400">
+                <p className="rounded-xl bg-gray-50 px-4 py-3 text-xs leading-relaxed text-gray-500 dark:bg-gray-800 dark:text-gray-400">
                   {config.cancellation_policy}
                 </p>
               )}
@@ -283,7 +283,7 @@ export default function AppointmentBookingModal({ open, onClose, businessId, bus
               </button>
 
               {config.require_payment && (
-                <p className="text-center text-[11px] text-gray-500 dark:text-gray-400">The business may ask for payment when confirming your appointment.</p>
+                <p className="text-center text-xs text-gray-500 dark:text-gray-400">The business may ask for payment when confirming your appointment.</p>
               )}
             </>
           )}

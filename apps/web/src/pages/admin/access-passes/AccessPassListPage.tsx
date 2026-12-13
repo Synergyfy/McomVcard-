@@ -201,12 +201,12 @@ export default function AccessPassListPage() {
                             <p className="font-medium text-gray-900 dark:text-white">
                               {pass.name}
                               {pass.popular && (
-                                <span className="ml-2 rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-orange-600 dark:bg-orange-900/20 dark:text-orange-400">
+                                <span className="ml-2 rounded-full bg-orange-50 px-2 py-0.5 text-xs font-bold text-orange-600 dark:bg-orange-900/20 dark:text-orange-400">
                                   Popular
                                 </span>
                               )}
                             </p>
-                            <p className="line-clamp-1 max-w-[320px] text-[11px] text-gray-400">
+                            <p className="line-clamp-1 max-w-[320px] text-xs text-gray-400">
                               {pass.description || 'No description'}
                             </p>
                           </div>
@@ -216,7 +216,7 @@ export default function AccessPassListPage() {
                         {symbol}{pass.price.toLocaleString()}
                       </td>
                       <td className="px-4 py-3">
-                        <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-blue-600 dark:bg-blue-900/20 dark:text-blue-400">
+                        <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-600 dark:bg-blue-900/20 dark:text-blue-400">
                           {durationLabel(pass.durationDays)}
                         </span>
                       </td>

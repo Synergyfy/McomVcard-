@@ -1,9 +1,5 @@
 /* ------------------------------------------------------------------ */
 /*  Shared actions for Business / Consumer VCard templates.            */
-/*  Platform (mock) templates have no localStorage record, so before   */
-/*  editing / duplicating / archiving / deleting we convert them into   */
-/*  a user-owned stored template once. The stored copy keeps the        */
-/*  platform templateId so list pages override the mock row with it.    */
 /* ------------------------------------------------------------------ */
 
 import {

@@ -1,7 +1,6 @@
 /* ------------------------------------------------------------------ */
 /*  System-generated QR customization (the QR Customizer page).        */
-/*  Persisted in localStorage so the template builder can apply the    */
-/*  saved design after the admin returns from the customizer.          */
+/*  In-memory working state (zero localStorage).                       */
 /* ------------------------------------------------------------------ */
 
 export interface QrCustomization {
@@ -17,7 +16,7 @@ export interface QrCustomization {
 
 export const DEFAULT_QR_CUSTOMIZATION: QrCustomization = {
   qrType: 'Open this VCard',
-  qrDestination: 'https://vcard.mcom/b/this-card',
+  qrDestination: '',
   qrDynamic: 'true',
   qrColor: '#111827',
   qrBgColor: '#ffffff',
@@ -26,32 +25,29 @@ export const DEFAULT_QR_CUSTOMIZATION: QrCustomization = {
   pending: false,
 }
 
-const KEY = 'mcom_vcard_qr_customizer'
+let memoryQrCustomization: QrCustomization = { ...DEFAULT_QR_CUSTOMIZATION }
+
+export async function fetchQrCustomization(): Promise<QrCustomization> {
+  return { ...memoryQrCustomization }
+}
 
 export function getQrCustomization(): QrCustomization {
-  try {
-    const raw = localStorage.getItem(KEY)
-    if (!raw) return { ...DEFAULT_QR_CUSTOMIZATION }
-    return { ...DEFAULT_QR_CUSTOMIZATION, ...JSON.parse(raw) }
-  } catch {
-    return { ...DEFAULT_QR_CUSTOMIZATION }
-  }
+  return { ...memoryQrCustomization }
 }
 
 export function setQrCustomization(c: QrCustomization) {
-  try { localStorage.setItem(KEY, JSON.stringify({ ...c, pending: true })) } catch { /* ignore quota */ }
+  memoryQrCustomization = { ...DEFAULT_QR_CUSTOMIZATION, ...c, pending: true }
 }
 
 export function consumeQrCustomization(): QrCustomization | null {
-  const c = getQrCustomization()
-  if (!c.pending) return null
-  try { localStorage.setItem(KEY, JSON.stringify({ ...c, pending: false })) } catch { /* ignore */ }
-  return c
+  if (!memoryQrCustomization.pending) return null
+  memoryQrCustomization = { ...memoryQrCustomization, pending: false }
+  return { ...memoryQrCustomization }
 }
 
 /* ------------------------------------------------------------------ */
-/*  Builder draft — keeps the template builder state across the round  */
-/*  trip to the QR Customizer page (which is a separate route).        */
+/*  Builder draft — keeps the template builder state across navigation */
+/*  to the QR Customizer page (in-memory only, zero localStorage).     */
 /* ------------------------------------------------------------------ */
 
 export interface BuilderDraftCentre {
@@ -63,7 +59,6 @@ export interface BuilderDraftCentre {
   password: string
   hint: string
   lockedMessage: string
-  /* Per-centre content source */
   contentMode?: 'items' | 'webhook' | 'link' | 'integration'
   contentTitle?: string
   items?: Record<string, string | undefined>[]
@@ -99,22 +94,16 @@ export interface BuilderDraft {
   centres?: BuilderDraftCentre[]
 }
 
-const DRAFT_KEY = 'mcom_vcard_builder_draft'
+let memoryBuilderDraft: BuilderDraft | null = null
 
 export function saveBuilderDraft(d: BuilderDraft) {
-  try { localStorage.setItem(DRAFT_KEY, JSON.stringify(d)) } catch { /* ignore quota */ }
+  memoryBuilderDraft = d
 }
 
 export function loadBuilderDraft(): BuilderDraft | null {
-  try {
-    const raw = localStorage.getItem(DRAFT_KEY)
-    if (!raw) return null
-    return JSON.parse(raw)
-  } catch {
-    return null
-  }
+  return memoryBuilderDraft
 }
 
 export function clearBuilderDraft() {
-  try { localStorage.removeItem(DRAFT_KEY) } catch { /* ignore */ }
+  memoryBuilderDraft = null
 }

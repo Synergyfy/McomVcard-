@@ -1,10 +1,6 @@
 /* ------------------------------------------------------------------ */
-/*  MCOMVCard Business Card Content Editor — mock data store.          */
-/*  Businesses edit the CONTENT of an admin-assigned Business Card     */
-/*  template (85 × 55 mm, front + back faces). The structure, layout   */
-/*  and locked fields come from the Admin's Card Template Builder.     */
-/*  Mirrors the admin builder's section schema so the shared preview   */
-/*  renderer (LayoutFaceContent) renders the card identically.         */
+/*  MCOMVCard Business Card Content Editor — pure structural schema    */
+/*  & in-memory working copy (zero localStorage, zero demo PINs).      */
 /* ------------------------------------------------------------------ */
 
 import type { CardFaces, CardSectionState } from './cardTemplateStore'
@@ -399,15 +395,6 @@ export function buildEditorSections(cardId: string): BizCardSectionState[] {
       }
     })
 
-    /* Seed a usable password on security-enabled cards so the business
-       can demo the password protection feature without touching the
-       Admin-managed lock flag. */
-    if (def.id === 'security' && row.hasSecurity && !values.password) {
-      values.hasPassword = values.hasPassword || 'true'
-      values.password = values.password || '1234'
-      values.passwordHint = values.passwordHint || 'Ask staff for the PIN'
-    }
-
     return {
       uid: `${def.face}-${def.id}`,
       face: def.face,
@@ -425,38 +412,17 @@ export function buildEditorSections(cardId: string): BizCardSectionState[] {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Store — per-card editor content persisted to localStorage.         */
+/*  In-memory editor working copy (zero localStorage).                 */
 /* ------------------------------------------------------------------ */
 
-const STORAGE_KEY = 'mcom.business.card.editor'
-
-function loadRaw(): Record<string, BizCardSectionState[]> {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    return raw ? JSON.parse(raw) : {}
-  } catch {
-    return {}
-  }
-}
-
-function persist(cardId: string, sections: BizCardSectionState[]) {
-  const all = loadRaw()
-  all[String(cardId)] = sections
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(all))
-  } catch {
-    /* storage unavailable — ignore */
-  }
-}
+const memoryCardContent: Record<string, BizCardSectionState[]> = {}
 
 export function getCardEditorContent(cardId: string): BizCardSectionState[] {
-  const all = loadRaw()
-  const saved = all[String(cardId)]
+  const saved = memoryCardContent[String(cardId)]
   const fresh = buildEditorSections(cardId)
   if (!saved) return fresh
-  /* Merge onto the template so schema changes (e.g. new locked flags) win. */
-  return fresh.map(tpl => {
-    const prev = saved.find(s => s.face === tpl.face && s.schemaId === tpl.schemaId)
+  return fresh.map((tpl) => {
+    const prev = saved.find((s) => s.face === tpl.face && s.schemaId === tpl.schemaId)
     if (!prev) return tpl
     return {
       ...tpl,
@@ -467,17 +433,11 @@ export function getCardEditorContent(cardId: string): BizCardSectionState[] {
 }
 
 export function saveCardEditorContent(cardId: string, sections: BizCardSectionState[]) {
-  persist(cardId, sections)
+  memoryCardContent[String(cardId)] = sections
 }
 
 export function resetCardEditorContent(cardId: string) {
-  const all = loadRaw()
-  delete all[String(cardId)]
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(all))
-  } catch {
-    /* ignore */
-  }
+  delete memoryCardContent[String(cardId)]
 }
 
 /* ------------------------------------------------------------------ */

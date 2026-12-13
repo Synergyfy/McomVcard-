@@ -97,7 +97,7 @@ export default function BusinessFeaturesPage() {
               <div className="flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-lg font-bold text-gray-900 dark:text-white">Smart Contact Sharing</h3>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                  <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wide bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
                     Business + Consumer
                   </span>
                 </div>
@@ -132,7 +132,7 @@ export default function BusinessFeaturesPage() {
         title="Ready to put your business on a card?"
         subtitle="Create your digital card and VCard, issue them to customers and run rewards, campaigns and bookings — all from one membership."
         ctaLabel="Start your business"
-        ctaTo="/register"
+        ctaTo="/onboarding/mcom-solutions"
         secondaryLabel="I'm a consumer"
         secondaryTo="/features/consumer"
         tone="blue"

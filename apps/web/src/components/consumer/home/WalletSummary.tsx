@@ -18,15 +18,15 @@ export default function WalletSummary({ profile }: WalletSummaryProps) {
                 <div className="grid grid-cols-3 gap-3">
                     <div className="text-center">
                         <p className="text-lg font-bold text-green-600 dark:text-green-400">£{cashback.toFixed(2)}</p>
-                        <p className="text-[10px] text-gray-500 mt-0.5">Cashback</p>
+                        <p className="text-xs text-gray-500 mt-0.5">Cashback</p>
                     </div>
                     <div className="text-center border-x border-gray-100 dark:border-gray-700">
                         <p className="text-lg font-bold text-purple-600 dark:text-purple-400">{points}</p>
-                        <p className="text-[10px] text-gray-500 mt-0.5">Rewards</p>
+                        <p className="text-xs text-gray-500 mt-0.5">Rewards</p>
                     </div>
                     <div className="text-center">
                         <p className="text-lg font-bold text-blue-600 dark:text-blue-400">{vouchers}</p>
-                        <p className="text-[10px] text-gray-500 mt-0.5">Active Vouchers</p>
+                        <p className="text-xs text-gray-500 mt-0.5">Active Vouchers</p>
                     </div>
                 </div>
             </div>

@@ -1,8 +1,11 @@
 /* ------------------------------------------------------------------ */
-/*  User-created Card (physical, short) templates                       */
+/*  Card (physical, short) templates                                   */
 /*  A card template has a FRONT and a BACK face, each with its own set */
-/*  of configurable sections. Persisted in localStorage.               */
+/*  of configurable sections. Backed by `/admin/templates` & `/templates`. */
 /* ------------------------------------------------------------------ */
+
+import { currentApi } from './serviceClient'
+import { adminApi } from './adminAuth'
 
 export interface CardSectionLayout {
   x: number
@@ -148,33 +151,45 @@ export interface StoredCardTemplate {
   builder: { templateName: string; faces: CardFaces; friendsFamily?: FriendsFamilyConfig; sectors?: string[]; seasons?: string[] }
 }
 
-const KEY = 'mcom_card_templates'
+let cardTemplatesMemory: StoredCardTemplate[] = []
+
+function safeUid(prefix: string): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}-${crypto.randomUUID().slice(0, 8)}`
+  }
+  return `${prefix}-${Date.now().toString(36)}`
+}
+
+export async function fetchCardTemplates(type?: 'business' | 'consumer'): Promise<StoredCardTemplate[]> {
+  try {
+    const res = await currentApi().get<RemoteCardTemplate[]>('/templates')
+    const remote = Array.isArray(res.data) ? res.data : []
+    if (type) {
+      importServerCardTemplates(remote, type)
+    } else {
+      importServerCardTemplates(remote, 'business')
+      importServerCardTemplates(remote, 'consumer')
+    }
+  } catch {
+    // ignore if unauthenticated
+  }
+  return type ? loadCardTemplatesByType(type) : loadCardTemplates()
+}
 
 export function loadCardTemplates(): StoredCardTemplate[] {
-  try {
-    const raw = localStorage.getItem(KEY)
-    if (!raw) return []
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed : []
-  } catch {
-    return []
-  }
+  return cardTemplatesMemory
 }
 
 export function loadCardTemplatesByType(type: 'business' | 'consumer'): StoredCardTemplate[] {
-  return loadCardTemplates().filter(t => t.cardType === type)
+  return loadCardTemplates().filter((t) => t.cardType === type)
 }
 
 export function getCardTemplate(id: number): StoredCardTemplate | undefined {
-  return loadCardTemplates().find(t => t.id === id)
+  return loadCardTemplates().find((t) => t.id === id)
 }
 
 function persist(list: StoredCardTemplate[]) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(list))
-  } catch {
-    /* ignore quota errors */
-  }
+  cardTemplatesMemory = list
 }
 
 export function nextCardTemplateId(): number {
@@ -185,19 +200,42 @@ export function nextCardTemplateId(): number {
 export function nextCardTemplateNumber(prefix: string): string {
   const list = loadCardTemplates()
   const nums = list
-    .map(t => (t.templateId.startsWith(prefix) ? parseInt(t.templateId.replace(prefix, ''), 10) : 0))
-    .filter(n => !Number.isNaN(n))
+    .map((t) => (t.templateId.startsWith(prefix) ? parseInt(t.templateId.replace(prefix, ''), 10) : 0))
+    .filter((n) => !Number.isNaN(n))
   const next = (nums.length ? Math.max(...nums) : 0) + 1
   return `${prefix}${String(next).padStart(6, '0')}`
 }
 
 export function upsertCardTemplate(input: StoredCardTemplate) {
-  const list = loadCardTemplates()
-  const i = list.findIndex(t => t.id === input.id)
+  const list = [...loadCardTemplates()]
+  const i = list.findIndex((t) => t.id === input.id)
   if (i >= 0) list[i] = input
   else list.unshift(input)
   persist(list)
   return input
+}
+
+export async function syncCardTemplateToServer(input: StoredCardTemplate): Promise<void> {
+  try {
+    await adminApi.post('/admin/templates/sync', {
+      code: input.templateId,
+      name: input.name,
+      description: input.description,
+      category: input.category,
+      status: input.status === 'Published' ? 'published' : 'draft',
+      target_type: input.cardType,
+      kind: 'card',
+      content: {
+        sections: [...input.builder.faces.front, ...input.builder.faces.back],
+        cardSize: input.cardSize,
+        friendsFamily: input.builder.friendsFamily,
+        sectors: input.builder.sectors,
+        seasons: input.builder.seasons,
+      },
+    })
+  } catch {
+    // caller handles persistence feedback
+  }
 }
 
 interface RemoteCardTemplate {
@@ -215,11 +253,7 @@ interface RemoteCardTemplate {
 }
 
 /**
- * Import short-card templates published by Admin on another browser/device.
- *
- * The builder still keeps a localStorage working copy, but the server is the
- * source of what businesses can actually receive. Missing templates are added
- * to the local store so the Admin list survives a fresh browser.
+ * Import short-card templates published by Admin from the server into memory.
  */
 export function importServerCardTemplates(remote: RemoteCardTemplate[], type: 'business' | 'consumer'): number {
   const existingIds = new Set(loadCardTemplates().map((template) => template.templateId))
@@ -241,14 +275,14 @@ export function importServerCardTemplates(remote: RemoteCardTemplate[], type: 'b
     }
     const rawSections = Array.isArray(content.sections) ? content.sections : []
     const toSection = (section: Record<string, unknown>): CardSectionState => ({
-      uid: String(section.schemaId ?? section.id ?? `section-${Math.random().toString(36).slice(2, 8)}`),
+      uid: String(section.schemaId ?? section.id ?? safeUid('section')),
       face: section.face === 'back' ? 'back' : 'front',
       schemaId: String(section.schemaId ?? section.id ?? ''),
       name: String(section.name ?? section.schemaId ?? 'Section'),
       enabled: section.enabled !== false,
       values: (section.values as Record<string, string>) ?? {},
       items: (section.items as Record<string, Record<string, string>[]>) ?? {},
-      blocks: Array.isArray(section.blocks) ? section.blocks as CustomBlock[] : [],
+      blocks: Array.isArray(section.blocks) ? (section.blocks as CustomBlock[]) : [],
       layout: section.layout as CardSectionLayout | undefined,
       fontSize: typeof section.fontSize === 'number' ? section.fontSize : undefined,
     })

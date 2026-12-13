@@ -42,7 +42,7 @@ export default function TemplateConfirmModal({ name, templateIdNum, status, usag
             <h4 className={`text-sm font-bold ${isDelete ? 'text-red-700 dark:text-red-400' : 'text-amber-700 dark:text-amber-400'}`}>
               {isDelete ? `Delete "${name}"?` : `Archive "${name}"?`}
             </h4>
-            <p className="text-[11px] text-gray-500 dark:text-gray-400">
+            <p className="text-xs text-gray-500 dark:text-gray-400">
               {isDelete
                 ? 'This will permanently delete the template and cannot be undone.'
                 : 'Archiving hides the template from active use. The template can be restored later.'}
@@ -54,16 +54,16 @@ export default function TemplateConfirmModal({ name, templateIdNum, status, usag
           <div className={`rounded-xl border p-3.5 space-y-2 ${isDelete
             ? 'border-red-100 dark:border-red-500/20 bg-red-50/50 dark:bg-red-500/5'
             : 'border-amber-100 dark:border-amber-500/20 bg-amber-50/50 dark:bg-amber-500/5'}`}>
-            <p className={`text-[11px] font-semibold flex items-center gap-1.5 ${isDelete ? 'text-red-700 dark:text-red-400' : 'text-amber-700 dark:text-amber-400'}`}>
+            <p className={`text-xs font-semibold flex items-center gap-1.5 ${isDelete ? 'text-red-700 dark:text-red-400' : 'text-amber-700 dark:text-amber-400'}`}>
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
               Risks before you continue
             </p>
-            <ul className="space-y-1.5 text-[11px] text-gray-600 dark:text-gray-300">
+            <ul className="space-y-1.5 text-xs text-gray-600 dark:text-gray-300">
               {isDelete ? (
                 <>
                   <li className="flex items-start gap-2"><span className="text-red-500 mt-0.5">•</span>Deleting removes the template, its layout, content sections and version history permanently.</li>
                   <li className="flex items-start gap-2"><span className="text-red-500 mt-0.5">•</span>Any business or consumer currently using this template will instantly lose their design and will fall back to the platform default template.</li>
-                  <li className="flex items-start gap-2"><span className="text-red-500 mt-0.5">•</span>Public links (<span className="font-mono text-[10px]">/t/{templateIdNum}</span>) and any printed QR codes pointing at this template will stop resolving.</li>
+                  <li className="flex items-start gap-2"><span className="text-red-500 mt-0.5">•</span>Public links (<span className="font-mono text-xs">/t/{templateIdNum}</span>) and any printed QR codes pointing at this template will stop resolving.</li>
                   <li className="flex items-start gap-2"><span className="text-red-500 mt-0.5">•</span>Assignments and membership rules referencing this template will be broken and must be re-mapped.</li>
                 </>
               ) : (
@@ -80,20 +80,20 @@ export default function TemplateConfirmModal({ name, templateIdNum, status, usag
           <div className="grid grid-cols-3 gap-2">
             <div className="rounded-lg border border-gray-100 dark:border-gray-700 p-2.5 text-center">
               <p className="text-sm font-bold text-gray-900 dark:text-white">{usageCount.toLocaleString()}</p>
-              <p className="text-[9px] text-gray-400">{usageLabel}</p>
+              <p className="text-xs text-gray-400">{usageLabel}</p>
             </div>
             <div className="rounded-lg border border-gray-100 dark:border-gray-700 p-2.5 text-center">
               <p className="text-sm font-bold text-gray-900 dark:text-white">{status}</p>
-              <p className="text-[9px] text-gray-400">Current status</p>
+              <p className="text-xs text-gray-400">Current status</p>
             </div>
             <div className="rounded-lg border border-gray-100 dark:border-gray-700 p-2.5 text-center">
               <p className="text-sm font-bold text-gray-900 dark:text-white">{impact.toLocaleString()}</p>
-              <p className="text-[9px] text-gray-400">{impactLabel}</p>
+              <p className="text-xs text-gray-400">{impactLabel}</p>
             </div>
           </div>
 
           <div>
-            <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1.5">
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1.5">
               Type <span className={`font-mono font-bold ${isDelete ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400'}`}>{confirmWord}</span> to confirm
             </label>
             <input

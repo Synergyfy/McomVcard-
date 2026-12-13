@@ -106,7 +106,7 @@ export default function ConsumerSavedCardsPage() {
               <h3 className="text-sm font-semibold text-gray-900 dark:text-white">{card.business}</h3>
               <p className="text-xs text-gray-500 mt-0.5">Saved as "{card.name}"</p>
               <div className="flex items-center justify-between mt-3">
-                <span className={`px-2 py-0.5 rounded text-[11px] font-medium ${typeColors[card.type] || 'bg-gray-50 text-gray-600'}`}>
+                <span className={`px-2 py-0.5 rounded text-xs font-medium ${typeColors[card.type] || 'bg-gray-50 text-gray-600'}`}>
                   {card.type}
                 </span>
                 <button className="text-xs text-orange-600 hover:text-orange-700 font-medium opacity-0 group-hover:opacity-100 transition-opacity">Tap to Use</button>

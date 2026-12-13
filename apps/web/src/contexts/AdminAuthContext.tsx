@@ -22,8 +22,16 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false
 
-    // On the login screen there is nothing to restore; everywhere else try the
-    // HttpOnly admin cookie so a new tab can resume the admin session.
+    // Admin sessions are isolated from customer/business sessions. Only
+    // attempt an admin refresh on admin routes (or when an admin session is
+    // already present) so public/business/consumer pages do not emit a
+    // guaranteed 401 against /admin/auth/refresh on every visit.
+    const isAdminRoute = window.location.pathname.startsWith('/admin')
+    if (!isAdminRoute && !adminSession.hasSession()) {
+      setIsLoading(false)
+      return
+    }
+
     if (!adminSession.hasSession() && window.location.pathname.startsWith('/admin/login')) {
       setIsLoading(false)
       return

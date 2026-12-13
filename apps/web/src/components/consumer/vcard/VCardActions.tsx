@@ -43,7 +43,7 @@ export default function VCardActions({ onAction }: VCardActionsProps) {
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d={a.icon} />
                     </svg>
                     <span className="text-sm font-bold">{a.label}</span>
-                    <span className="text-[10px] text-white/75">{a.desc}</span>
+                    <span className="text-xs text-white/75">{a.desc}</span>
                 </button>
             ))}
         </div>

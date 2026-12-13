@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import { MembershipLimitCard } from '../../components/membership/MembershipLimitCard'
-import { loadMembershipPricing } from '../../services/membershipPricingStore'
-import { getRuleValue, parseLimit } from '../../services/membershipEnforcement'
+import { usePublicBusinessPlans } from '../../components/public/PricingCards'
+import { getPlanLevelFromName, getRuleValue, parseLimit } from '../../services/membershipEnforcement'
 import { consumerService, type ConsumerProfile } from '../../services/consumer'
-import { parseMembership } from '../../services/consumerMembership'
 
 interface ClaimedCardData {
   designId: string
@@ -29,9 +28,9 @@ export default function ConsumerCardDesignsPage() {
   const [cardDesigns, setCardDesigns] = useState<CardDesign[]>([])
   const [loading, setLoading] = useState(true)
 
-  const pricingState = useMemo(() => loadMembershipPricing(), [])
+  const { state: pricingState } = usePublicBusinessPlans()
   const claimedCards = cardDesigns
-  const membershipLevel = profile ? parseMembership(profile.membership).level : 'Bronze'
+  const membershipLevel = getPlanLevelFromName(profile?.membership)
   const conCardLimit = parseLimit(getRuleValue(pricingState, membershipLevel, 'Consumer Cards'))
   const atLimit = conCardLimit !== null && conCardLimit !== Infinity && claimedCards.length >= conCardLimit
 
@@ -112,9 +111,9 @@ export default function ConsumerCardDesignsPage() {
                     <div className="w-full h-full p-4 flex flex-col justify-between relative" style={{ background: `linear-gradient(135deg, ${card.primaryColor}, ${card.secondaryColor})` }}>
                       <div className="absolute top-3 right-3 opacity-20 text-white text-3xl font-black">MCOM</div>
                       <div className="z-10">
-                        <p className="text-[9px] text-white/60 uppercase tracking-wider mb-1">{card.type}</p>
+                        <p className="text-xs text-white/60 uppercase tracking-wider mb-1">{card.type}</p>
                         <p className="text-sm font-bold text-white">{card.name}</p>
-                        <p className="text-[10px] text-white/70">{card.style} · {card.layout}</p>
+                        <p className="text-xs text-white/70">{card.style} · {card.layout}</p>
                       </div>
                       <div className="z-10 flex items-end justify-between">
                         <div className="flex gap-1">
@@ -150,10 +149,10 @@ export default function ConsumerCardDesignsPage() {
                       </button>
                     </div>
                   </div>
-                  <p className="text-[10px] text-gray-400 mb-2">{card.type} · {card.style} · {card.layout}</p>
+                  <p className="text-xs text-gray-400 mb-2">{card.type} · {card.style} · {card.layout}</p>
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 font-medium">Claimed</span>
-                    <span className="text-[10px] text-gray-400">{card.usage} uses</span>
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 font-medium">Claimed</span>
+                    <span className="text-xs text-gray-400">{card.usage} uses</span>
                   </div>
                 </div>
               </div>

@@ -26,7 +26,7 @@ function ExpiredNotice() {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
             </div>
-            <p className="text-[11px] font-bold uppercase tracking-widest text-red-500 mb-2">Access Expired</p>
+            <p className="text-xs font-bold uppercase tracking-widest text-red-700 dark:text-red-400 mb-2">Access Expired</p>
             <h2 className="text-xl font-extrabold text-gray-900 dark:text-white">Temporary access has expired</h2>
             <p className="text-sm text-gray-500 dark:text-gray-400 mt-2">
                 The card owner set a time limit on this link. Ask them to renew access before you can open the card again.
@@ -50,7 +50,7 @@ export default function SharedFamilyCardView({ member, protection }: SharedFamil
                 ].map((w) => (
                     <div key={w.label} className="rounded-2xl bg-gray-50 dark:bg-gray-800/60 p-3 text-center">
                         <p className="text-sm font-extrabold text-gray-900 dark:text-white leading-tight">{w.value}</p>
-                        <p className="text-[10px] text-gray-500 dark:text-gray-400 font-medium mt-1">{w.label}</p>
+                        <p className="text-xs text-gray-600 dark:text-gray-300 font-medium mt-1">{w.label}</p>
                     </div>
                 ))}
             </div>
@@ -71,7 +71,7 @@ export default function SharedFamilyCardView({ member, protection }: SharedFamil
     return (
         <div className="space-y-5">
             {/* Identity header — always public */}
-            <header className="rounded-3xl bg-gradient-to-br from-accent-500 to-accent-600 text-white p-6 sm:p-8 shadow-lg shadow-accent-500/20 overflow-hidden relative">
+            <header className="rounded-3xl bg-gradient-to-br from-accent-700 to-accent-800 text-white p-6 sm:p-8 shadow-lg shadow-accent-700/20 overflow-hidden relative">
                 <div className="absolute -top-12 -right-12 w-48 h-48 rounded-full bg-white/10" />
                 <div className="absolute -bottom-16 -left-10 w-52 h-52 rounded-full bg-black/10" />
                 <div className="relative flex flex-col sm:flex-row sm:items-center gap-5">
@@ -79,12 +79,12 @@ export default function SharedFamilyCardView({ member, protection }: SharedFamil
                     <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                             <h1 className="text-2xl font-extrabold">{member.name}</h1>
-                            <span className="px-2.5 py-1 rounded-full bg-white/20 border border-white/25 text-[10px] font-bold uppercase tracking-wide">{member.relationship}</span>
-                            <span className="px-2.5 py-1 rounded-full bg-white/20 border border-white/25 text-[10px] font-bold uppercase tracking-wide">{member.status}</span>
+                            <span className="px-2.5 py-1 rounded-full bg-black/25 border border-white/30 text-xs font-bold uppercase tracking-wide">{member.relationship}</span>
+                            <span className="px-2.5 py-1 rounded-full bg-black/25 border border-white/30 text-xs font-bold uppercase tracking-wide">{member.status}</span>
                         </div>
-                        <p className="text-white/80 text-sm mt-1">{member.cardType} · {member.membership}</p>
-                        <p className="text-white/70 text-xs mt-0.5 font-mono tracking-wide">{member.cardId}</p>
-                        <p className="text-white/60 text-xs mt-1">Issued by {member.issuedBy}</p>
+                        <p className="text-white/95 text-sm mt-1">{member.cardType} · {member.membership}</p>
+                        <p className="text-white/90 text-xs mt-0.5 font-mono tracking-wide">{member.cardId}</p>
+                        <p className="text-white/90 text-xs mt-1">Issued by {member.issuedBy}</p>
                     </div>
                 </div>
             </header>

@@ -1,6 +1,7 @@
 import api from './api'
 import { newIdempotencyKey } from './payments'
-import { consumerService, type FamilyInvitation } from './consumer'
+import { consumerService, type ConsumerWalletECard, type FamilyInvitation } from './consumer'
+import type { SubcardRelationshipType, SubcardUnlockStatus } from '../types'
 
 export interface WishItem {
   id: string
@@ -18,8 +19,13 @@ export interface FamilyCardMember {
   cardId: string
   name: string
   relationship: string
+  relationshipType: SubcardRelationshipType
   kind: MemberKind
   status: 'Active' | 'Suspended'
+  isLocked: boolean
+  lockedAt: string | null
+  unlockStatus: SubcardUnlockStatus
+  unlockReason: string | null
   phone: string
   email: string
   dob?: string
@@ -29,6 +35,7 @@ export interface FamilyCardMember {
   rewardBalance: number
   cardBalance: number
   eCardValue: number
+  attachedECards: ConsumerWalletECard[]
   cardType: string
   membership: string
   issuedBy: string
@@ -71,14 +78,29 @@ const wishGradients = [
 function mapChildCardToMember(card: any): FamilyCardMember {
   const child = card.child || card.user || {}
   const permissions = card.card || card
+  const rawRel = card.relationship || permissions.relationship || 'Family'
+  const relType: SubcardRelationshipType =
+    card.relationship_type === 'FRIEND' || card.relationshipType === 'FRIEND' || kindFromRelationship(rawRel) === 'Friend'
+      ? 'FRIEND'
+      : 'FAMILY'
+  const attachedECards: ConsumerWalletECard[] = Array.isArray(card.attached_ecards)
+    ? card.attached_ecards
+    : Array.isArray(card.attachedECards)
+      ? card.attachedECards
+      : []
 
   return {
     id: card.id,
     cardId: permissions.card_id || permissions.slug || `CARD-FAM-${String(card.id).padStart(6, '0')}`,
     name: child.name || `${child.first_name || ''} ${child.last_name || ''}`.trim() || 'Unknown',
-    relationship: card.relationship || permissions.relationship || 'Family',
-    kind: kindFromRelationship(card.relationship || permissions.relationship || 'Family'),
+    relationship: rawRel,
+    relationshipType: relType,
+    kind: relType === 'FRIEND' ? 'Friend' : 'Family',
     status: card.can_use_wallet !== false ? 'Active' : 'Suspended',
+    isLocked: Boolean(card.is_locked ?? card.isLocked),
+    lockedAt: card.locked_at ?? card.lockedAt ?? null,
+    unlockStatus: (card.unlock_status ?? card.unlockStatus ?? 'none') as SubcardUnlockStatus,
+    unlockReason: card.unlock_reason ?? card.unlockReason ?? null,
     phone: child.phone || '',
     email: child.email || '',
     dob: child.dob || undefined,
@@ -89,8 +111,11 @@ function mapChildCardToMember(card: any): FamilyCardMember {
     createdAt: card.created_at || new Date().toISOString(),
     lastUsed: card.last_used_at || card.updated_at || '',
     rewardBalance: permissions.reward_balance || 0,
-    cardBalance: permissions.wallet_allocation || 0,
-    eCardValue: permissions.e_card_value || 0,
+    cardBalance: card.wallet_allocation ?? permissions.wallet_allocation ?? 0,
+    eCardValue:
+      permissions.e_card_value ??
+      attachedECards.reduce((sum, e) => sum + Number(e.remainingBalance ?? e.faceValue ?? 0), 0),
+    attachedECards,
     cardType: permissions.card_type || 'Family Card',
     membership: permissions.membership || '',
     issuedBy: permissions.issued_by || '',
@@ -337,6 +362,26 @@ export const familyService = {
     } catch {
       return undefined
     }
+  },
+
+  async lockSubcard(id: string): Promise<FamilyCardMember | undefined> {
+    const res = await api.post(`/child-cards/${id}/lock`)
+    const card = res.data?.data || res.data
+    return card ? mapChildCardToMember(card) : undefined
+  },
+
+  async requestSubcardUnlock(id: string, reason: string): Promise<FamilyCardMember | undefined> {
+    const res = await api.post(`/child-cards/${id}/request-unlock`, { reason })
+    const card = res.data?.data || res.data
+    return card ? mapChildCardToMember(card) : undefined
+  },
+
+  async attachECard(ecardId: string, childCardId: string): Promise<ConsumerWalletECard> {
+    return consumerService.attachECardToSubcard(ecardId, childCardId)
+  },
+
+  async detachECard(ecardId: string): Promise<ConsumerWalletECard> {
+    return consumerService.detachECardFromSubcard(ecardId)
   },
 
   getAvatarGradients(): string[] {

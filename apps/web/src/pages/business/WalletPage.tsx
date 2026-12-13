@@ -85,13 +85,13 @@ export default function WalletPage() {
           <div key={t.label} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
             <p className={`text-lg font-extrabold leading-tight ${t.color}`}>{loading ? '—' : t.value}</p>
             <p className="text-xs font-semibold text-gray-600 dark:text-gray-300">{t.label}</p>
-            <p className="text-[11px] text-gray-400 mt-0.5">{t.sub}</p>
+            <p className="text-xs text-gray-400 mt-0.5">{t.sub}</p>
           </div>
         ))}
       </div>
 
       <div className="bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-700 rounded-2xl px-4 py-3">
-        <p className="text-[11px] leading-relaxed text-gray-500 dark:text-gray-400">Cashback, rewards and e-card value are provided by <span className="font-semibold text-gray-700 dark:text-gray-300">MCOM Rewards</span>, funded and held via <span className="font-semibold text-gray-700 dark:text-gray-300">MCOM Wallet</span>. Gift cards are redeemed at <span className="font-semibold text-gray-700 dark:text-gray-300">MCOM Mall, Expo &amp; partner merchants</span>.</p>
+        <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-400">Cashback, rewards and e-card value are provided by <span className="font-semibold text-gray-700 dark:text-gray-300">MCOM Rewards</span>, funded and held via <span className="font-semibold text-gray-700 dark:text-gray-300">MCOM Wallet</span>. Gift cards are redeemed at <span className="font-semibold text-gray-700 dark:text-gray-300">MCOM Mall, Expo &amp; partner merchants</span>.</p>
       </div>
 
       <section>
@@ -101,11 +101,11 @@ export default function WalletPage() {
             <div key={s.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
               <div className="flex items-start justify-between gap-2">
                 <div className="w-9 h-9 rounded-xl bg-orange-50 dark:bg-orange-900/20 flex items-center justify-center shrink-0"><svg className="w-4 h-4 text-orange-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={s.icon} /></svg></div>
-                <span className={`shrink-0 px-2 py-0.5 rounded-full text-[9px] font-semibold ${s.status === 'active' ? 'bg-emerald-50 text-emerald-600' : s.status === 'available' ? 'bg-blue-50 text-blue-600' : 'bg-gray-100 text-gray-500'}`}>{s.status === 'active' ? 'Active' : s.status === 'available' ? 'Available' : 'Coming soon'}</span>
+                <span className={`shrink-0 px-2 py-0.5 rounded-full text-xs font-semibold ${s.status === 'active' ? 'bg-emerald-50 text-emerald-600' : s.status === 'available' ? 'bg-blue-50 text-blue-600' : 'bg-gray-100 text-gray-500'}`}>{s.status === 'active' ? 'Active' : s.status === 'available' ? 'Available' : 'Coming soon'}</span>
               </div>
               <p className="text-sm font-bold text-gray-900 dark:text-white mt-2.5">{s.name}</p>
               <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 leading-relaxed">{s.description}</p>
-              <p className="text-[10px] text-gray-400 mt-2"><span className="font-semibold text-gray-500">Owned &amp; run by</span> {s.platform}</p>
+              <p className="text-xs text-gray-400 mt-2"><span className="font-semibold text-gray-500">Owned &amp; run by</span> {s.platform}</p>
             </div>
           ))}
         </div>
@@ -131,7 +131,7 @@ export default function WalletPage() {
         <div className="flex items-center justify-between mb-2"><h2 className="text-sm font-bold text-gray-900 dark:text-white">Cashback programs</h2></div>
         <div className="space-y-3">
           {cashback.length === 0 && <div className="rounded-2xl border border-dashed border-gray-200 bg-white p-5 text-center text-xs text-gray-400 dark:border-gray-600 dark:bg-gray-800">No cashback programs yet.</div>}
-          {cashback.map((c) => <div key={c.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-4"><div className="flex items-center justify-between gap-3"><div><p className="text-sm font-bold text-gray-900 dark:text-white">{c.title}</p><p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{c.rate}% cashback · {symbol}{c.earned.toFixed(2)} earned · MCOM Rewards</p></div><span className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-semibold ${statusCls[c.status]}`}>{c.status === 'active' ? 'Active' : 'Off'}</span></div></div>)}
+          {cashback.map((c) => <div key={c.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-4"><div className="flex items-center justify-between gap-3"><div><p className="text-sm font-bold text-gray-900 dark:text-white">{c.title}</p><p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{c.rate}% cashback · {symbol}{c.earned.toFixed(2)} earned · MCOM Rewards</p></div><span className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-semibold ${statusCls[c.status]}`}>{c.status === 'active' ? 'Active' : 'Off'}</span></div></div>)}
         </div>
       </section>
 
@@ -139,7 +139,7 @@ export default function WalletPage() {
         <div className="flex items-center justify-between mb-2"><h2 className="text-sm font-bold text-gray-900 dark:text-white">Gift cards on sale</h2></div>
         <div className="space-y-3">
           {giftCards.length === 0 && <div className="rounded-2xl border border-dashed border-gray-200 bg-white p-5 text-center text-xs text-gray-400 dark:border-gray-600 dark:bg-gray-800">No gift cards on sale yet.</div>}
-          {giftCards.map((g) => <div key={g.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-4"><div className="flex items-center justify-between gap-3"><div><p className="text-sm font-bold text-gray-900 dark:text-white">{g.title}</p><p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{g.sold} sold · {symbol}{g.value} face value · MCOM Mall, Expo &amp; partner merchants</p></div><span className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-semibold ${statusCls[g.status]}`}>{g.status === 'active' ? 'Active' : 'Paused'}</span></div></div>)}
+          {giftCards.map((g) => <div key={g.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-4"><div className="flex items-center justify-between gap-3"><div><p className="text-sm font-bold text-gray-900 dark:text-white">{g.title}</p><p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{g.sold} sold · {symbol}{g.value} face value · MCOM Mall, Expo &amp; partner merchants</p></div><span className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-semibold ${statusCls[g.status]}`}>{g.status === 'active' ? 'Active' : 'Paused'}</span></div></div>)}
         </div>
       </section>}
 
@@ -149,7 +149,7 @@ export default function WalletPage() {
           {transactions.slice(0, 8).map((t) => <div key={t.id} className="flex items-center justify-between gap-3 px-4 py-3"><div><p className="text-sm font-semibold text-gray-900 dark:text-white">{t.description || t.type}</p><p className="text-xs text-gray-500 dark:text-gray-400">{t.category || t.type} · {fmtDate(t.created_at)}</p></div><span className={`shrink-0 text-sm font-bold ${Number(t.amount) >= 0 ? 'text-emerald-600' : 'text-gray-400'}`}>{Number(t.amount) >= 0 ? '+' : ''}{symbol}{Number(t.amount).toFixed(2)}</span></div>)}
           {transactions.length === 0 && <div className="px-4 py-6 text-center text-xs text-gray-400">No money activity yet.</div>}
         </div>
-        <p className="text-[11px] text-gray-400 mt-2">Gift card sales: {giftSold} cards sold · {symbol}{giftRevenue.toFixed(2)} revenue.</p>
+        <p className="text-xs text-gray-400 mt-2">Gift card sales: {giftSold} cards sold · {symbol}{giftRevenue.toFixed(2)} revenue.</p>
       </section>
     </div>
   )

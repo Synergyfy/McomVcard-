@@ -37,15 +37,15 @@ export default function FamilyMemberCard({ member, onEdit, onShare, onToggleSusp
                     <p className="text-base font-bold text-gray-900 dark:text-white truncate">{member.name}</p>
                     <p className="text-xs text-gray-500 dark:text-gray-400">{member.relationship}</p>
                     <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide ${
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wide ${
                             member.status === 'Active'
-                                ? 'bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400'
-                                : 'bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400'
+                                ? 'bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400'
+                                : 'bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-300'
                         }`}>
-                            <span className={`w-1.5 h-1.5 rounded-full ${member.status === 'Active' ? 'bg-green-500' : 'bg-amber-500'}`} />
+                            <span className={`w-1.5 h-1.5 rounded-full ${member.status === 'Active' ? 'bg-green-600' : 'bg-amber-600'}`} />
                             {member.status}
                         </span>
-                        <span className="px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 text-[10px] font-semibold uppercase tracking-wide">
+                        <span className="px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 text-xs font-semibold uppercase tracking-wide">
                             {member.cardType}
                         </span>
                     </div>
@@ -53,54 +53,75 @@ export default function FamilyMemberCard({ member, onEdit, onShare, onToggleSusp
             </div>
 
             {/* Membership / card level */}
-            <div className="flex items-center gap-2 mb-3">
-                <span className="px-2.5 py-1 rounded-full bg-accent-50 dark:bg-accent-500/10 text-accent-700 dark:text-accent-300 text-[10px] font-bold uppercase tracking-wide">
+            <div className="flex items-center flex-wrap gap-2 mb-3">
+                <span className="px-2.5 py-1 rounded-full bg-accent-50 dark:bg-accent-500/10 text-accent-700 dark:text-accent-300 text-xs font-bold uppercase tracking-wide">
                     {member.membership}
                 </span>
-                <span className="px-2.5 py-1 rounded-full bg-purple-50 dark:bg-purple-500/10 text-purple-600 dark:text-purple-300 text-[10px] font-bold uppercase tracking-wide">
-                    {member.kind}
+                <span className={`px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wide ${
+                    member.relationshipType === 'FRIEND'
+                        ? 'bg-purple-50 dark:bg-purple-500/10 text-purple-700 dark:text-purple-300'
+                        : 'bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300'
+                }`}>
+                    {member.relationshipType}
                 </span>
+                {member.isLocked && (
+                    <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200 text-xs font-bold uppercase tracking-wide">
+                        Locked
+                    </span>
+                )}
+                {member.unlockStatus !== 'none' && (
+                    <span className="px-2.5 py-1 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-xs font-semibold capitalize">
+                        Unlock: {member.unlockStatus}
+                    </span>
+                )}
             </div>
 
             {/* Balances */}
             <div className="grid grid-cols-3 gap-2 mb-3">
                 <div className="rounded-2xl bg-gray-50 dark:bg-gray-800/60 p-2.5 text-center">
-                    <p className="text-[9px] text-gray-400 dark:text-gray-500 font-semibold uppercase tracking-wide">Card</p>
+                    <p className="text-xs text-gray-600 dark:text-gray-300 font-semibold uppercase tracking-wide">Card</p>
                     <p className="text-sm font-extrabold text-gray-900 dark:text-white">£{member.cardBalance.toFixed(2)}</p>
                 </div>
                 <div className="rounded-2xl bg-gray-50 dark:bg-gray-800/60 p-2.5 text-center">
-                    <p className="text-[9px] text-gray-400 dark:text-gray-500 font-semibold uppercase tracking-wide">Rewards</p>
+                    <p className="text-xs text-gray-600 dark:text-gray-300 font-semibold uppercase tracking-wide">Rewards</p>
                     <p className="text-sm font-extrabold text-gray-900 dark:text-white">{member.rewardBalance} pts</p>
                 </div>
                 <div className="rounded-2xl bg-gray-50 dark:bg-gray-800/60 p-2.5 text-center">
-                    <p className="text-[9px] text-gray-400 dark:text-gray-500 font-semibold uppercase tracking-wide">E-Card</p>
+                    <p className="text-xs text-gray-600 dark:text-gray-300 font-semibold uppercase tracking-wide">E-Card</p>
                     <p className="text-sm font-extrabold text-gray-900 dark:text-white">£{member.eCardValue.toFixed(2)}</p>
                 </div>
             </div>
 
             {/* Last activity */}
             <div className="flex items-center gap-2 rounded-2xl bg-gray-50 dark:bg-gray-800/60 px-3 py-2.5 mb-3">
-                <svg className="w-4 h-4 text-gray-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-4 h-4 text-gray-500 dark:text-gray-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
-                <p className="text-[11px] text-gray-500 dark:text-gray-400 truncate">
+                <p className="text-xs text-gray-600 dark:text-gray-300 truncate">
                     Last activity · <span className="font-semibold text-gray-700 dark:text-gray-200">{member.lastUsed}</span>
                 </p>
             </div>
 
-            <div className="grid grid-cols-5 gap-1.5">
-                {cardActions.map((action) => (
-                    <button
-                        key={action.key}
-                        onClick={() => handleAction(action.key)}
-                        className={`flex flex-col items-center gap-1.5 py-2.5 rounded-xl text-[10px] font-semibold min-h-[48px] transition-colors ${action.color}`}
-                    >
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={action.icon} />
-                        </svg>
-                        {action.label}
-                    </button>
-                ))}
+            <div className="grid grid-cols-5 gap-1">
+                {cardActions.map((action) => {
+                    const disabled = member.isLocked && (action.key === 'edit' || action.key === 'remove')
+                    return (
+                        <button
+                            key={action.key}
+                            disabled={disabled}
+                            title={disabled ? 'Locked subcards cannot be edited or removed without Admin unlock' : action.label}
+                            onClick={() => !disabled && handleAction(action.key)}
+                            className={`flex flex-col items-center gap-1.5 py-2.5 px-0.5 rounded-xl text-xs font-semibold min-h-[48px] transition-colors ${
+                                disabled ? 'opacity-40 cursor-not-allowed text-gray-500' : action.color
+                            }`}
+                        >
+                            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={action.icon} />
+                            </svg>
+                            <span className="truncate max-w-full">{action.label}</span>
+                        </button>
+                    )
+                })}
             </div>
         </article>
     )

@@ -56,7 +56,7 @@ export default function FamilyInvitationPage() {
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950 flex items-center justify-center px-4 py-10">
       <Helmet><title>Family invitation - MCOM VCard</title></Helmet>
       <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl dark:bg-gray-900">
-        <p className="text-[11px] font-bold uppercase tracking-widest text-accent-500">MCOM VCard</p>
+        <p className="text-xs font-bold uppercase tracking-widest text-accent-500">MCOM VCard</p>
         <h1 className="mt-1 text-2xl font-extrabold text-gray-900 dark:text-white">Family &amp; Friends invitation</h1>
 
         {authLoading || loading ? (

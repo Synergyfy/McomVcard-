@@ -25,16 +25,16 @@ export default function OwnerCard({ profile }: OwnerCardProps) {
                 <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                         <p className="text-base font-bold text-gray-900 dark:text-white truncate">{profile.name}</p>
-                        <span className="px-2 py-0.5 rounded-full bg-accent-50 dark:bg-accent-500/10 text-accent-600 dark:text-accent-400 text-[10px] font-bold uppercase tracking-wide">Owner</span>
+                        <span className="px-2 py-0.5 rounded-full bg-accent-50 dark:bg-accent-500/10 text-accent-600 dark:text-accent-400 text-xs font-bold uppercase tracking-wide">Owner</span>
                     </div>
                     <p className="text-xs text-gray-500 dark:text-gray-400">{profile.cardId}</p>
-                    <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-accent-600 dark:text-accent-400 text-[10px] font-bold uppercase tracking-wide">
+                    <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-accent-600 dark:text-accent-400 text-xs font-bold uppercase tracking-wide">
                         {profile.membership}
                     </span>
                 </div>
             </div>
 
-            <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-3">
+            <p className="text-xs text-gray-400 dark:text-gray-500 mt-3">
                 Your main card is always yours. It cannot be deleted or transferred — only edited.
             </p>
         </section>

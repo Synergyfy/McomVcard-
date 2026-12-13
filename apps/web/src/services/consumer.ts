@@ -1,5 +1,57 @@
 import api from './api'
-import type { User } from '../types'
+import type {
+  User,
+  SubcardRelationshipType,
+  SubcardUnlockStatus,
+  ShareableContentItem,
+  ShareableContentType,
+  ContactExchangeItem,
+  ECardItem,
+  ProgressionMetric,
+} from '../types'
+
+export interface ConsumerWalletECard {
+  id: string
+  code: string
+  title: string
+  description: string
+  faceValue: number
+  remainingBalance: number
+  minimumSpend: number
+  currency: string
+  status: string
+  validFrom: string | null
+  expiresAt: string | null
+  assignedAt: string | null
+  businessId: string | null
+  businessName: string
+  allowedBusinessIds: string[]
+  allowedProductIds: string[]
+  allowedLocationIds: string[]
+  allowFamilySubcard: boolean
+  allowFriendSubcard: boolean
+  assignedChildCardId: string | null
+}
+
+export interface ConsumerWalletSubcard {
+  id: string
+  cardId: string
+  childId: string
+  childName: string
+  childEmail: string
+  relationship: string
+  relationshipType: SubcardRelationshipType
+  canView: boolean
+  canUseWallet: boolean
+  canManage: boolean
+  walletAllocation: number
+  isLocked: boolean
+  lockedAt: string | null
+  unlockStatus: SubcardUnlockStatus
+  unlockReason: string | null
+  attachedECardsCount: number
+  attachedECards: ConsumerWalletECard[]
+}
 
 export interface ConsumerWallet {
   balance: number
@@ -10,9 +62,115 @@ export interface ConsumerWallet {
   giftCards: number
   coupons: number
   vouchers: number
+  eCardsBalance?: number
+  eCards?: ConsumerWalletECard[]
+  subcards?: ConsumerWalletSubcard[]
+  unallocatedSubcardAllowance?: {
+    familyLimit: number
+    familyUsed: number
+    familyRemaining: number
+    friendLimit: number
+    friendUsed: number
+    friendRemaining: number
+  }
+  mainCard?: {
+    id: string
+    slug: string
+    type: string
+    status: string
+    name: string
+  } | null
   pending: number
   locked: number
   cardBalance: number
+}
+
+export interface ConsumerProgressionSummary {
+  current_tier: {
+    id: string
+    name: string
+    slug: string
+    family_card_limit: number
+    friend_card_limit: number
+    e_card_allowed: boolean
+    max_e_cards: number
+    e_card_max_value: number | null
+  } | null
+  next_tier: {
+    id: string
+    name: string
+    slug: string
+  } | null
+  tiers: {
+    id: string
+    name: string
+    slug: string
+    display_order: number
+    family_card_limit: number
+    friend_card_limit: number
+    e_card_allowed: boolean
+    max_e_cards: number
+    e_card_max_value: number | null
+  }[]
+  metrics: Record<string, number>
+  rules: {
+    id: string
+    source_tier_id: string | null
+    source_tier_name: string | null
+    target_tier_id: string
+    target_tier_name: string | null
+    metric: ProgressionMetric
+    threshold: number
+    current_value: number
+    progress_percent: number
+    met: boolean
+    applicable: boolean
+    auto_upgrade: boolean
+  }[]
+  events: {
+    id: string
+    from_tier_id: string | null
+    from_tier_name: string | null
+    to_tier_id: string
+    to_tier_name: string | null
+    method: string
+    reason: string | null
+    created_at: string
+  }[]
+}
+
+export interface ConsumerProgressionEvalResult {
+  upgraded: boolean
+  previous_tier: ConsumerProgressionSummary['current_tier']
+  current_tier: ConsumerProgressionSummary['current_tier']
+  event: {
+    id: string
+    from_tier_id: string | null
+    to_tier_id: string
+    method: string
+    reason: string | null
+    created_at: string
+  } | null
+  progression: ConsumerProgressionSummary
+}
+
+export interface ConsumerUserSettings {
+  language: string
+  theme_mode: 'light' | 'dark' | string
+  notifications?: Record<string, boolean>
+  notification_prefs?: Record<string, boolean>
+}
+
+export interface RedeemVerifyResult {
+  valid: boolean
+  type?: 'ecard' | 'coupon' | string
+  code?: string
+  title?: string
+  remaining_balance?: number
+  discount_type?: string
+  discount_value?: number
+  minimum_spend?: number
+  reason?: string
 }
 
 export interface SavedCard {
@@ -229,6 +387,8 @@ export interface Paginated<T> {
   items: T[]
   meta: { page: number; limit: number; total: number; totalPages: number }
 }
+
+let memoryNotificationPrefs: Record<string, boolean> | null = null
 
 function unwrap<T>(response: { data: unknown }): T {
   const body = response.data as { data?: T } | T
@@ -467,6 +627,165 @@ export const consumerService = {
   async getCardBalance(): Promise<number> {
     const wallet = await this.getWallet()
     return wallet.cardBalance
+  },
+
+  // ── Progression ──
+
+  async getProgression(): Promise<ConsumerProgressionSummary> {
+    const res = await api.get('/consumer/progression')
+    return unwrap<ConsumerProgressionSummary>(res)
+  },
+
+  async evaluateProgression(): Promise<ConsumerProgressionEvalResult> {
+    const res = await api.post('/consumer/progression/evaluate')
+    return unwrap<ConsumerProgressionEvalResult>(res)
+  },
+
+  // ── eCards & Subcard Attachment ──
+
+  async getMyECards(status?: string): Promise<ECardItem[]> {
+    const res = await api.get('/ecards', { params: status ? { status } : undefined })
+    return unwrap<ECardItem[]>(res)
+  },
+
+  async claimECard(id: string, idempotencyKey?: string): Promise<ECardItem> {
+    const res = await api.post(
+      `/ecards/${id}/claim`,
+      idempotencyKey ? { idempotency_key: idempotencyKey } : {},
+      idempotencyKey ? { headers: { 'idempotency-key': idempotencyKey } } : undefined,
+    )
+    return unwrap<ECardItem>(res)
+  },
+
+  async redeemECard(
+    id: string,
+    payload?: { amount?: number; order_amount?: number; business_id?: string; product_id?: string; location_id?: string; idempotency_key?: string },
+    idempotencyKey?: string,
+  ): Promise<unknown> {
+    const res = await api.post(
+      `/ecards/${id}/redeem`,
+      payload ?? {},
+      idempotencyKey ? { headers: { 'idempotency-key': idempotencyKey } } : undefined,
+    )
+    return unwrap(res)
+  },
+
+  async attachECardToSubcard(ecardId: string, childCardId: string): Promise<ConsumerWalletECard> {
+    const res = await api.post(`/consumer/ecards/${ecardId}/attach-subcard`, {
+      child_card_id: childCardId,
+    })
+    return unwrap<ConsumerWalletECard>(res)
+  },
+
+  async detachECardFromSubcard(ecardId: string): Promise<ConsumerWalletECard> {
+    const res = await api.delete(`/consumer/ecards/${ecardId}/attach-subcard`)
+    return unwrap<ConsumerWalletECard>(res)
+  },
+
+  // ── User Settings (no localStorage) ──
+
+  async getUserSettings(): Promise<ConsumerUserSettings> {
+    const res = await api.get('/users/me/settings')
+    const data = unwrap<ConsumerUserSettings>(res)
+    return {
+      ...data,
+      ...(memoryNotificationPrefs ? { notifications: { ...memoryNotificationPrefs }, notification_prefs: { ...memoryNotificationPrefs } } : {}),
+    }
+  },
+
+  async updateUserSettings(settings: {
+    language?: string
+    theme_mode?: 'light' | 'dark'
+    notifications?: Record<string, boolean>
+    notification_prefs?: Record<string, boolean>
+  }): Promise<ConsumerUserSettings> {
+    const nextPrefs = settings.notification_prefs ?? settings.notifications
+    if (nextPrefs) {
+      memoryNotificationPrefs = { ...(memoryNotificationPrefs ?? {}), ...nextPrefs }
+    }
+    const payload: { language?: string; theme_mode?: 'light' | 'dark' } = {}
+    if (settings.language !== undefined) payload.language = settings.language
+    if (settings.theme_mode !== undefined) payload.theme_mode = settings.theme_mode
+
+    const data = Object.keys(payload).length > 0
+      ? unwrap<ConsumerUserSettings>(await api.patch('/users/me/settings', payload))
+      : unwrap<ConsumerUserSettings>(await api.get('/users/me/settings'))
+
+    return {
+      ...data,
+      ...(memoryNotificationPrefs ? { notifications: { ...memoryNotificationPrefs }, notification_prefs: { ...memoryNotificationPrefs } } : {}),
+    }
+  },
+
+  // ── Share ──
+
+  async listShareableContent(params?: { business_id?: string; content_type?: ShareableContentType }): Promise<ShareableContentItem[]> {
+    const res = await api.get('/shares/content', { params })
+    return unwrap<ShareableContentItem[]>(res)
+  },
+
+  async recordShare(payload: { card_id?: string; shareable_content_id?: string; platform: string; metadata?: Record<string, unknown> }): Promise<unknown> {
+    const res = await api.post('/shares', payload)
+    return unwrap(res)
+  },
+
+  // ── Contact Exchange ──
+
+  async listExchanges(): Promise<ContactExchangeItem[]> {
+    const res = await api.get('/exchanges')
+    return unwrap<ContactExchangeItem[]>(res)
+  },
+
+  async initiateExchange(payload?: {
+    initiator_card_id?: string
+    business_id?: string
+    channel?: 'qr' | 'link' | 'nfc' | 'code'
+    ttl_minutes?: number
+  }): Promise<ContactExchangeItem> {
+    const res = await api.post('/exchanges/initiate', payload ?? {})
+    return unwrap<ContactExchangeItem>(res)
+  },
+
+  async acceptExchange(payload: { exchange_code: string; recipient_card_id?: string }): Promise<ContactExchangeItem> {
+    const res = await api.post('/exchanges/accept', payload)
+    return unwrap<ContactExchangeItem>(res)
+  },
+
+  async cancelExchange(id: string): Promise<void> {
+    await api.delete(`/exchanges/${id}`)
+  },
+
+  // ── Unified Redeem ──
+
+  async verifyRedeem(payload: {
+    code: string
+    business_id?: string
+    product_id?: string
+    location_id?: string
+    order_amount?: number
+  }): Promise<RedeemVerifyResult> {
+    const res = await api.post('/redeem/verify', payload)
+    return unwrap<RedeemVerifyResult>(res)
+  },
+
+  async confirmRedeem(
+    payload: {
+      code: string
+      business_id?: string
+      product_id?: string
+      location_id?: string
+      order_amount?: number
+      amount?: number
+      idempotency_key?: string
+    },
+    idempotencyKey?: string,
+  ): Promise<unknown> {
+    const res = await api.post(
+      '/redeem/confirm',
+      payload,
+      idempotencyKey ? { headers: { 'idempotency-key': idempotencyKey } } : undefined,
+    )
+    return unwrap(res)
   },
 }
 

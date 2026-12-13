@@ -30,15 +30,15 @@ const RELATIONSHIP_EMOJIS: Record<string, string> = {
 }
 
 const RELATIONSHIP_DESC: Record<string, string> = {
-    Wife: 'Family card · shares your wallet',
-    Husband: 'Family card · shares your wallet',
-    Son: 'Family card · shares your wallet',
-    Daughter: 'Family card · shares your wallet',
-    Parent: 'Family card · shares your wallet',
-    Brother: 'Family card · shares your wallet',
-    Sister: 'Family card · shares your wallet',
-    Friend: 'Friend card · gift e-cards only',
-    Other: 'Family card · shares your wallet',
+    Wife: 'FAMILY subcard · shares your cash wallet allocation and eligible eCards',
+    Husband: 'FAMILY subcard · shares your cash wallet allocation and eligible eCards',
+    Son: 'FAMILY subcard · shares your cash wallet allocation and eligible eCards',
+    Daughter: 'FAMILY subcard · shares your cash wallet allocation and eligible eCards',
+    Parent: 'FAMILY subcard · shares your cash wallet allocation and eligible eCards',
+    Brother: 'FAMILY subcard · shares your cash wallet allocation and eligible eCards',
+    Sister: 'FAMILY subcard · shares your cash wallet allocation and eligible eCards',
+    Friend: 'FRIEND subcard · receives gift eCards & offers only (no shared cash wallet access by default)',
+    Other: 'FAMILY subcard · shares your cash wallet allocation and eligible eCards',
 }
 
 const stepLabels = ['Relationship', 'Details', 'Preview + QR', 'Create', 'Share']
@@ -180,7 +180,7 @@ function DetailsStep({ name, phone, email, dob, avatar, onChange }: DetailsStepP
     )
 }
 
-function PreviewStep({ name, phone, relationship, avatar }: { name: string; phone: string; relationship: string; avatar: { emoji: string; gradient: string } }) {
+function PreviewStep({ name, phone, relationship, avatar, membership }: { name: string; phone: string; relationship: string; avatar: { emoji: string; gradient: string }; membership: string }) {
     const isFriend = kindFromRelationship(relationship) === 'Friend'
     const cardId = `CARD-${isFriend ? 'FRD' : 'FAM'}-${name.trim() ? name.trim().toUpperCase().slice(0, 4) : 'XXXX'}`
     const shareLink = window.location.origin
@@ -194,7 +194,7 @@ function PreviewStep({ name, phone, relationship, avatar }: { name: string; phon
                         <FamilyAvatar emoji={avatar.emoji} gradient={avatar.gradient} size="lg" name={name} />
                         <div className="min-w-0">
                             <p className="text-lg font-extrabold truncate">{name || 'Member Name'}</p>
-                            <span className="inline-block px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-bold uppercase tracking-wide mt-1">
+                            <span className="inline-block px-2 py-0.5 rounded-full bg-white/20 text-xs font-bold uppercase tracking-wide mt-1">
                                 {relationship}
                             </span>
                         </div>
@@ -204,10 +204,12 @@ function PreviewStep({ name, phone, relationship, avatar }: { name: string; phon
                     </svg>
                 </div>
                 <div className="flex items-center gap-2 mt-4">
-                    <span className="px-2.5 py-1 rounded-full bg-white/20 text-[10px] font-bold uppercase tracking-wide">
-                        {isFriend ? 'Friend Card' : 'Family Card'}
+                    <span className="px-2.5 py-1 rounded-full bg-white/20 text-xs font-bold uppercase tracking-wide">
+                        {isFriend ? 'FRIEND Subcard' : 'FAMILY Subcard'}
                     </span>
-                    <span className="px-2.5 py-1 rounded-full bg-white/20 text-[10px] font-bold uppercase tracking-wide">Bronze Pro</span>
+                    {membership && (
+                        <span className="px-2.5 py-1 rounded-full bg-white/20 text-xs font-bold uppercase tracking-wide">{membership}</span>
+                    )}
                 </div>
             </div>
 
@@ -216,7 +218,7 @@ function PreviewStep({ name, phone, relationship, avatar }: { name: string; phon
                 <div className="space-y-1.5 text-xs text-gray-600 dark:text-gray-300">
                     <p className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-green-500" /> Instant QR</p>
                     <p className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-green-500" /> Auto-generated</p>
-                    <p className="text-[11px] text-gray-400 dark:text-gray-500">A unique link &amp; QR code are generated automatically for {name || 'this card'}.</p>
+                    <p className="text-xs text-gray-400 dark:text-gray-500">A unique link &amp; QR code are generated automatically for {name || 'this card'}.</p>
                 </div>
             </div>
 
@@ -367,7 +369,7 @@ export default function AddFamilyMemberWizard({ open, onClose, onCreated, family
                 {stepLabels.map((label, i) => (
                     <div key={label} className="flex-1">
                         <div className={`h-1 rounded-full transition-all ${i < step ? 'bg-accent-500' : 'bg-gray-200 dark:bg-gray-700'}`} />
-                        <p className={`text-[9px] mt-1 text-center font-semibold ${i === step - 1 ? 'text-accent-600 dark:text-accent-400' : 'text-gray-400 dark:text-gray-500'}`}>{label}</p>
+                        <p className={`text-xs mt-1 text-center font-semibold ${i === step - 1 ? 'text-accent-600 dark:text-accent-400' : 'text-gray-400 dark:text-gray-500'}`}>{label}</p>
                     </div>
                 ))}
             </div>
@@ -389,7 +391,7 @@ export default function AddFamilyMemberWizard({ open, onClose, onCreated, family
                     }}
                 />
             )}
-            {step === 3 && <PreviewStep name={name} phone={phone} relationship={relationship} avatar={avatar} />}
+            {step === 3 && <PreviewStep name={name} phone={phone} relationship={relationship} avatar={avatar} membership={membership} />}
             {step === 4 && <CreateStep />}
             {step === 5 && <ShareStep invitation={created} onClose={handleClose} />}
 
@@ -454,7 +456,7 @@ export default function AddFamilyMemberWizard({ open, onClose, onCreated, family
             )}
 
             {kindRemaining <= 1 && step < 5 && (
-                <p className="text-[11px] text-center text-gray-400 dark:text-gray-500 mt-3">
+                <p className="text-xs text-center text-gray-400 dark:text-gray-500 mt-3">
                     {kindRemaining <= 0 ? 'No slots remaining for this card type.' : 'This will use your last available slot.'}
                 </p>
             )}

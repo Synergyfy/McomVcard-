@@ -33,7 +33,7 @@ export default function McomVCardBusinessPage() {
         title="Ready to put your business on a card?"
         subtitle="Create your digital card, issue cards and vCards to your customers, and manage rewards, campaigns and bookings — all from one membership."
         ctaLabel="Start Your Business"
-        ctaTo="/register"
+        ctaTo="/onboarding/mcom-solutions"
         tone="blue"
       />
       <ContentEmbeds pageId="business" region="footer" placement="bottom" />

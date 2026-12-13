@@ -1082,7 +1082,7 @@ function buildCustomBlock(type: CustomBlockType): CustomBlock {
     else values[f.key] = ''
   })
   return {
-    id: Date.now() + Math.floor(Math.random() * 1000),
+    id: Date.now(),
     type,
     values,
     options: type === 'form' ? ['Option 1', 'Option 2'] : [],
@@ -1248,13 +1248,13 @@ function ImageUploadField({ label, value, onChange, placeholder, className, cont
   return (
     <div className={className}>
       <div className="flex items-center justify-between gap-1 mb-1">
-        <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400">{label}</label>
+        <label className="block text-xs font-medium text-gray-500 dark:text-gray-400">{label}</label>
         {controls}
       </div>
       <div className="flex items-center gap-2">
         <input type="text" value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} className={`${cls} flex-1 min-w-0`} />
         <button type="button" onClick={() => fileRef.current?.click()} title="Upload from file manager"
-          className="shrink-0 px-2.5 py-2 rounded-lg bg-orange-500 text-white text-[10px] font-semibold flex items-center gap-1 hover:bg-orange-600 transition-colors">
+          className="shrink-0 px-2.5 py-2 rounded-lg bg-orange-500 text-white text-xs font-semibold flex items-center gap-1 hover:bg-orange-600 transition-colors">
           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
           Upload
         </button>
@@ -1268,7 +1268,7 @@ function ImageUploadField({ label, value, onChange, placeholder, className, cont
           )}
         </button>
       </div>
-      <p className="text-[8px] text-gray-400 mt-1">Click Upload or the thumbnail to pick from file manager — or paste an image link</p>
+      <p className="text-xs text-gray-400 mt-1">Click Upload or the thumbnail to pick from file manager — or paste an image link</p>
     </div>
   )
 }
@@ -1290,7 +1290,7 @@ function FieldInput({ label, value, onChange, type, placeholder, controls }: {
   return (
     <div>
       <div className="flex items-center justify-between gap-1 mb-1">
-        <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400">{label}</label>
+        <label className="block text-xs font-medium text-gray-500 dark:text-gray-400">{label}</label>
         {controls}
       </div>
       {type === 'textarea' ? (
@@ -1331,14 +1331,14 @@ function SearchableSelect({ value, options, onChange, placeholder = 'Select…',
       <button
         type="button"
         onClick={() => { setOpen(o => !o); setQuery('') }}
-        className="w-full flex items-center gap-1.5 border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-[10px] bg-white dark:bg-gray-700 text-left text-gray-900 dark:text-white hover:border-orange-300"
+        className="w-full flex items-center gap-1.5 border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-gray-700 text-left text-gray-900 dark:text-white hover:border-orange-300"
       >
         {showSocialIcon && value && (
           <span className="w-4 h-4 rounded-full bg-orange-500 text-white flex items-center justify-center shrink-0">
             {selectedIcon ? (
               <svg className="w-2.5 h-2.5" fill="currentColor" viewBox="0 0 24 24"><path d={selectedIcon} /></svg>
             ) : (
-              <span className="text-[7px] font-bold">{value.charAt(0)}</span>
+              <span className="text-xs font-bold">{value.charAt(0)}</span>
             )}
           </span>
         )}
@@ -1353,7 +1353,7 @@ function SearchableSelect({ value, options, onChange, placeholder = 'Select…',
             value={query}
             onChange={e => setQuery(e.target.value)}
             placeholder="Search platforms…"
-            className="w-full mb-1.5 border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-[10px] bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
+            className="w-full mb-1.5 border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
           />
           <div className="max-h-44 overflow-y-auto space-y-0.5">
             {filtered.map(o => {
@@ -1364,14 +1364,14 @@ function SearchableSelect({ value, options, onChange, placeholder = 'Select…',
                   key={o}
                   type="button"
                   onClick={() => { onChange(o); setOpen(false); setQuery('') }}
-                  className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-[10px] text-left transition-colors ${on ? 'bg-orange-50 dark:bg-orange-500/10 text-orange-600' : 'text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700'}`}
+                  className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-left transition-colors ${on ? 'bg-orange-50 dark:bg-orange-500/10 text-orange-600' : 'text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700'}`}
                 >
                   {showSocialIcon && (
                     <span className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${on ? 'bg-orange-500 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300'}`}>
                       {icon ? (
                         <svg className="w-2.5 h-2.5" fill="currentColor" viewBox="0 0 24 24"><path d={icon} /></svg>
                       ) : (
-                        <span className="text-[7px] font-bold">{o.charAt(0)}</span>
+                        <span className="text-xs font-bold">{o.charAt(0)}</span>
                       )}
                     </span>
                   )}
@@ -1380,7 +1380,7 @@ function SearchableSelect({ value, options, onChange, placeholder = 'Select…',
                 </button>
               )
             })}
-            {filtered.length === 0 && <p className="px-2 py-2 text-[10px] text-gray-400">No platforms match “{query}”.</p>}
+            {filtered.length === 0 && <p className="px-2 py-2 text-xs text-gray-400">No platforms match “{query}”.</p>}
           </div>
         </div>
       )}
@@ -1402,7 +1402,7 @@ function paintTokenField(el: HTMLDivElement, value: string) {
       chip.contentEditable = 'false'
       chip.textContent = part
       chip.title = 'Placeholder — filled in for each recipient'
-      chip.className = 'inline-flex items-center rounded-md border border-orange-200 bg-orange-50 px-1 py-0.5 mx-0.5 font-mono text-[9px] font-semibold text-orange-600 dark:border-orange-500/40 dark:bg-orange-500/10 dark:text-orange-300'
+      chip.className = 'inline-flex items-center rounded-md border border-orange-200 bg-orange-50 px-1 py-0.5 mx-0.5 font-mono text-xs font-semibold text-orange-600 dark:border-orange-500/40 dark:bg-orange-500/10 dark:text-orange-300'
       el.appendChild(chip)
     } else {
       const lines = part.split('\n')
@@ -1457,7 +1457,7 @@ function PlaceholderField({ label, value, onChange, tokens, placeholder, hint, m
     chip.contentEditable = 'false'
     chip.textContent = token
     chip.title = 'Placeholder — filled in for each recipient'
-    chip.className = 'inline-flex items-center rounded-md border border-orange-200 bg-orange-50 px-1 py-0.5 mx-0.5 font-mono text-[9px] font-semibold text-orange-600 dark:border-orange-500/40 dark:bg-orange-500/10 dark:text-orange-300'
+    chip.className = 'inline-flex items-center rounded-md border border-orange-200 bg-orange-50 px-1 py-0.5 mx-0.5 font-mono text-xs font-semibold text-orange-600 dark:border-orange-500/40 dark:bg-orange-500/10 dark:text-orange-300'
 
     const space = document.createTextNode(' ')
     range.insertNode(chip)
@@ -1476,7 +1476,7 @@ function PlaceholderField({ label, value, onChange, tokens, placeholder, hint, m
   return (
     <div>
       <div className="flex items-center justify-between gap-1 mb-1">
-        <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400">{label}</label>
+        <label className="block text-xs font-medium text-gray-500 dark:text-gray-400">{label}</label>
         {controls}
       </div>
       <div
@@ -1517,13 +1517,13 @@ function PlaceholderField({ label, value, onChange, tokens, placeholder, hint, m
             type="button"
             onClick={() => insert(token)}
             title={`Insert ${token}`}
-            className="px-1.5 py-0.5 rounded-md border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700/50 text-[9px] font-mono text-gray-600 dark:text-gray-300 hover:border-orange-300 hover:text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-500/10"
+            className="px-1.5 py-0.5 rounded-md border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700/50 text-xs font-mono text-gray-600 dark:text-gray-300 hover:border-orange-300 hover:text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-500/10"
           >
             {token}
           </button>
         ))}
       </div>
-      {hint && <p className="text-[8px] text-gray-400 mt-1">{hint}</p>}
+      {hint && <p className="text-xs text-gray-400 mt-1">{hint}</p>}
     </div>
   )
 }
@@ -1539,7 +1539,7 @@ function CentreItemsEditor({ centre, set }: {
   centre: CentreConfig
   set: (patch: Partial<CentreConfig>) => void
 }) {
-  const inputCls = 'w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-[10px] bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40'
+  const inputCls = 'w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40'
   const isRedeem = centre.id === 'redeem'
   const isExchange = centre.id === 'exchange'
   const itemLabel = isRedeem ? 'Reward' : isExchange ? 'Product' : 'Item'
@@ -1549,7 +1549,7 @@ function CentreItemsEditor({ centre, set }: {
       {centre.items.map((item, i) => (
         <div key={i} className="border border-gray-100 dark:border-gray-700 rounded-lg p-2 space-y-1.5 bg-white dark:bg-gray-800">
           <div className="flex items-center justify-between">
-            <span className="text-[8px] font-semibold text-gray-400 uppercase tracking-wide">{itemLabel} {i + 1}</span>
+            <span className="text-xs font-semibold text-gray-400 uppercase tracking-wide">{itemLabel} {i + 1}</span>
             <div className="flex items-center gap-1">
               <button onClick={() => set({ items: centre.items.map((it, j) => j === i ? it : it).filter((_, j) => j !== i) })}
                 className="text-red-400 hover:text-red-500">
@@ -1562,30 +1562,30 @@ function CentreItemsEditor({ centre, set }: {
               <ImageUploadField label="Image (optional)" value={item.image ?? ''} onChange={v => set({ items: centre.items.map((it, j) => j === i ? { ...it, image: v } : it) })} placeholder="https://example.com/product.jpg" />
             </div>
             <div className="col-span-2">
-              <label className="block text-[9px] font-medium text-gray-500 dark:text-gray-400 mb-1">Title</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Title</label>
               <input type="text" value={item.title ?? ''} onChange={e => set({ items: centre.items.map((it, j) => j === i ? { ...it, title: e.target.value } : it) })} className={inputCls} />
             </div>
             <div className="col-span-2">
-              <label className="block text-[9px] font-medium text-gray-500 dark:text-gray-400 mb-1">Description</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Description</label>
               <input type="text" value={item.description ?? ''} onChange={e => set({ items: centre.items.map((it, j) => j === i ? { ...it, description: e.target.value } : it) })} className={inputCls} />
             </div>
             <div>
-              <label className="block text-[9px] font-medium text-gray-500 dark:text-gray-400 mb-1">{isRedeem ? 'Value' : 'Price'}</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{isRedeem ? 'Value' : 'Price'}</label>
               <input type="text" value={(item.value ?? item.price) ?? ''} onChange={e => set({ items: centre.items.map((it, j) => j === i ? isRedeem ? { ...it, value: e.target.value } : { ...it, price: e.target.value } : it) })} placeholder={isRedeem ? '500 pts' : '$49'} className={inputCls} />
             </div>
             <div>
-              <label className="block text-[9px] font-medium text-gray-500 dark:text-gray-400 mb-1">Button label</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Button label</label>
               <input type="text" value={item.linkLabel ?? ''} onChange={e => set({ items: centre.items.map((it, j) => j === i ? { ...it, linkLabel: e.target.value } : it) })} placeholder={isRedeem ? 'Redeem now' : 'Exchange'} className={inputCls} />
             </div>
             <div className="col-span-2">
-              <label className="block text-[9px] font-medium text-gray-500 dark:text-gray-400 mb-1">Link URL (where they {isRedeem ? 'redeem' : 'exchange'})</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Link URL (where they {isRedeem ? 'redeem' : 'exchange'})</label>
               <input type="text" value={item.linkUrl ?? ''} onChange={e => set({ items: centre.items.map((it, j) => j === i ? { ...it, linkUrl: e.target.value } : it) })} placeholder="https://mcom.example/redeem/…" className={inputCls} />
             </div>
           </div>
         </div>
       ))}
       <button onClick={() => set({ items: [...centre.items, { image: '', title: '', description: '', linkLabel: isRedeem ? 'Redeem now' : 'Exchange', linkUrl: '' }] })}
-        className="w-full border border-dashed border-gray-200 dark:border-gray-600 rounded-lg py-1.5 text-[10px] text-gray-400 hover:text-orange-500 hover:border-orange-300">
+        className="w-full border border-dashed border-gray-200 dark:border-gray-600 rounded-lg py-1.5 text-xs text-gray-400 hover:text-orange-500 hover:border-orange-300">
         + Add {itemLabel.toLowerCase()}
       </button>
     </div>
@@ -1618,7 +1618,7 @@ function QrShape({ section, sizeClass = 'w-20 h-20', className = '' }: {
     return (
       <div className={`${sizeClass} rounded-lg border-2 border-dashed border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 flex items-center justify-center flex-col gap-1 ${className}`}>
         <svg className="w-6 h-6 text-gray-300 dark:text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" /></svg>
-        <span className="text-[7px] text-gray-400 text-center leading-none">User adds<br />QR here</span>
+        <span className="text-xs text-gray-400 text-center leading-none">User adds<br />QR here</span>
       </div>
     )
   }
@@ -1657,7 +1657,7 @@ function QrSectionBody({ section, updateValue, onCustomize }: {
     <div className="space-y-3">
       {/* Mode selector */}
       <div>
-        <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1.5">QR generation</label>
+        <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1.5">QR generation</label>
         <div className="grid grid-cols-1 gap-1.5">
           {MODES.map(m => {
             const active = mode === m.id
@@ -1668,8 +1668,8 @@ function QrSectionBody({ section, updateValue, onCustomize }: {
                   <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={m.icon} /></svg>
                 </span>
                 <span className="flex-1 min-w-0">
-                  <span className={`block text-[11px] font-semibold ${active ? 'text-orange-700 dark:text-orange-300' : 'text-gray-700 dark:text-gray-200'}`}>{m.label}</span>
-                  <span className="block text-[9px] text-gray-400 leading-tight">{m.desc}</span>
+                  <span className={`block text-xs font-semibold ${active ? 'text-orange-700 dark:text-orange-300' : 'text-gray-700 dark:text-gray-200'}`}>{m.label}</span>
+                  <span className="block text-xs text-gray-400 leading-tight">{m.desc}</span>
                 </span>
                 <span className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center shrink-0 ${active ? 'border-orange-500' : 'border-gray-300 dark:border-gray-600'}`}>
                   {active && <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />}
@@ -1684,14 +1684,14 @@ function QrSectionBody({ section, updateValue, onCustomize }: {
       <div className="flex items-center gap-3 bg-gray-50 dark:bg-gray-700/30 rounded-lg p-3">
         <QrShape section={section} sizeClass="w-16 h-16" />
         <div className="flex-1 min-w-0">
-          <p className="text-[10px] font-semibold text-gray-700 dark:text-gray-200">
+          <p className="text-xs font-semibold text-gray-700 dark:text-gray-200">
             {mode === 'Generate by System' ? 'System-generated QR' : mode === 'Upload from File' ? (val('qrImage') ? 'Your uploaded QR' : 'No QR image yet') : 'QR shape — user uploads later'}
           </p>
-          <p className="text-[9px] text-gray-400 leading-tight mt-0.5">
+          <p className="text-xs text-gray-400 leading-tight mt-0.5">
             {mode === 'Generate by System' ? 'Designed in the QR Customizer — link, logo, colors and shape.' : mode === 'Upload from File' ? 'Upload an image that fits this square shape.' : 'The shape reserves space; the card owner adds their QR.'}
           </p>
           {mode === 'Generate by System' && (
-            <button onClick={onCustomize} className="mt-1.5 text-[9px] font-semibold text-orange-500 hover:text-orange-600 flex items-center gap-1">
+            <button onClick={onCustomize} className="mt-1.5 text-xs font-semibold text-orange-500 hover:text-orange-600 flex items-center gap-1">
               <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
               Customize QR Code
             </button>
@@ -1705,14 +1705,14 @@ function QrSectionBody({ section, updateValue, onCustomize }: {
       {/* Position & size apply in every mode — they're layout, not the link */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <div>
-          <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">Position on card</label>
+          <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Position on card</label>
           <select value={val('qrPosition')} onChange={e => set('qrPosition', e.target.value)}
             className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
             {['Left', 'Right', 'Center'].map(o => <option key={o}>{o}</option>)}
           </select>
         </div>
         <div>
-          <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">Size</label>
+          <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Size</label>
           <select value={val('qrSize')} onChange={e => set('qrSize', e.target.value)}
             className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
             {['Small', 'Medium', 'Large', 'Extra Large'].map(o => <option key={o}>{o}</option>)}
@@ -1724,27 +1724,27 @@ function QrSectionBody({ section, updateValue, onCustomize }: {
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
-              <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">What the QR does</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">What the QR does</label>
               <select value={val('qrType')} onChange={e => set('qrType', e.target.value)}
                 className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
                 {['Open this VCard', 'Business Profile', 'Campaign', 'Membership Page', 'Custom Link', 'Download vCard'].map(o => <option key={o}>{o}</option>)}
               </select>
             </div>
             <div>
-              <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">Destination</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Destination</label>
               <input type="text" value={val('qrDestination')} onChange={e => set('qrDestination', e.target.value)}
                 className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400" />
             </div>
           </div>
           <div className="flex items-center justify-between bg-gray-50 dark:bg-gray-700/30 rounded-lg px-3 py-2.5">
             <div>
-              <p className="text-[10px] font-semibold text-gray-700 dark:text-gray-200">Dynamic content</p>
-              <p className="text-[9px] text-gray-400">Change the destination later without reprinting.</p>
+              <p className="text-xs font-semibold text-gray-700 dark:text-gray-200">Dynamic content</p>
+              <p className="text-xs text-gray-400">Change the destination later without reprinting.</p>
             </div>
             <Toggle on={val('qrDynamic') === 'true'} onClick={() => set('qrDynamic', val('qrDynamic') === 'true' ? '' : 'true')} />
           </div>
           <button onClick={onCustomize}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-orange-500 text-white text-[10px] font-semibold hover:bg-orange-600 transition-colors">
+            className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600 transition-colors">
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
             Customize QR Code — link, logo, colors & shape
           </button>
@@ -1756,7 +1756,7 @@ function QrSectionBody({ section, updateValue, onCustomize }: {
       )}
 
       {mode === 'Allow User Upload' && (
-        <div className="rounded-lg border border-dashed border-gray-200 dark:border-gray-600 px-3 py-2.5 text-[9px] text-gray-400">
+        <div className="rounded-lg border border-dashed border-gray-200 dark:border-gray-600 px-3 py-2.5 text-xs text-gray-400">
           The card will show this QR shape. The end user uploads their own QR code for this card later.
         </div>
       )}
@@ -1819,12 +1819,12 @@ function CatalogMultiSelect({ items, value, onChange, width = 'w-52' }: {
       {open && (
         <div className="absolute z-30 mt-1 max-h-64 overflow-y-auto rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 shadow-xl p-1.5" style={{ width }}>
           {items.length === 0 ? (
-            <p className="px-2.5 py-2 text-[11px] text-gray-400">Nothing here yet — manage under Settings.</p>
+            <p className="px-2.5 py-2 text-xs text-gray-400">Nothing here yet — manage under Settings.</p>
           ) : items.map(it => {
             const on = value.includes(it.id)
             return (
               <button type="button" key={it.id} onClick={() => toggle(it.id)}
-                className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11px] hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200">
+                className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200">
                 <span className="flex items-center gap-2 truncate">
                   <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: it.color }} />
                   <span className="truncate">{it.name}</span>
@@ -1853,14 +1853,14 @@ function StepHelpModal({ stepId, onClose }: { stepId: string | null; onClose: ()
           </div>
           <div>
             <h4 className="text-sm font-bold text-gray-900 dark:text-white">{step.helpTitle}</h4>
-            <p className="text-[11px] text-gray-400">{step.label} of 3 — {step.desc}</p>
+            <p className="text-xs text-gray-400">{step.label} of 3 — {step.desc}</p>
           </div>
         </div>
         <div className="px-5 py-4">
           <ol className="space-y-2.5">
             {step.help.map((h, i) => (
               <li key={i} className="flex items-start gap-2.5">
-                <span className="w-5 h-5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600 text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">{i + 1}</span>
+                <span className="w-5 h-5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600 text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">{i + 1}</span>
                 <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">{h}</p>
               </li>
             ))}
@@ -1899,14 +1899,14 @@ function WizardStepper({ active, onSelect, onHelp }: {
                 }}
                 className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer ${isActive ? 'bg-orange-500 text-white shadow-sm' : 'hover:bg-gray-50 dark:hover:bg-gray-700'}`}
               >
-                <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${isActive ? 'bg-white/25 text-white' : done ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-600' : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400'}`}>
+                <span className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${isActive ? 'bg-white/25 text-white' : done ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-600' : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400'}`}>
                   {done ? (
                     <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>
                   ) : (
                     i + 1
                   )}
                 </span>
-                <span className={`text-[11px] font-semibold whitespace-nowrap ${isActive ? 'text-white' : 'text-gray-600 dark:text-gray-300'}`}>{step.short}</span>
+                <span className={`text-xs font-semibold whitespace-nowrap ${isActive ? 'text-white' : 'text-gray-600 dark:text-gray-300'}`}>{step.short}</span>
                 <button
                   onClick={e => { e.stopPropagation(); onHelp(step.id) }}
                   title="How this step works"
@@ -1921,26 +1921,26 @@ function WizardStepper({ active, onSelect, onHelp }: {
       </div>
       <div className="flex items-center justify-between mt-2 pt-2 border-t border-gray-100 dark:border-gray-700">
         <div className="flex items-center gap-2">
-          <span className="w-5 h-5 rounded-full bg-orange-100 dark:bg-orange-500/20 text-orange-600 flex items-center justify-center text-[10px] font-bold">{idx + 1}</span>
+          <span className="w-5 h-5 rounded-full bg-orange-100 dark:bg-orange-500/20 text-orange-600 flex items-center justify-center text-xs font-bold">{idx + 1}</span>
           <div>
-            <p className="text-[11px] font-semibold text-gray-800 dark:text-gray-200">{WIZARD_STEPS[idx]?.label} — {WIZARD_STEPS[idx]?.desc}</p>
-            <p className="text-[9px] text-gray-400">Everything for this template in one place — publish from the last step.</p>
+            <p className="text-xs font-semibold text-gray-800 dark:text-gray-200">{WIZARD_STEPS[idx]?.label} — {WIZARD_STEPS[idx]?.desc}</p>
+            <p className="text-xs text-gray-400">Everything for this template in one place — publish from the last step.</p>
           </div>
         </div>
         <div className="flex items-center gap-1.5">
           <button
             onClick={() => idx > 0 && onSelect(WIZARD_STEPS[idx - 1].id)}
             disabled={idx === 0}
-            className="px-2.5 py-1.5 rounded-lg text-[10px] font-semibold border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-50 disabled:opacity-30 disabled:pointer-events-none"
+            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-50 disabled:opacity-30 disabled:pointer-events-none"
           >← Back</button>
           {idx < WIZARD_STEPS.length - 1 && (
             <button
               onClick={() => onSelect(WIZARD_STEPS[idx + 1].id)}
-              className="px-2.5 py-1.5 rounded-lg text-[10px] font-semibold bg-orange-500 text-white hover:bg-orange-600"
+              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-orange-500 text-white hover:bg-orange-600"
             >Next →</button>
           )}
           {idx === WIZARD_STEPS.length - 1 && (
-            <button onClick={() => onHelp(active)} className="px-2.5 py-1.5 rounded-lg text-[10px] font-semibold border border-orange-200 dark:border-orange-500/30 text-orange-600 hover:bg-orange-50 flex items-center gap-1">
+            <button onClick={() => onHelp(active)} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-orange-200 dark:border-orange-500/30 text-orange-600 hover:bg-orange-50 flex items-center gap-1">
               <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
               How publishing works
             </button>
@@ -2095,8 +2095,8 @@ export default function TemplateBuilderPage() {
         if (st.centres) setCentreConfigs(mergeCentreConfigs(st.centres))
         setSections(st.sections.map(s => {
           const blockIdMap = new Map<number, number>()
-          const blocks = s.blocks.map(b => {
-            const nextId = dupParam ? Date.now() + Math.floor(Math.random() * 1000) : b.id
+          const blocks = s.blocks.map((b, bIdx) => {
+            const nextId = dupParam ? Date.now() + bIdx + 1 : b.id
             blockIdMap.set(b.id, nextId)
             return {
               ...b,
@@ -2273,8 +2273,8 @@ export default function TemplateBuilderPage() {
     const src = sections[index]
     const srcDef = SECTIONS.find(d => d.id === src.schemaId)
     const blockIdMap = new Map<number, number>()
-    const blocks = src.blocks.map(b => {
-      const id = Date.now() + Math.floor(Math.random() * 1000)
+    const blocks = src.blocks.map((b, bIdx) => {
+      const id = Date.now() + bIdx + 1
       blockIdMap.set(b.id, id)
       return {
         ...b,
@@ -2506,19 +2506,19 @@ export default function TemplateBuilderPage() {
       <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-end gap-3">
           <div>
-            <label className="block text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-1">Build for</label>
+            <label className="block text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-1">Build for</label>
             <select value={templateType} onChange={e => setTemplateType(e.target.value as 'business' | 'consumer')}
               className="w-40 border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
               {TEMPLATE_TYPES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
             </select>
           </div>
           <div>
-            <label className="block text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-1">{templateType === 'consumer' ? 'Consumer VCard Template' : 'Business VCard Template'}</label>
+            <label className="block text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-1">{templateType === 'consumer' ? 'Consumer VCard Template' : 'Business VCard Template'}</label>
             <input type="text" value={templateName} onChange={e => setTemplateName(e.target.value)} placeholder="Enter template name..."
               className="w-64 border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400" />
           </div>
           <div>
-            <label className="block text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-1">Season</label>
+            <label className="block text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-1">Season</label>
             <CatalogMultiSelect
               items={catalogSeasons.filter(s => seasonStatus(s) === 'upcoming')}
               value={seasons}
@@ -2527,29 +2527,29 @@ export default function TemplateBuilderPage() {
             />
           </div>
           <div>
-            <label className="block text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-1">Sector</label>
+            <label className="block text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-1">Sector</label>
             <CatalogMultiSelect items={catalogSectors} value={sectors} onChange={setSectors} width="w-52" />
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <button onClick={saveDraft} className="px-2.5 py-1.5 rounded-lg text-[10px] font-semibold border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 flex items-center gap-1 hover:bg-gray-50">
+          <button onClick={saveDraft} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 flex items-center gap-1 hover:bg-gray-50">
             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" /></svg>
             Save Draft
           </button>
-          <button onClick={handleValidate} className="px-2.5 py-1.5 rounded-lg text-[10px] font-semibold border border-blue-200 dark:border-blue-500/30 text-blue-600 flex items-center gap-1 hover:bg-blue-50">
+          <button onClick={handleValidate} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-blue-200 dark:border-blue-500/30 text-blue-600 flex items-center gap-1 hover:bg-blue-50">
             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
             Validate
           </button>
-          <button onClick={() => setPreviewOpen(true)} className="px-2.5 py-1.5 rounded-lg text-[10px] font-semibold border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 flex items-center gap-1 hover:bg-gray-50">
+          <button onClick={() => setPreviewOpen(true)} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 flex items-center gap-1 hover:bg-gray-50">
             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0zm-12.542 0C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
             Preview
           </button>
-          <button onClick={handlePublish} className="px-2.5 py-1.5 rounded-lg text-[10px] font-semibold bg-orange-500 text-white flex items-center gap-1 hover:bg-orange-600">
+          <button onClick={handlePublish} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-orange-500 text-white flex items-center gap-1 hover:bg-orange-600">
             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
             Publish
           </button>
           <div className="w-px h-6 bg-gray-200 dark:bg-gray-600 mx-1" />
-          <button onClick={() => navigate(templateType === 'consumer' ? '/admin/vcard-management/consumer-vcard-templates' : '/admin/vcard-management/business-vcard-templates')} className="px-2 py-1.5 rounded-lg text-[10px] font-medium text-gray-400 hover:text-gray-600">Cancel</button>
+          <button onClick={() => navigate(templateType === 'consumer' ? '/admin/vcard-management/consumer-vcard-templates' : '/admin/vcard-management/business-vcard-templates')} className="px-2 py-1.5 rounded-lg text-xs font-medium text-gray-400 hover:text-gray-600">Cancel</button>
         </div>
       </div>
 
@@ -2558,7 +2558,7 @@ export default function TemplateBuilderPage() {
         <div className="w-8 h-8 rounded-lg bg-orange-500/10 flex items-center justify-center shrink-0">
           <svg className="w-4 h-4 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
         </div>
-        <p className="text-[11px] text-orange-700 dark:text-orange-300">
+        <p className="text-xs text-orange-700 dark:text-orange-300">
           <span className="font-semibold">Share · Exchange · Redeem.</span> Sections are grouped into three core centres so your card clearly serves sharing, exchanging and redeeming. Use the <span className="font-semibold">Move to</span> dropdown on any section to place it in another centre, arrange sections within a centre with the arrows, and edit any content directly. Use <span className="font-semibold">Custom Content</span> to add blocks, then use the <span className="font-semibold">up/down carets</span> on each field or block to place content — before Name, after the profile picture, or before Social Links. In the Share Centre, press the <span className="font-semibold">+</span> button to add and customise each option.
         </p>
       </div>
@@ -2609,11 +2609,11 @@ export default function TemplateBuilderPage() {
                             onChange={e => setRenamingCentre({ id: centre.id, value: e.target.value })}
                             onBlur={commitCentreRename}
                             onKeyDown={e => { if (e.key === 'Enter') commitCentreRename(); if (e.key === 'Escape') setRenamingCentre(null) }}
-                            className="w-36 text-[11px] font-bold border border-orange-300 rounded px-1.5 py-0.5 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
+                            className="w-36 text-xs font-bold border border-orange-300 rounded px-1.5 py-0.5 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
                           />
                         ) : (
                           <>
-                            <button onClick={() => setCollapsedCentres(prev => ({ ...prev, [centre.id]: !prev[centre.id] }))} className={`text-[11px] font-bold ${accent.text} hover:underline truncate`}>
+                            <button onClick={() => setCollapsedCentres(prev => ({ ...prev, [centre.id]: !prev[centre.id] }))} className={`text-xs font-bold ${accent.text} hover:underline truncate`}>
                               {centreConfigs[centre.id]?.name ?? centre.name}
                             </button>
                             <button onClick={() => setRenamingCentre({ id: centre.id, value: centreConfigs[centre.id]?.name ?? centre.name })} title="Rename centre"
@@ -2622,17 +2622,17 @@ export default function TemplateBuilderPage() {
                             </button>
                           </>
                         )}
-                        {!centreConfigs[centre.id]?.enabled && <span className="text-[8px] px-1.5 py-0.5 rounded bg-gray-200 dark:bg-gray-600 text-gray-500 dark:text-gray-400 shrink-0">HIDDEN</span>}
+                        {!centreConfigs[centre.id]?.enabled && <span className="text-xs px-1.5 py-0.5 rounded bg-gray-200 dark:bg-gray-600 text-gray-500 dark:text-gray-400 shrink-0">HIDDEN</span>}
                       </div>
-                      <p className="text-[9px] text-gray-400 dark:text-gray-500 leading-snug truncate">{centre.desc}</p>
+                      <p className="text-xs text-gray-400 dark:text-gray-500 leading-snug truncate">{centre.desc}</p>
                     </div>
-                    <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded-full shrink-0 ${accent.bg} ${accent.text}`}>{visibleGroup.length}</span>
+                    <span className={`text-xs font-semibold px-1.5 py-0.5 rounded-full shrink-0 ${accent.bg} ${accent.text}`}>{visibleGroup.length}</span>
                     <div className="flex items-center gap-0.5 shrink-0" title="Centre title size on card">
                       <button onClick={() => setCentreFontSize(centre.id, Math.max(50, (centreConfigs[centre.id]?.fontSize ?? 170) - 10))} title="Decrease title size"
                         className="w-5 h-5 rounded flex items-center justify-center text-gray-400 hover:bg-white/40 dark:hover:bg-gray-700/40 hover:text-orange-500">
                         <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 12H4" /></svg>
                       </button>
-                      <span className="w-9 text-center text-[8px] font-semibold text-gray-500 dark:text-gray-400">{centreConfigs[centre.id]?.fontSize ?? 170}%</span>
+                      <span className="w-9 text-center text-xs font-semibold text-gray-500 dark:text-gray-400">{centreConfigs[centre.id]?.fontSize ?? 170}%</span>
                       <button onClick={() => setCentreFontSize(centre.id, Math.min(300, (centreConfigs[centre.id]?.fontSize ?? 170) + 10))} title="Increase title size"
                         className="w-5 h-5 rounded flex items-center justify-center text-gray-400 hover:bg-white/40 dark:hover:bg-gray-700/40 hover:text-orange-500">
                         <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
@@ -2668,10 +2668,10 @@ export default function TemplateBuilderPage() {
                     <div className="border-t border-blue-200/70 dark:border-blue-500/20 px-3 py-2.5 bg-white/70 dark:bg-gray-800/70">
                       <div className="flex items-center justify-between mb-2">
                         <div>
-                          <p className="text-[10px] font-semibold text-gray-700 dark:text-gray-200">Share Center options</p>
-                          <p className="text-[8px] text-gray-400">Turn an option on to add it below — then customise it.</p>
+                          <p className="text-xs font-semibold text-gray-700 dark:text-gray-200">Share Center options</p>
+                          <p className="text-xs text-gray-400">Turn an option on to add it below — then customise it.</p>
                         </div>
-                        <button onClick={() => setShareOptionsOpen(false)} className="text-[9px] font-semibold text-orange-500 hover:text-orange-600">Done</button>
+                        <button onClick={() => setShareOptionsOpen(false)} className="text-xs font-semibold text-orange-500 hover:text-orange-600">Done</button>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                         {group.map(({ s }) => {
@@ -2691,8 +2691,8 @@ export default function TemplateBuilderPage() {
                                 }}
                                 className="flex-1 min-w-0 text-left"
                               >
-                                <span className="block text-[10px] font-semibold text-gray-700 dark:text-gray-200 truncate">{s.name}</span>
-                                <span className="block text-[8px] text-gray-400 truncate">{optDef.desc}</span>
+                                <span className="block text-xs font-semibold text-gray-700 dark:text-gray-200 truncate">{s.name}</span>
+                                <span className="block text-xs text-gray-400 truncate">{optDef.desc}</span>
                               </button>
                               <Toggle
                                 on={s.enabled}
@@ -2715,23 +2715,23 @@ export default function TemplateBuilderPage() {
                         placeholder="Password (leave empty to remove)"
                         value={centreConfigs[centre.id]?.password ?? ''}
                         onChange={e => updateCentreConfig(centre.id, { password: e.target.value })}
-                        className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-[10px] bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
+                        className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
                       />
                       <input
                         type="text"
                         placeholder="Hint (optional)"
                         value={centreConfigs[centre.id]?.hint ?? ''}
                         onChange={e => updateCentreConfig(centre.id, { hint: e.target.value })}
-                        className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-[10px] bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
+                        className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
                       />
                       <input
                         type="text"
                         placeholder="Locked message (optional)"
                         value={centreConfigs[centre.id]?.lockedMessage ?? ''}
                         onChange={e => updateCentreConfig(centre.id, { lockedMessage: e.target.value })}
-                        className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-[10px] bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
+                        className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
                       />
-                      <button onClick={() => setCentrePasswordEditor(null)} className="w-full px-2 py-1 rounded-lg bg-orange-500 text-white text-[9px] font-semibold hover:bg-orange-600">
+                      <button onClick={() => setCentrePasswordEditor(null)} className="w-full px-2 py-1 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600">
                         Done
                       </button>
                     </div>
@@ -2742,7 +2742,7 @@ export default function TemplateBuilderPage() {
                     const cc = centreConfigs[centre.id]
                     if (!cc) return null
                     const set = (patch: Partial<CentreConfig>) => updateCentreConfig(centre.id, patch)
-                    const inputCls = 'w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-[10px] bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40'
+                    const inputCls = 'w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40'
                     const MODES: { id: CentreContentMode; label: string; desc: string }[] = [
                       { id: 'items', label: centre.id === 'redeem' ? 'Rewards & Redeem links' : centre.id === 'exchange' ? 'Products & Exchange links' : 'Items', desc: centre.id === 'redeem' ? 'Rewards with a Redeem button that links where customers redeem.' : centre.id === 'exchange' ? 'Products with an Exchange button that links where customers trade.' : 'Cards with a link' },
                       { id: 'webhook', label: 'Webhook', desc: 'Pull live content from another platform via webhook.' },
@@ -2752,8 +2752,8 @@ export default function TemplateBuilderPage() {
                     return (
                       <div className="px-3 pb-3 space-y-2.5">
                         <div className="flex items-center justify-between">
-                          <p className="text-[10px] font-semibold text-gray-700 dark:text-gray-200">Centre content</p>
-                          <button onClick={() => setCentreContentEditor(null)} className="text-[9px] font-semibold text-orange-500 hover:text-orange-600">Done</button>
+                          <p className="text-xs font-semibold text-gray-700 dark:text-gray-200">Centre content</p>
+                          <button onClick={() => setCentreContentEditor(null)} className="text-xs font-semibold text-orange-500 hover:text-orange-600">Done</button>
                         </div>
                         {/* Mode selector */}
                         <div className="grid grid-cols-1 gap-1.5">
@@ -2764,8 +2764,8 @@ export default function TemplateBuilderPage() {
                                 className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-left transition-colors ${active ? 'border-orange-400 bg-orange-50 dark:bg-orange-500/10' : 'border-gray-200 dark:border-gray-600 hover:border-orange-300'}`}>
                                 <span className={`w-2 h-2 rounded-full shrink-0 ${active ? 'bg-orange-500' : 'bg-gray-300 dark:bg-gray-600'}`} />
                                 <span className="flex-1 min-w-0">
-                                  <span className={`block text-[10px] font-semibold ${active ? 'text-orange-700 dark:text-orange-300' : 'text-gray-700 dark:text-gray-200'}`}>{m.label}</span>
-                                  <span className="block text-[8px] text-gray-400 leading-tight">{m.desc}</span>
+                                  <span className={`block text-xs font-semibold ${active ? 'text-orange-700 dark:text-orange-300' : 'text-gray-700 dark:text-gray-200'}`}>{m.label}</span>
+                                  <span className="block text-xs text-gray-400 leading-tight">{m.desc}</span>
                                 </span>
                               </button>
                             )
@@ -2774,7 +2774,7 @@ export default function TemplateBuilderPage() {
 
                         {/* Content title */}
                         <div>
-                          <label className="block text-[9px] font-medium text-gray-500 dark:text-gray-400 mb-1">Content title</label>
+                          <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Content title</label>
                           <input type="text" value={cc.contentTitle} onChange={e => set({ contentTitle: e.target.value })} placeholder={centre.id === 'redeem' ? 'Redeem your rewards' : centre.id === 'exchange' ? 'What we exchange' : 'Featured content'} className={inputCls} />
                         </div>
 
@@ -2786,9 +2786,9 @@ export default function TemplateBuilderPage() {
                         {/* Webhook mode */}
                         {cc.contentMode === 'webhook' && (
                           <div className="space-y-1.5">
-                            <label className="block text-[9px] font-medium text-gray-500 dark:text-gray-400">Webhook URL</label>
+                            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400">Webhook URL</label>
                             <input type="text" value={cc.webhookUrl} onChange={e => set({ webhookUrl: e.target.value })} placeholder="https://api.example.com/rewards/webhook" className={inputCls} />
-                            <p className="text-[8px] text-gray-400 leading-snug">The card pulls live content from this endpoint. {centre.id === 'redeem' ? 'Rewards' : 'Products'} shown will update automatically.</p>
+                            <p className="text-xs text-gray-400 leading-snug">The card pulls live content from this endpoint. {centre.id === 'redeem' ? 'Rewards' : 'Products'} shown will update automatically.</p>
                           </div>
                         )}
 
@@ -2796,16 +2796,16 @@ export default function TemplateBuilderPage() {
                         {cc.contentMode === 'link' && (
                           <div className="space-y-1.5">
                             <div>
-                              <label className="block text-[9px] font-medium text-gray-500 dark:text-gray-400 mb-1">Description</label>
+                              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Description</label>
                               <textarea rows={2} value={cc.description} onChange={e => set({ description: e.target.value })} placeholder={centre.id === 'redeem' ? 'Redeem cashback, loyalty points, gift cards and more…' : 'Exchange vouchers, coupons, offers and products…'} className={`${inputCls} resize-none`} />
                             </div>
                             <div className="grid grid-cols-2 gap-1.5">
                               <div>
-                                <label className="block text-[9px] font-medium text-gray-500 dark:text-gray-400 mb-1">Link label</label>
+                                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Link label</label>
                                 <input type="text" value={cc.linkLabel} onChange={e => set({ linkLabel: e.target.value })} placeholder={centre.id === 'redeem' ? 'Redeem now' : 'Start exchanging'} className={inputCls} />
                               </div>
                               <div>
-                                <label className="block text-[9px] font-medium text-gray-500 dark:text-gray-400 mb-1">Link URL</label>
+                                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Link URL</label>
                                 <input type="text" value={cc.linkUrl} onChange={e => set({ linkUrl: e.target.value })} placeholder="https://mcom.example/redeem" className={inputCls} />
                               </div>
                             </div>
@@ -2815,18 +2815,18 @@ export default function TemplateBuilderPage() {
                         {/* Integration mode — coming soon, toggle off by default */}
                         {cc.contentMode === 'integration' && (
                           <div className="space-y-1.5">
-                            <label className="block text-[9px] font-medium text-gray-500 dark:text-gray-400">Platform</label>
+                            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400">Platform</label>
                             <select value={cc.integrationPlatform} onChange={e => set({ integrationPlatform: e.target.value })} className={inputCls}>
                               {['', 'MCOM Rewards', 'MCOM Mall', 'MCOM Pay', 'Partner System'].map(o => <option key={o} value={o}>{o || 'Choose platform…'}</option>)}
                             </select>
                             <div className="flex items-center justify-between bg-gray-50 dark:bg-gray-700/30 rounded-lg px-3 py-2">
                               <div>
-                                <p className="text-[10px] font-semibold text-gray-700 dark:text-gray-200">Enable integration</p>
-                                <p className="text-[8px] text-gray-400">Off by default — coming soon</p>
+                                <p className="text-xs font-semibold text-gray-700 dark:text-gray-200">Enable integration</p>
+                                <p className="text-xs text-gray-400">Off by default — coming soon</p>
                               </div>
                               <Toggle on={cc.integrationEnabled} onClick={() => set({ integrationEnabled: !cc.integrationEnabled })} />
                             </div>
-                            <p className="text-[8px] text-gray-400 leading-snug">While off, this centre will still show a “Coming soon” placeholder so it is never empty.</p>
+                            <p className="text-xs text-gray-400 leading-snug">While off, this centre will still show a “Coming soon” placeholder so it is never empty.</p>
                           </div>
                         )}
                       </div>
@@ -2837,8 +2837,8 @@ export default function TemplateBuilderPage() {
                   <div className="p-2.5 space-y-2">
                     {!collapsedCentres[centre.id] && centre.id === 'share' && visibleGroup.length === 0 && (
                       <div className="rounded-xl border border-dashed border-blue-200 dark:border-blue-500/30 px-3 py-4 text-center">
-                        <p className="text-[10px] font-semibold text-gray-600 dark:text-gray-300">No Share Center options yet</p>
-                        <p className="text-[9px] text-gray-400 mt-0.5">Click the + button above to add social icons, contact cards, a QR code, appointments and more.</p>
+                        <p className="text-xs font-semibold text-gray-600 dark:text-gray-300">No Share Center options yet</p>
+                        <p className="text-xs text-gray-400 mt-0.5">Click the + button above to add social icons, contact cards, a QR code, appointments and more.</p>
                       </div>
                     )}
                     {!collapsedCentres[centre.id] && visibleGroup.map(({ s, idx }, groupIndex) => {
@@ -2873,9 +2873,9 @@ export default function TemplateBuilderPage() {
                                     </button>
                                   </>
                                 )}
-                                {!section.enabled && <span className="text-[8px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-400 shrink-0">HIDDEN</span>}
+                                {!section.enabled && <span className="text-xs px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-400 shrink-0">HIDDEN</span>}
                               </div>
-                              <p className="text-[9px] text-gray-400 truncate">{def.desc}</p>
+                              <p className="text-xs text-gray-400 truncate">{def.desc}</p>
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
                               <button onClick={() => moveSection(index, -1)} disabled={groupIndex === 0} title="Move up"
@@ -2894,7 +2894,7 @@ export default function TemplateBuilderPage() {
                                 value={section.centre ?? 'other'}
                                 onChange={e => setSectionCentre(section.uid, e.target.value)}
                                 title="Move section to another centre"
-                                className="max-w-[64px] h-6 rounded-md border border-gray-200 dark:border-gray-600 text-[8px] px-1 bg-white dark:bg-gray-700 text-gray-500 dark:text-gray-400 focus:outline-none focus:ring-1 focus:ring-orange-500/40"
+                                className="max-w-[64px] h-6 rounded-md border border-gray-200 dark:border-gray-600 text-xs px-1 bg-white dark:bg-gray-700 text-gray-500 dark:text-gray-400 focus:outline-none focus:ring-1 focus:ring-orange-500/40"
                               >
                                 {CENTRES.map(c => <option key={c.id} value={c.id}>{CENTRE_SHORT[c.id]}</option>)}
                               </select>
@@ -2934,18 +2934,18 @@ export default function TemplateBuilderPage() {
                                     return (
                                       <div key={field.key}>
                                         <div className="flex items-center justify-between mb-1.5">
-                                          <label className="text-[10px] font-medium text-gray-500 dark:text-gray-400">{field.label}</label>
+                                          <label className="text-xs font-medium text-gray-500 dark:text-gray-400">{field.label}</label>
                                           <div className="flex items-center gap-1.5">
                                             {controls}
                                             {field.key === 'images' && (
                                               <button onClick={() => startMultiUpload(section.uid, field.key)} title="Pick multiple images from file manager"
-                                                className="text-[9px] font-semibold px-2 py-1 rounded-md bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 hover:bg-emerald-100 flex items-center gap-1">
+                                                className="text-xs font-semibold px-2 py-1 rounded-md bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 hover:bg-emerald-100 flex items-center gap-1">
                                                 <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" /></svg>
                                                 Upload images
                                               </button>
                                             )}
                                             <button onClick={() => addItem(section.uid, field.key)}
-                                              className="text-[9px] font-semibold px-2 py-1 rounded-md bg-orange-50 dark:bg-orange-500/10 text-orange-600 hover:bg-orange-100 flex items-center gap-1">
+                                              className="text-xs font-semibold px-2 py-1 rounded-md bg-orange-50 dark:bg-orange-500/10 text-orange-600 hover:bg-orange-100 flex items-center gap-1">
                                               <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
                                               Add {field.itemLabel ?? 'item'}
                                             </button>
@@ -2955,7 +2955,7 @@ export default function TemplateBuilderPage() {
                                           {items.map((item, itemIndex) => (
                                             <div key={itemIndex} className="border border-gray-100 dark:border-gray-700 rounded-lg p-2.5">
                                               <div className="flex items-center justify-between mb-2">
-                                                <span className="text-[9px] font-semibold text-gray-400 uppercase tracking-wide">{field.itemLabel ?? 'Item'} {itemIndex + 1}</span>
+                                                <span className="text-xs font-semibold text-gray-400 uppercase tracking-wide">{field.itemLabel ?? 'Item'} {itemIndex + 1}</span>
                                                 <div className="flex items-center gap-1">
                                                   <button onClick={() => moveItem(section.uid, field.key, itemIndex, -1)} disabled={itemIndex === 0}
                                                     className="w-5 h-5 rounded flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-30">
@@ -2981,12 +2981,12 @@ export default function TemplateBuilderPage() {
                                                     <div key={ifd.key} className={ifd.type === 'textarea' || ifd.type === 'image' ? 'col-span-2' : ''}>
                                                       {ifd.type === 'toggle' ? (
                                                         <div className="flex items-center justify-between bg-gray-50 dark:bg-gray-700/50 rounded-lg px-3 py-2">
-                                                          <span className="text-[10px] font-medium text-gray-500 dark:text-gray-400">{ifd.label}</span>
+                                                          <span className="text-xs font-medium text-gray-500 dark:text-gray-400">{ifd.label}</span>
                                                           <Toggle on={item[ifd.key] === 'true'} onClick={() => updateItem(section.uid, field.key, itemIndex, ifd.key, item[ifd.key] === 'true' ? '' : 'true')} />
                                                         </div>
                                                       ) : isSocial && ifd.key === 'platform' ? (
                                                         <div>
-                                                          <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">{ifd.label}</label>
+                                                          <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{ifd.label}</label>
                                                           <SearchableSelect
                                                             value={item.platform ?? ''}
                                                             options={ifd.options ?? SOCIAL_PLATFORM_NAMES}
@@ -3004,7 +3004,7 @@ export default function TemplateBuilderPage() {
                                                             placeholder={isSocial && ifd.key === 'url' ? `https://${SOCIAL_PLATFORMS.find(p => p.name === item.platform)?.domains[0] ?? 'example.com'}/username` : ifd.placeholder}
                                                             onChange={v => updateItem(section.uid, field.key, itemIndex, ifd.key, v)}
                                                           />
-                                                          {urlError && <p className="text-[8px] text-red-500 mt-0.5">{urlError}</p>}
+                                                          {urlError && <p className="text-xs text-red-500 mt-0.5">{urlError}</p>}
                                                         </div>
                                                       )}
                                                     </div>
@@ -3014,7 +3014,7 @@ export default function TemplateBuilderPage() {
                                             </div>
                                           ))}
                                           {items.length === 0 && (
-                                            <button onClick={() => addItem(section.uid, field.key)} className="w-full border border-dashed border-gray-200 dark:border-gray-600 rounded-lg py-2 text-[10px] text-gray-400 hover:text-orange-500 hover:border-orange-300">
+                                            <button onClick={() => addItem(section.uid, field.key)} className="w-full border border-dashed border-gray-200 dark:border-gray-600 rounded-lg py-2 text-xs text-gray-400 hover:text-orange-500 hover:border-orange-300">
                                               + Add {field.itemLabel ?? 'item'}
                                             </button>
                                           )}
@@ -3083,17 +3083,17 @@ export default function TemplateBuilderPage() {
                               <div className="border-t border-dashed border-gray-200 dark:border-gray-600 pt-3">
                                 <div className="flex items-center justify-between mb-2">
                                   <div>
-                                    <label className="text-[10px] font-semibold text-gray-600 dark:text-gray-300">Custom Content</label>
-                                    <p className="text-[8px] text-gray-400">Add any block, then use its up/down carets to place it between fields.</p>
+                                    <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">Custom Content</label>
+                                    <p className="text-xs text-gray-400">Add any block, then use its up/down carets to place it between fields.</p>
                                   </div>
-                                  <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600">{section.blocks.length}</span>
+                                  <span className="text-xs font-semibold px-1.5 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600">{section.blocks.length}</span>
                                 </div>
 
                                 {/* Block palette */}
                                 <div className="flex flex-wrap gap-1.5 mb-3">
                                   {CUSTOM_BLOCK_DEFS.map(def => (
                                     <button key={def.type} title={def.desc} onClick={() => addCustomBlock(section.uid, def.type)}
-                                      className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-[9px] font-medium text-gray-600 dark:text-gray-300 hover:border-orange-300 hover:text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-500/10 transition-colors">
+                                      className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:border-orange-300 hover:text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-500/10 transition-colors">
                                       <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={def.icon} /></svg>
                                       {def.name}
                                     </button>
@@ -3114,7 +3114,7 @@ export default function TemplateBuilderPage() {
                                             <div className="w-6 h-6 rounded bg-orange-100 dark:bg-orange-500/10 text-orange-500 flex items-center justify-center shrink-0">
                                               <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={bdef.icon} /></svg>
                                             </div>
-                                            <span className="text-[10px] font-semibold text-gray-700 dark:text-gray-200 flex-1">{bdef.name}</span>
+                                            <span className="text-xs font-semibold text-gray-700 dark:text-gray-200 flex-1">{bdef.name}</span>
                                             <div className="flex items-center gap-1 shrink-0">
                                               <button onClick={() => moveCustomBlock(section.uid, block.id, -1)} disabled={orderIndex <= 0} title="Move up"
                                                 className="w-5 h-5 rounded flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-orange-500 disabled:opacity-30 disabled:pointer-events-none">
@@ -3138,14 +3138,14 @@ export default function TemplateBuilderPage() {
                                                 <div key={f.key} className={f.type === 'textarea' || f.type === 'image' ? 'col-span-2' : ''}>
                                                   {f.type === 'toggle' ? (
                                                     <div className="flex items-center justify-between bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-lg px-3 py-2">
-                                                      <span className="text-[10px] font-medium text-gray-500 dark:text-gray-400">{f.label}</span>
+                                                      <span className="text-xs font-medium text-gray-500 dark:text-gray-400">{f.label}</span>
                                                       <Toggle on={block.values[f.key] === 'true'} onClick={() => updateCustomBlock(section.uid, block.id, { values: { ...block.values, [f.key]: block.values[f.key] === 'true' ? '' : 'true' } })} />
                                                     </div>
                                                   ) : f.type === 'select' ? (
                                                     <div>
-                                                      <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">{f.label}</label>
+                                                      <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{f.label}</label>
                                                       <select value={block.values[f.key] ?? f.options?.[0] ?? ''} onChange={e => updateCustomBlock(section.uid, block.id, { values: { ...block.values, [f.key]: e.target.value } })}
-                                                        className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-[10px] bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40">
+                                                        className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40">
                                                         {f.options?.map(o => <option key={o} value={o}>{o}</option>)}
                                                       </select>
                                                     </div>
@@ -3161,9 +3161,9 @@ export default function TemplateBuilderPage() {
                                             {bdef.hasOptions && (
                                               <div className="border-t border-gray-100 dark:border-gray-700 pt-2">
                                                 <div className="flex items-center justify-between mb-1.5">
-                                                  <label className="text-[10px] font-medium text-gray-500 dark:text-gray-400">Answer options</label>
+                                                  <label className="text-xs font-medium text-gray-500 dark:text-gray-400">Answer options</label>
                                                   <button onClick={() => updateCustomBlock(section.uid, block.id, { options: [...block.options, `Option ${block.options.length + 1}`] })}
-                                                    className="text-[9px] font-semibold px-2 py-1 rounded-md bg-orange-50 dark:bg-orange-500/10 text-orange-600 hover:bg-orange-100 flex items-center gap-1">
+                                                    className="text-xs font-semibold px-2 py-1 rounded-md bg-orange-50 dark:bg-orange-500/10 text-orange-600 hover:bg-orange-100 flex items-center gap-1">
                                                     <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
                                                     Add option
                                                   </button>
@@ -3176,7 +3176,7 @@ export default function TemplateBuilderPage() {
                                                         const options = block.options.map((o, i) => (i === oi ? e.target.value : o))
                                                         updateCustomBlock(section.uid, block.id, { options })
                                                       }}
-                                                        className="flex-1 border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-[10px] bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
+                                                        className="flex-1 border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
                                                       <button onClick={() => updateCustomBlock(section.uid, block.id, { options: block.options.filter((_, i) => i !== oi) })}
                                                         className="w-5 h-5 rounded flex items-center justify-center text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 shrink-0">
                                                         <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
@@ -3190,7 +3190,7 @@ export default function TemplateBuilderPage() {
                                             {/* File upload formats */}
                                             {bdef.hasFormats && (
                                               <div className="border-t border-gray-100 dark:border-gray-700 pt-2">
-                                                <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1.5">Accepted file formats</label>
+                                                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1.5">Accepted file formats</label>
                                                 <div className="flex flex-wrap gap-1.5">
                                                   {UPLOAD_FORMATS.map(fmt => {
                                                     const active = block.formats.includes(fmt)
@@ -3199,7 +3199,7 @@ export default function TemplateBuilderPage() {
                                                         const formats = active ? block.formats.filter(f => f !== fmt) : [...block.formats, fmt]
                                                         updateCustomBlock(section.uid, block.id, { formats })
                                                       }}
-                                                        className={`px-2 py-1 rounded-md text-[9px] font-medium transition-colors ${active ? 'bg-orange-500 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-600'}`}>
+                                                        className={`px-2 py-1 rounded-md text-xs font-medium transition-colors ${active ? 'bg-orange-500 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-600'}`}>
                                                         {fmt}
                                                       </button>
                                                     )
@@ -3231,10 +3231,10 @@ export default function TemplateBuilderPage() {
               <div className="p-3 border-b border-gray-100 dark:border-gray-700 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <h4 className="text-xs font-semibold text-gray-700 dark:text-gray-300">Live Preview</h4>
-                  <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-500">Auto-updates</span>
+                  <span className="text-xs px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-500">Auto-updates</span>
                 </div>
-                <p className="text-[10px] text-gray-400 mt-0.5">Click any component to adjust its font size.</p>
-                <button onClick={() => setShowPreview(!showPreview)} className="text-[9px] text-gray-400 hover:text-gray-600">
+                <p className="text-xs text-gray-400 mt-0.5">Click any component to adjust its font size.</p>
+                <button onClick={() => setShowPreview(!showPreview)} className="text-xs text-gray-400 hover:text-gray-600">
                   {showPreview ? 'Hide' : 'Show'}
                 </button>
               </div>
@@ -3244,7 +3244,7 @@ export default function TemplateBuilderPage() {
                 </div>
               )}
               {!showPreview && (
-                <div className="p-8 text-center text-[11px] text-gray-400">Preview hidden</div>
+                <div className="p-8 text-center text-xs text-gray-400">Preview hidden</div>
               )}
             </div>
           </div>
@@ -3258,12 +3258,12 @@ export default function TemplateBuilderPage() {
             <div className="p-3 border-b border-gray-100 dark:border-gray-700 flex items-center justify-between">
               <div>
                 <h4 className="text-xs font-semibold text-gray-800 dark:text-white">Device Preview</h4>
-                <p className="text-[10px] text-gray-400">See how the card looks on any screen.</p>
+                <p className="text-xs text-gray-400">See how the card looks on any screen.</p>
               </div>
               <div className="flex gap-1.5">
                 {([['phone', 'Phone'], ['tablet', 'Tablet'], ['desktop', 'Desktop']] as const).map(([id, label]) => (
                   <button key={id} onClick={() => setPreviewDevice(id)}
-                    className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold ${previewDevice === id ? 'bg-orange-500 text-white' : 'bg-gray-50 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100'}`}>{label}</button>
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold ${previewDevice === id ? 'bg-orange-500 text-white' : 'bg-gray-50 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100'}`}>{label}</button>
                 ))}
               </div>
             </div>
@@ -3275,7 +3275,7 @@ export default function TemplateBuilderPage() {
                 heightClass={previewDevice === 'phone' ? 'h-[540px]' : previewDevice === 'tablet' ? 'h-[580px]' : 'h-[620px]'}
               />
             </div>
-            <p className="text-center text-[9px] text-gray-400 pb-4 -mt-2">
+            <p className="text-center text-xs text-gray-400 pb-4 -mt-2">
               Hover the preview to scroll through the whole card · click to pause · it stays paused until you hover
             </p>
           </div>
@@ -3292,7 +3292,7 @@ export default function TemplateBuilderPage() {
                 ].map(t => (
                   <button key={t.name} onClick={() => toast(t.pass ? `${t.name}: passed` : `${t.name}: needs attention`)}
                     className="w-full flex items-center justify-between px-3 py-2 rounded-lg border border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/30">
-                    <span className="text-[11px] font-medium text-gray-700 dark:text-gray-200">{t.name}</span>
+                    <span className="text-xs font-medium text-gray-700 dark:text-gray-200">{t.name}</span>
                     <span className={`w-5 h-5 rounded-full flex items-center justify-center ${t.pass ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-600' : 'bg-red-50 dark:bg-red-500/10 text-red-500'}`}>
                       {t.pass ? <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg> : <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M6 18L18 6M6 6l12 12" /></svg>}
                     </span>
@@ -3302,8 +3302,8 @@ export default function TemplateBuilderPage() {
             </div>
             <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
               <h4 className="text-xs font-semibold text-gray-800 dark:text-white mb-2">Test Result</h4>
-              <p className="text-[10px] text-gray-400 leading-relaxed">4 of 5 tests passed. The appointment widget needs the booking URL set before publishing.</p>
-              <button onClick={() => setActiveStep('content')} className="mt-3 w-full px-3 py-1.5 rounded-lg bg-orange-500 text-white text-[10px] font-semibold hover:bg-orange-600">Fix in Content</button>
+              <p className="text-xs text-gray-400 leading-relaxed">4 of 5 tests passed. The appointment widget needs the booking URL set before publishing.</p>
+              <button onClick={() => setActiveStep('content')} className="mt-3 w-full px-3 py-1.5 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600">Fix in Content</button>
             </div>
           </div>
         </div>
@@ -3317,9 +3317,9 @@ export default function TemplateBuilderPage() {
               <div className="flex items-center justify-between mb-3">
                 <div>
                   <h4 className="text-xs font-semibold text-gray-800 dark:text-white">Attach to Membership</h4>
-                  <p className="text-[10px] text-gray-400">These memberships get this template by default. Click a tier to select the whole group, or pick individual levels.</p>
+                  <p className="text-xs text-gray-400">These memberships get this template by default. Click a tier to select the whole group, or pick individual levels.</p>
                 </div>
-                <span className="text-[9px] font-semibold px-2 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600">{assignMemberships.length} selected</span>
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600">{assignMemberships.length} selected</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {MEMBERSHIP_TIERS.map(tier => {
@@ -3332,7 +3332,7 @@ export default function TemplateBuilderPage() {
                         <span className="flex items-center gap-2 min-w-0">
                           <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${tier.dot}`} />
                           <span className="text-[12px] font-bold text-gray-800 dark:text-white">{tier.name}</span>
-                          <span className="text-[9px] text-gray-400 shrink-0">{onCount}/{tier.variants.length}</span>
+                          <span className="text-xs text-gray-400 shrink-0">{onCount}/{tier.variants.length}</span>
                         </span>
                         <span className={`w-[18px] h-[18px] rounded border-2 flex items-center justify-center transition-colors ${allOn ? 'bg-orange-500 border-orange-500' : someOn ? 'border-orange-400 bg-orange-100 dark:bg-orange-500/20' : 'border-gray-300 dark:border-gray-600'}`}>
                           {allOn && <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>}
@@ -3344,7 +3344,7 @@ export default function TemplateBuilderPage() {
                           const on = assignMemberships.includes(v)
                           return (
                             <button key={v} onClick={() => toggleMembership(v)}
-                              className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold border transition-colors ${on ? 'bg-orange-500 text-white border-orange-500' : `${tier.chip} border-transparent hover:border-orange-300`}`}>
+                              className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${on ? 'bg-orange-500 text-white border-orange-500' : `${tier.chip} border-transparent hover:border-orange-300`}`}>
                               {v}
                             </button>
                           )
@@ -3357,7 +3357,7 @@ export default function TemplateBuilderPage() {
                   <span className="w-2.5 h-2.5 rounded-full bg-purple-400 shrink-0" />
                   <span className="text-[12px] font-bold text-gray-800 dark:text-white">Partner</span>
                   <button onClick={() => toggleMembership('Partner')}
-                    className={`ml-auto px-2.5 py-1 rounded-lg text-[10px] font-semibold border transition-colors ${assignMemberships.includes('Partner') ? 'bg-orange-500 text-white border-orange-500' : 'bg-purple-50 dark:bg-purple-500/10 text-purple-700 dark:text-purple-300 border-transparent hover:border-orange-300'}`}>
+                    className={`ml-auto px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${assignMemberships.includes('Partner') ? 'bg-orange-500 text-white border-orange-500' : 'bg-purple-50 dark:bg-purple-500/10 text-purple-700 dark:text-purple-300 border-transparent hover:border-orange-300'}`}>
                     Partner
                   </button>
                 </div>
@@ -3366,13 +3366,13 @@ export default function TemplateBuilderPage() {
           </div>
           <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4 h-fit">
             <h4 className="text-xs font-semibold text-gray-800 dark:text-white mb-3">Assignment Summary</h4>
-            <div className="space-y-2 text-[10px]">
+            <div className="space-y-2 text-xs">
               <div className="flex justify-between py-1 border-b border-gray-50 dark:border-gray-700"><span className="text-gray-400">Memberships</span><span className="font-medium text-gray-700 dark:text-gray-200">{assignMemberships.length}</span></div>
               <div className="flex justify-between py-1 border-b border-gray-50 dark:border-gray-700"><span className="text-gray-400">Businesses affected</span><span className="font-medium text-gray-700 dark:text-gray-200">1,204</span></div>
               <div className="flex justify-between py-1 border-b border-gray-50 dark:border-gray-700"><span className="text-gray-400">Consumers affected</span><span className="font-medium text-gray-700 dark:text-gray-200">3,418</span></div>
               <div className="flex justify-between py-1"><span className="text-gray-400">Default for new</span><span className="font-medium text-gray-700 dark:text-gray-200">Gold, Platinum</span></div>
             </div>
-            <button onClick={() => toast.success('Assignment saved — applies when published')} className="mt-4 w-full px-3 py-2 rounded-lg bg-orange-500 text-white text-[10px] font-semibold hover:bg-orange-600">Save Assignment</button>
+            <button onClick={() => toast.success('Assignment saved — applies when published')} className="mt-4 w-full px-3 py-2 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600">Save Assignment</button>
           </div>
         </div>
       )}
@@ -3389,7 +3389,7 @@ export default function TemplateBuilderPage() {
             <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-700">
               <div>
                 <h4 className="text-xs font-semibold text-gray-800 dark:text-white">Auto-Scroll Preview</h4>
-                <p className="text-[10px] text-gray-400">Scans through the whole card — hover to scroll (desktop), tap to scroll or pause (mobile)</p>
+                <p className="text-xs text-gray-400">Scans through the whole card — hover to scroll (desktop), tap to scroll or pause (mobile)</p>
               </div>
               <button onClick={() => setPreviewOpen(false)} className="w-7 h-7 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
@@ -3414,7 +3414,7 @@ export default function TemplateBuilderPage() {
 function PreviewCustomBlocks({ blocks, fontSize, variant = 'inline' }: { blocks: CustomBlock[]; fontSize?: number; variant?: 'inline' | 'standalone' }) {
   if (blocks.length === 0) return null
   const scale = (fontSize ?? 100) / 100
-  const ts = (px: number) => `${Math.round(px * scale)}px`
+  const ts = (px: number) => `${Math.max(12, Math.round(px * scale))}px`
   return (
     <div className={variant === 'standalone' ? 'space-y-1.5' : 'mt-2 pt-2 border-t border-dashed border-gray-200 dark:border-gray-600 space-y-1.5'}>
       {blocks.map(block => {
@@ -3560,8 +3560,8 @@ function SectionLockGate({ section, protection }: {
       <div className="w-9 h-9 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto mb-2">
         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
       </div>
-      <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">{section.name}</p>
-      <p className="text-[9px] text-gray-400 mt-0.5 mb-3">{protection.hint || 'Enter the 6-digit PIN to view this section'}</p>
+      <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">{section.name}</p>
+      <p className="text-xs text-gray-400 mt-0.5 mb-3">{protection.hint || 'Enter the 6-digit PIN to view this section'}</p>
 
       <div className="flex justify-center gap-1.5 mb-3">
         {Array.from({ length: 6 }, (_, i) => (
@@ -3591,9 +3591,9 @@ function SectionLockGate({ section, protection }: {
         className="w-28 mx-auto block text-center border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-1.5 text-xs bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-400"
       />
 
-      {error && <p className="text-[9px] text-red-500 mt-2">Incorrect PIN — try again</p>}
+      {error && <p className="text-xs text-red-500 mt-2">Incorrect PIN — try again</p>}
 
-      <button onClick={submit} className="mt-3 px-4 py-1.5 rounded-lg bg-amber-500 text-white text-[10px] font-semibold hover:bg-amber-600 transition-colors">
+      <button onClick={submit} className="mt-3 px-4 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-semibold hover:bg-amber-600 transition-colors">
         Unlock Section
       </button>
     </div>
@@ -3615,7 +3615,7 @@ export function VCardPhoneContent({ sections, centres, interactive, selected, on
   const profile = sections.find(s => s.schemaId === 'profile' && s.enabled)
   const countdown = sections.find(s => s.schemaId === 'countdown' && s.enabled)
   const profileScale = (profile?.fontSize ?? 100) / 100
-  const profileTs = (px: number) => `${Math.round(px * profileScale)}px`
+  const profileTs = (px: number) => `${Math.max(12, Math.round(px * profileScale))}px`
   const profileName = fillPlaceholders(profile?.values.name)
   const profileDesignation = fillPlaceholders(profile?.values.designation)
   const profileDescription = fillPlaceholders(profile?.values.description)
@@ -3689,7 +3689,7 @@ export function VCardPhoneContent({ sections, centres, interactive, selected, on
                 key={t.id}
                 onClick={(e) => jumpToCentre(e, t.id)}
                 title={`Jump to ${t.label.toLowerCase()} content`}
-                className={`flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg text-[10px] font-bold transition-colors active:scale-[0.97] ${t.cls}`}
+                className={`flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg text-xs font-bold transition-colors active:scale-[0.97] ${t.cls}`}
               >
                 <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={t.icon} /></svg>
                 {t.label}
@@ -3798,7 +3798,7 @@ export function VCardPhoneContent({ sections, centres, interactive, selected, on
           if (groupSections.length === 0 && !hasCentreContent) return null
           const locked = !!cfg?.password
           const titleScale = (cfg?.fontSize ?? 170) / 100
-          const titleTs = (px: number) => '' + Math.round(px * titleScale) + 'px'
+          const titleTs = (px: number) => '' + Math.max(12, Math.round(px * titleScale)) + 'px'
           return (
             <div key={centreId} id={`${idPrefix}-${centreId}`} className="space-y-3 scroll-mt-12">
               {cfg?.showTitle && (
@@ -3810,7 +3810,7 @@ export function VCardPhoneContent({ sections, centres, interactive, selected, on
                     {cfg.name}
                   </p>
                   {locked && (
-                    <span className="text-[7px] px-1.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/10 text-amber-600 font-semibold shrink-0">Locked</span>
+                    <span className="text-xs px-1.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/10 text-amber-600 font-semibold shrink-0">Locked</span>
                   )}
                 </div>
               )}
@@ -3879,8 +3879,8 @@ function DesignVCardPreview({ sections, centres, selected, onSelect, onFontSizeC
       {sel ? (
         <div className="mb-3 rounded-xl border border-orange-200 dark:border-orange-500/30 bg-orange-50/60 dark:bg-orange-500/5 px-3 py-2.5 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold text-gray-800 dark:text-white truncate">{sel.name}</p>
-            <p className="text-[9px] text-gray-400">Font size · applies to all text in this section</p>
+            <p className="text-xs font-semibold text-gray-800 dark:text-white truncate">{sel.name}</p>
+            <p className="text-xs text-gray-400">Font size · applies to all text in this section</p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <button onClick={() => adjust(-FONT_STEP)} disabled={fontSize <= FONT_MIN}
@@ -3893,13 +3893,13 @@ function DesignVCardPreview({ sections, centres, selected, onSelect, onFontSizeC
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
             </button>
             <button onClick={() => onFontSizeChange(sel.uid, 100)} disabled={fontSize === 100}
-              className="ml-1 px-2 py-1 rounded-lg text-[9px] font-semibold text-orange-600 border border-orange-200 dark:border-orange-500/40 hover:bg-orange-100 dark:hover:bg-orange-500/10 disabled:opacity-40">
+              className="ml-1 px-2 py-1 rounded-lg text-xs font-semibold text-orange-600 border border-orange-200 dark:border-orange-500/40 hover:bg-orange-100 dark:hover:bg-orange-500/10 disabled:opacity-40">
               Reset
             </button>
           </div>
         </div>
       ) : (
-        <div className="mb-3 rounded-xl border border-dashed border-gray-200 dark:border-gray-600 px-3 py-2.5 flex items-center gap-2 text-[10px] text-gray-400">
+        <div className="mb-3 rounded-xl border border-dashed border-gray-200 dark:border-gray-600 px-3 py-2.5 flex items-center gap-2 text-xs text-gray-400">
           <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
           Click any component on the phone preview to select it and adjust its font size.
         </div>
@@ -3909,7 +3909,7 @@ function DesignVCardPreview({ sections, centres, selected, onSelect, onFontSizeC
           <VCardPhoneContent sections={sections} centres={centres} interactive selected={selected} onSelect={onSelect} />
         </div>
       </div>
-      <p className="text-center text-[9px] text-gray-400 dark:text-gray-500 mt-2">
+      <p className="text-center text-xs text-gray-400 dark:text-gray-500 mt-2">
         Click a component to select it · use the stepper to increase or decrease its font size · size saves with the template.
       </p>
     </div>
@@ -3921,9 +3921,19 @@ function DesignVCardPreview({ sections, centres, selected, onSelect, onFontSizeC
 /*  webhook placeholder, description+link, or coming-soon integration).*/
 /* ------------------------------------------------------------------ */
 
+function safeExternalHref(url?: string): string | null {
+  if (!url) return null
+  try {
+    const parsed = new URL(url.trim())
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : null
+  } catch {
+    return null
+  }
+}
+
 function PreviewCentreContent({ centre }: { centre: CentreConfig }) {
   const scale = (centre.fontSize ?? 170) / 100
-  const ts = (px: number) => `${Math.round(px * scale)}px`
+  const ts = (px: number) => `${Math.max(12, Math.round(px * scale))}px`
   const baseCard = 'bg-gray-50 dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-lg px-3 py-2.5'
 
   const renderItems = () => {
@@ -3952,12 +3962,20 @@ function PreviewCentreContent({ centre }: { centre: CentreConfig }) {
                 </div>
                 {item.description && <p style={{ fontSize: ts(7) }} className="text-gray-400 truncate">{item.description}</p>}
               </div>
-              {item.linkUrl && (
-                <a href={item.linkUrl} target="_blank" rel="noreferrer" style={{ fontSize: ts(7) }}
-                  className={`shrink-0 h-5 px-2 rounded-md flex items-center font-semibold ${centre.id === 'redeem' ? 'bg-orange-500 text-white' : 'border border-orange-300 dark:border-orange-500/40 text-orange-500'}`}>
-                  {item.linkLabel || (centre.id === 'redeem' ? 'Redeem' : 'Exchange')}
-                </a>
-              )}
+              {item.linkUrl && (() => {
+                const safeHref = safeExternalHref(item.linkUrl)
+                const cls = `shrink-0 h-5 px-2 rounded-md flex items-center font-semibold ${centre.id === 'redeem' ? 'bg-orange-500 text-white' : 'border border-orange-300 dark:border-orange-500/40 text-orange-500'}`
+                const label = item.linkLabel || (centre.id === 'redeem' ? 'Redeem' : 'Exchange')
+                return safeHref ? (
+                  <a href={safeHref} target="_blank" rel="noopener noreferrer" style={{ fontSize: ts(7) }} className={cls}>
+                    {label}
+                  </a>
+                ) : (
+                  <span style={{ fontSize: ts(7) }} className={`${cls} opacity-60 cursor-not-allowed`}>
+                    {label}
+                  </span>
+                )
+              })()}
             </div>
           ))}
         </div>
@@ -3981,12 +3999,20 @@ function PreviewCentreContent({ centre }: { centre: CentreConfig }) {
       <div className={baseCard}>
         {centre.contentTitle && <p style={{ fontSize: ts(10) }} className="font-bold text-gray-700 dark:text-gray-200 mb-1">{centre.contentTitle}</p>}
         {centre.description && <p style={{ fontSize: ts(8) }} className="text-gray-500 dark:text-gray-400 leading-relaxed">{centre.description}</p>}
-        {centre.linkUrl && (
-          <a href={centre.linkUrl} target="_blank" rel="noreferrer" style={{ fontSize: ts(8) }}
-            className={`mt-1.5 h-6 px-3 rounded-md flex items-center justify-center font-semibold ${centre.id === 'redeem' ? 'bg-orange-500 text-white' : 'border border-orange-300 dark:border-orange-500/40 text-orange-500'}`}>
-            {centre.linkLabel || 'Learn more'}
-          </a>
-        )}
+        {centre.linkUrl && (() => {
+          const safeHref = safeExternalHref(centre.linkUrl)
+          const cls = `mt-1.5 h-6 px-3 rounded-md flex items-center justify-center font-semibold ${centre.id === 'redeem' ? 'bg-orange-500 text-white' : 'border border-orange-300 dark:border-orange-500/40 text-orange-500'}`
+          const label = centre.linkLabel || 'Learn more'
+          return safeHref ? (
+            <a href={safeHref} target="_blank" rel="noopener noreferrer" style={{ fontSize: ts(8) }} className={cls}>
+              {label}
+            </a>
+          ) : (
+            <span style={{ fontSize: ts(8) }} className={`${cls} opacity-60 cursor-not-allowed`}>
+              {label}
+            </span>
+          )
+        })()}
       </div>
     )
   }
@@ -4036,7 +4062,7 @@ function PreviewSection({ def, section, onBookAppointment }: { def: SectionDef; 
 
 function renderSectionBody(def: SectionDef, section: SectionState, title: string, baseCard: string, onBookAppointment?: () => void) {
   const scale = (section.fontSize ?? 100) / 100
-  const ts = (px: number) => `${Math.round(px * scale)}px`
+  const ts = (px: number) => `${Math.max(12, Math.round(px * scale))}px`
   switch (def.id) {
     case 'social': {
       const links = section.items.links ?? []
@@ -4051,7 +4077,7 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
                   {icon ? (
                     <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 24 24"><path d={icon} /></svg>
                   ) : (
-                    <span className="text-[8px] font-bold">{(link.platform || '?').charAt(0)}</span>
+                    <span className="text-xs font-bold">{(link.platform || '?').charAt(0)}</span>
                   )}
                 </span>
               )
@@ -4280,12 +4306,20 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
                   </div>
                   {item.description && <p style={{ fontSize: ts(7) }} className="text-gray-400 truncate">{item.description}</p>}
                 </div>
-                {item.linkUrl && (
-                  <a href={item.linkUrl} target="_blank" rel="noreferrer" style={{ fontSize: ts(7) }}
-                    className="shrink-0 h-5 px-2 rounded-md flex items-center font-semibold border border-orange-300 dark:border-orange-500/40 text-orange-500">
-                    {item.linkLabel || 'Exchange'}
-                  </a>
-                )}
+                {item.linkUrl && (() => {
+                  const safeHref = safeExternalHref(item.linkUrl)
+                  const cls = 'shrink-0 h-5 px-2 rounded-md flex items-center font-semibold border border-orange-300 dark:border-orange-500/40 text-orange-500'
+                  const label = item.linkLabel || 'Exchange'
+                  return safeHref ? (
+                    <a href={safeHref} target="_blank" rel="noopener noreferrer" style={{ fontSize: ts(7) }} className={cls}>
+                      {label}
+                    </a>
+                  ) : (
+                    <span style={{ fontSize: ts(7) }} className={`${cls} opacity-60 cursor-not-allowed`}>
+                      {label}
+                    </span>
+                  )
+                })()}
               </div>
             ))}
             {list.length === 0 && <p style={{ fontSize: ts(8) }} className="text-gray-400">No products added</p>}
@@ -4308,12 +4342,20 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
                   </div>
                   {item.description && <p style={{ fontSize: ts(7) }} className="text-gray-400 truncate">{item.description}</p>}
                 </div>
-                {item.linkUrl && (
-                  <a href={item.linkUrl} target="_blank" rel="noreferrer" style={{ fontSize: ts(7) }}
-                    className="shrink-0 h-5 px-2 rounded-md flex items-center font-semibold bg-orange-500 text-white">
-                    {item.linkLabel || 'Redeem'}
-                  </a>
-                )}
+                {item.linkUrl && (() => {
+                  const safeHref = safeExternalHref(item.linkUrl)
+                  const cls = 'shrink-0 h-5 px-2 rounded-md flex items-center font-semibold bg-orange-500 text-white'
+                  const label = item.linkLabel || 'Redeem'
+                  return safeHref ? (
+                    <a href={safeHref} target="_blank" rel="noopener noreferrer" style={{ fontSize: ts(7) }} className={cls}>
+                      {label}
+                    </a>
+                  ) : (
+                    <span style={{ fontSize: ts(7) }} className={`${cls} opacity-60 cursor-not-allowed`}>
+                      {label}
+                    </span>
+                  )
+                })()}
               </div>
             ))}
             {list.length === 0 && <p style={{ fontSize: ts(8) }} className="text-gray-400">No rewards added</p>}

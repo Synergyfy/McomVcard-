@@ -89,7 +89,7 @@ export default function AdminNoticesPage() {
             placeholder="The dashboard will be read-only on Sunday 02:00–03:00."
             className="w-full rounded-xl border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 px-3 py-2.5 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500"
           />
-          <p className="text-[11px] text-gray-400 mt-1">{message.length}/2000</p>
+          <p className="text-xs text-gray-400 mt-1">{message.length}/2000</p>
         </div>
 
         <fieldset>
@@ -111,7 +111,7 @@ export default function AdminNoticesPage() {
                   className="sr-only"
                 />
                 <span className="block text-sm font-semibold text-gray-900 dark:text-white">{option.label}</span>
-                <span className="block text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">{option.hint}</span>
+                <span className="block text-xs text-gray-500 dark:text-gray-400 mt-0.5">{option.hint}</span>
               </label>
             ))}
           </div>
@@ -142,12 +142,12 @@ export default function AdminNoticesPage() {
               <article key={notice.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-bold text-gray-900 dark:text-white">{notice.title}</h3>
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-orange-600 dark:text-orange-400">
+                  <span className="text-xs font-semibold uppercase tracking-wide text-orange-600 dark:text-orange-400">
                     {notice.audience} · {notice.recipients} recipients
                   </span>
                 </div>
                 <p className="text-sm text-gray-600 dark:text-gray-300 mt-1 whitespace-pre-line">{notice.message}</p>
-                <p className="text-[11px] text-gray-400 mt-2">{new Date(notice.created_at).toLocaleString()}</p>
+                <p className="text-xs text-gray-400 mt-2">{new Date(notice.created_at).toLocaleString()}</p>
               </article>
             ))}
           </div>

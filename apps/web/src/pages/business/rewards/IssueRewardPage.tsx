@@ -58,10 +58,10 @@ export default function IssueRewardPage() {
         <div className="space-y-6 animate-fadeIn max-w-lg">
             <Helmet><title>Issue Reward - Rewards - MCOMVCard</title></Helmet>
 
-            <button onClick={() => window.history.back()} className="inline-flex items-center gap-1 text-sm font-semibold text-orange-600 dark:text-orange-400">
+            <Link to="/b/rewards" className="inline-flex items-center gap-1 text-sm font-semibold text-orange-600 dark:text-orange-400">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
                 Back to Rewards
-            </button>
+            </Link>
 
             <div>
                 <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Issue Reward</h1>
@@ -79,7 +79,7 @@ export default function IssueRewardPage() {
                         <option value="">Select a customer</option>
                         {customers.map((c) => <option key={c.email} value={c.name}>{c.name}</option>)}
                     </select>
-                    <p className="text-[11px] text-gray-400 mt-1">Rewards are tracked on your business balance ledger.</p>
+                    <p className="text-xs text-gray-400 mt-1">Rewards are tracked on your business balance ledger.</p>
                 </div>
 
                 <div>

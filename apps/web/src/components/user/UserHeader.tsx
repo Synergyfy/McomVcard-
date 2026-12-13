@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next'
 import ThemeToggle from '../common/ThemeToggle'
 import Logo from '../common/Logo'
 import { useAuth } from '../../contexts/AuthContext'
-import { mockBusinessProfile } from '../../services/businessStore'
 
 export default function UserHeader() {
   const { t } = useTranslation()
@@ -46,7 +45,7 @@ export default function UserHeader() {
         >
           <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
           <span className="text-xs font-semibold text-orange-600 dark:text-orange-400">
-            {mockBusinessProfile.membership} · {mockBusinessProfile.tier}
+            {user?.membership_level || 'Business'}{user?.membership_status ? ` · ${user.membership_status}` : ''}
           </span>
         </Link>
       </div>
@@ -67,7 +66,7 @@ export default function UserHeader() {
             </div>
             <div className="text-left hidden sm:block">
               <p className="text-sm font-medium text-gray-900 dark:text-white leading-tight">{user?.name}</p>
-              <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-tight">{user?.email}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400 leading-tight">{user?.email}</p>
             </div>
             <svg className={`w-4 h-4 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
             <span className="sr-only">Account menu</span>

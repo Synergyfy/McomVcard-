@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Helmet } from 'react-helmet-async'
 import { Link, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
+  fetchUserTemplates,
   loadUserTemplatesByType,
   archiveUserTemplate,
   deleteUserTemplate,
@@ -10,7 +11,7 @@ import {
   type StoredSection,
 } from '../../../services/vcardTemplateStore'
 import { ensureStoredTemplate } from '../../../services/vcardTemplateActions'
-import { claimedConsumerCount } from '../vcard-management/consumerVCardData'
+import { adminService } from '../../../services/admin'
 import ScrollingVCard from '../../../components/common/ScrollingVCard'
 import ConsumerVCardWorkspace, { buildPublishedSections } from './ConsumerVCardWorkspace'
 import ActionDropdown from '../../../components/common/ActionDropdown'
@@ -31,8 +32,40 @@ export default function ConsumerVCardTemplatesPage() {
   const [deleteFor, setDeleteFor] = useState<ConTemplate | null>(null)
   const [archiveFor, setArchiveFor] = useState<ConTemplate | null>(null)
   const [stored, setStored] = useState<StoredTemplate[]>(() => loadUserTemplatesByType('consumer'))
+  const [claimMap, setClaimMap] = useState<Record<string, number>>({})
+  const [remoteIdByCode, setRemoteIdByCode] = useState<Record<string, string>>({})
 
-  const refresh = () => setStored(loadUserTemplatesByType('consumer'))
+  const refresh = useCallback(() => setStored(loadUserTemplatesByType('consumer')), [])
+
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([
+      fetchUserTemplates('consumer'),
+      adminService.getTemplates({ page: 1, limit: 100 }).catch(() => ({ data: [] })),
+      adminService.getVcards({ page: 1, limit: 100 }).catch(() => ({ data: [] })),
+    ]).then(([userTemplates, adminTemplatesRes, vcardsRes]) => {
+      if (cancelled) return
+      setStored(userTemplates)
+      const idMap: Record<string, string> = {}
+      const tplList = Array.isArray(adminTemplatesRes?.data) ? adminTemplatesRes.data : []
+      tplList.forEach((t: any) => {
+        const key = String(t.code || t.slug || t.id)
+        if (t.id) idMap[key] = String(t.id)
+      })
+      setRemoteIdByCode(idMap)
+      const list = Array.isArray(vcardsRes?.data) ? vcardsRes.data : Array.isArray(vcardsRes) ? vcardsRes : []
+      const map: Record<string, number> = {}
+      list.forEach((c: Record<string, unknown>) => {
+        if (c.template_id != null) {
+          const k = String(c.template_id)
+          map[k] = (map[k] || 0) + 1
+        }
+      })
+      setClaimMap(map)
+    }).catch(() => undefined)
+    return () => { cancelled = true }
+  }, [])
+  const claimedConsumerCount = (tid: string | number) => claimMap[String(tid)] ?? 0
 
   const isStored = (id: string) => stored.some(s => String(s.id) === id)
   const all = combineConTemplates(stored)
@@ -57,13 +90,21 @@ export default function ConsumerVCardTemplatesPage() {
 
   const handleArchive = (t: ConTemplate) => setArchiveFor(t)
 
-  const confirmArchive = () => {
+  const confirmArchive = async () => {
     if (!archiveFor) return
-    const s = ensureStored(archiveFor)
-    archiveUserTemplate(s.id)
-    refresh()
-    toast.success(`${archiveFor.name} archived`)
-    setArchiveFor(null)
+    try {
+      const remoteId = remoteIdByCode[archiveFor.templateId]
+      if (remoteId) {
+        await adminService.updateTemplate(remoteId, { status: 'draft' })
+      }
+      const s = ensureStored(archiveFor)
+      archiveUserTemplate(s.id)
+      setStored(await fetchUserTemplates('consumer'))
+      toast.success(`${archiveFor.name} archived`)
+      setArchiveFor(null)
+    } catch {
+      toast.error('Failed to archive template')
+    }
   }
 
   const downloadFile = (blob: Blob, filename: string) => {
@@ -106,13 +147,21 @@ export default function ConsumerVCardTemplatesPage() {
     toast.success(`${t.name} exported`)
   }
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     if (!deleteFor) return
-    const s = ensureStored(deleteFor)
-    deleteUserTemplate(s.id)
-    refresh()
-    toast.success(`${deleteFor.name} deleted`)
-    setDeleteFor(null)
+    try {
+      const remoteId = remoteIdByCode[deleteFor.templateId]
+      if (remoteId) {
+        await adminService.deleteTemplate(remoteId)
+      }
+      const s = ensureStored(deleteFor)
+      deleteUserTemplate(s.id)
+      setStored(await fetchUserTemplates('consumer'))
+      toast.success(`${deleteFor.name} deleted`)
+      setDeleteFor(null)
+    } catch {
+      toast.error('Failed to delete template')
+    }
   }
 
   const filtered = all.filter(t => {
@@ -132,7 +181,7 @@ export default function ConsumerVCardTemplatesPage() {
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 mb-1">
-              <Link to="/admin/vcard-management" className="text-[10px] text-orange-600 hover:underline">VCard Management</Link>
+              <Link to="/admin/vcard-management" className="text-xs text-orange-600 hover:underline">VCard Management</Link>
               <svg className="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
               <h1 className="text-sm font-bold text-gray-900 dark:text-white">Consumer VCard Templates</h1>
             </div>
@@ -147,11 +196,11 @@ export default function ConsumerVCardTemplatesPage() {
         </div>
         <div className="flex flex-wrap gap-1.5 mb-3">
           {['all', 'published', 'draft', 'archived'].map(f => (
-            <button key={f} onClick={() => setFilter(f)} className={`px-2.5 py-1 rounded-lg text-[10px] font-medium transition-colors ${filter === f ? 'bg-orange-500 text-white' : 'bg-gray-50 dark:bg-gray-700/30 text-gray-600 dark:text-gray-300 hover:bg-gray-100'}`}>{f.charAt(0).toUpperCase() + f.slice(1)}</button>
+            <button key={f} onClick={() => setFilter(f)} className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${filter === f ? 'bg-orange-500 text-white' : 'bg-gray-50 dark:bg-gray-700/30 text-gray-600 dark:text-gray-300 hover:bg-gray-100'}`}>{f.charAt(0).toUpperCase() + f.slice(1)}</button>
           ))}
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-[10px]">
+          <table className="w-full text-xs">
             <thead>
               <tr className="text-gray-400 border-b border-gray-100 dark:border-gray-700">
                 <th className="text-left px-2 py-1.5 font-medium">Template</th>
@@ -170,15 +219,15 @@ export default function ConsumerVCardTemplatesPage() {
                 <tr key={t.id} onClick={() => setWorkspaceTemplate(t)} className="border-b border-gray-50 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30 cursor-pointer">
                   <td className="px-2 py-1.5 font-medium text-gray-700 dark:text-gray-300">{t.name}</td>
                   <td className="px-2 py-1.5 font-mono text-gray-400">{t.templateId}</td>
-                  <td className="px-2 py-1.5"><span className={`px-1.5 py-0.5 rounded-full text-[9px] font-medium ${t.status === 'Published' ? 'bg-green-50 dark:bg-green-500/10 text-green-600' : t.status === 'Draft' ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-600' : 'bg-gray-100 dark:bg-gray-700 text-gray-500'}`}>{t.status}</span></td>
+                  <td className="px-2 py-1.5"><span className={`px-1.5 py-0.5 rounded-full text-xs font-medium ${t.status === 'Published' ? 'bg-green-50 dark:bg-green-500/10 text-green-600' : t.status === 'Draft' ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-600' : 'bg-gray-100 dark:bg-gray-700 text-gray-500'}`}>{t.status}</span></td>
                   <td className="px-2 py-1.5 text-right text-gray-700 dark:text-gray-300">{t.consumers}</td>
                   <td className="px-2 py-1.5 text-right text-gray-700 dark:text-gray-300">{t.usage.toLocaleString()}</td>
                   <td className="px-2 py-1.5 text-right">
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-purple-50 dark:bg-purple-500/10 text-purple-600 text-[9px] font-semibold">
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-purple-50 dark:bg-purple-500/10 text-purple-600 text-xs font-semibold">
                       {isStored(String(t.id)) ? 0 : claimedConsumerCount(t.id)} claimed
                     </span>
                   </td>
-                  <td className="px-2 py-1.5"><span className="px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 text-[9px] font-medium">{t.levels}</span></td>
+                  <td className="px-2 py-1.5"><span className="px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 text-xs font-medium">{t.levels}</span></td>
                   <td className="px-2 py-1.5 text-gray-500">{t.modified}</td>
                   <td className="px-2 py-1.5" onClick={e => e.stopPropagation()}>
                     <ActionDropdown actions={[
@@ -224,8 +273,8 @@ export default function ConsumerVCardTemplatesPage() {
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
           {['Membership Info', 'Wallet', 'Friends & Family', 'Share', 'Exchange', 'Redeem', 'Local Campaigns', 'Wishlist', 'Community Updates', 'Dynamic QR', 'Password Sections', 'Rewards', 'Bookings', 'Referrals'].map(b => (
             <div key={b} className="bg-gray-50 dark:bg-gray-700/30 rounded-lg p-2 text-center">
-              <p className="text-[9px] text-gray-600 dark:text-gray-300 font-medium">{b}</p>
-              <p className="text-[8px] text-gray-400 mt-0.5">Configurable</p>
+              <p className="text-xs text-gray-600 dark:text-gray-300 font-medium">{b}</p>
+              <p className="text-xs text-gray-400 mt-0.5">Configurable</p>
             </div>
           ))}
         </div>
@@ -238,7 +287,7 @@ export default function ConsumerVCardTemplatesPage() {
             <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-700">
               <div>
                 <h4 className="text-xs font-semibold text-gray-800 dark:text-white">{previewTemplate.name} — Auto-Scroll Preview</h4>
-                <p className="text-[10px] text-gray-400">Scans through the whole card — hover to scroll (desktop), tap to scroll or pause (mobile)</p>
+                <p className="text-xs text-gray-400">Scans through the whole card — hover to scroll (desktop), tap to scroll or pause (mobile)</p>
               </div>
               <button onClick={() => setPreviewTemplate(null)} className="w-7 h-7 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>

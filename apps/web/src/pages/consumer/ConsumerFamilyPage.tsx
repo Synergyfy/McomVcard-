@@ -129,20 +129,20 @@ export default function ConsumerFamilyPage() {
                                     <div className="min-w-0">
                                         <p className="truncate text-sm font-bold text-gray-900 dark:text-white">{invitation.name}</p>
                                         <p className="truncate text-xs text-gray-500 dark:text-gray-400">{invitation.email}</p>
-                                        <p className="mt-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                                        <p className="mt-0.5 text-xs font-medium text-amber-700 dark:text-amber-400">
                                             {invitation.relationship} · {invitation.kind} · pending
                                         </p>
                                     </div>
                                     <div className="flex shrink-0 gap-2">
                                         <button
                                             onClick={() => navigator.clipboard.writeText(invitation.invite_url).then(() => toast.success('Invite link copied')).catch(() => toast.error('Could not copy link'))}
-                                            className="rounded-lg bg-white px-2.5 py-1.5 text-[11px] font-bold text-gray-700 dark:bg-gray-800 dark:text-gray-200"
+                                            className="rounded-lg bg-white px-2.5 py-1.5 text-xs font-bold text-gray-700 dark:bg-gray-800 dark:text-gray-200"
                                         >
                                             Copy link
                                         </button>
                                         <button
                                             onClick={() => handleRevokeInvitation(invitation)}
-                                            className="rounded-lg bg-red-50 px-2.5 py-1.5 text-[11px] font-bold text-red-600 dark:bg-red-500/10"
+                                            className="rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-bold text-red-600 dark:bg-red-500/10"
                                         >
                                             Revoke
                                         </button>
@@ -192,10 +192,22 @@ export default function ConsumerFamilyPage() {
                             <FamilyMemberCard
                                 key={member.id}
                                 member={member}
-                                onEdit={setEditTarget}
+                                onEdit={(m) => {
+                                    if (m.isLocked) {
+                                        toast.error('Locked subcards require Admin unlock before editing')
+                                        return
+                                    }
+                                    setEditTarget(m)
+                                }}
                                 onShare={setShareTarget}
                                 onToggleSuspend={setSuspendTarget}
-                                onRemove={setRemoveTarget}
+                                onRemove={(m) => {
+                                    if (m.isLocked) {
+                                        toast.error('Locked subcards require Admin unlock before removing')
+                                        return
+                                    }
+                                    setRemoveTarget(m)
+                                }}
                             />
                         ))}
                     </div>

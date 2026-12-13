@@ -42,26 +42,26 @@ export default function WalletPayPanel({
     <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Payment method</p>
+          <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Payment method</p>
           <h3 className="mt-1 text-base font-extrabold text-gray-900">MCOM Wallet</h3>
           <p className="mt-1 text-xs text-gray-500">
             Pay instantly from your centralized MCOM credits. 1 MCOM = £1.00.
           </p>
         </div>
-        <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-blue-600">
+        <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-blue-600">
           Central Hub
         </span>
       </div>
 
       <div className="mt-5 grid grid-cols-2 gap-3">
         <div className="rounded-xl bg-gray-50 p-3">
-          <p className="text-[10px] uppercase tracking-wide text-gray-400">Available</p>
+          <p className="text-xs uppercase tracking-wide text-gray-400">Available</p>
           <p className="mt-1 text-lg font-extrabold text-gray-900">
             {walletError ? '—' : `${balance.toFixed(2)} MCOM`}
           </p>
         </div>
         <div className="rounded-xl bg-gray-50 p-3">
-          <p className="text-[10px] uppercase tracking-wide text-gray-400">Due now</p>
+          <p className="text-xs uppercase tracking-wide text-gray-400">Due now</p>
           <p className="mt-1 text-lg font-extrabold text-gray-900">{money(amount, currency)}</p>
         </div>
       </div>
@@ -124,7 +124,7 @@ export default function WalletPayPanel({
               : `Pay ${money(amount, currency)} from MCOM Wallet`}
       </button>
 
-      <p className="mt-3 text-center text-[11px] text-gray-400">
+      <p className="mt-3 text-center text-xs text-gray-400">
         Charged server-side by MCOM Pay. Need more credits?{' '}
         {wallet?.topUpUrl ? (
           <a

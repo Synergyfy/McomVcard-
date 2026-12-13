@@ -311,7 +311,7 @@ function InfoDot({ text }: { text: string }) {
     <span
       title={text}
       aria-label={text}
-      className="inline-flex h-4 w-4 shrink-0 cursor-help items-center justify-center rounded-full border border-gray-300 text-[9px] font-bold leading-none text-gray-400 dark:border-gray-600 dark:text-gray-500"
+      className="inline-flex h-4 w-4 shrink-0 cursor-help items-center justify-center rounded-full border border-gray-300 text-xs font-bold leading-none text-gray-400 dark:border-gray-600 dark:text-gray-500"
     >
       ?
     </span>
@@ -340,14 +340,14 @@ function UsageLimitsEditor({
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h3 className="text-sm font-bold text-gray-900 dark:text-white">Usage limits</h3>
-          <p className="mt-0.5 text-[11px] text-gray-400">
+          <p className="mt-0.5 text-xs text-gray-400">
             Enter a whole number for each limit, or mark it as unlimited.
           </p>
         </div>
         <button
           type="button"
           onClick={setAllUnlimited}
-          className="shrink-0 rounded-lg border border-orange-200 px-3 py-1.5 text-[11px] font-semibold text-orange-600 transition-colors hover:bg-orange-50 dark:border-orange-500/40 dark:text-orange-400 dark:hover:bg-orange-500/10"
+          className="shrink-0 rounded-lg border border-orange-200 px-3 py-1.5 text-xs font-semibold text-orange-600 transition-colors hover:bg-orange-50 dark:border-orange-500/40 dark:text-orange-400 dark:hover:bg-orange-500/10"
         >
           Set all to unlimited
         </button>
@@ -379,7 +379,7 @@ function UsageLimitsEditor({
                 className="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-2 text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-400 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:disabled:bg-gray-800"
               />
               {field.unlimited && (
-                <label className="mt-2 flex items-center gap-2 text-[11px] text-gray-500 dark:text-gray-400">
+                <label className="mt-2 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
                   <input
                     type="checkbox"
                     checked={unlimited}
@@ -410,7 +410,7 @@ function FeatureAccessEditor({
     <div className="rounded-2xl border border-gray-100 bg-white p-5 dark:border-gray-700 dark:bg-gray-800">
       <div className="mb-4">
         <h3 className="text-sm font-bold text-gray-900 dark:text-white">Feature access</h3>
-        <p className="mt-0.5 text-[11px] text-gray-400">
+        <p className="mt-0.5 text-xs text-gray-400">
           Optional toggles. Leave off to deny access, or switch on to include the capability in this variant.
         </p>
       </div>
@@ -434,7 +434,7 @@ function FeatureAccessEditor({
                   </span>
                   <InfoDot text={field.description} />
                 </span>
-                <span className="mt-1 block text-[10px] leading-relaxed text-gray-400">
+                <span className="mt-1 block text-xs leading-relaxed text-gray-400">
                   {field.description}
                 </span>
               </span>
@@ -475,15 +475,15 @@ function VariantEditor({
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-base font-bold text-gray-900 dark:text-white">{meta.name}</h2>
-              <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-blue-600 dark:bg-blue-900/20 dark:text-blue-400">
+              <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-blue-600 dark:bg-blue-900/20 dark:text-blue-400">
                 {meta.durationDays} days
               </span>
             </div>
-            <p className="mt-1 text-[11px] text-gray-400">
+            <p className="mt-1 text-xs text-gray-400">
               Configure pricing and exactly what a {meta.name} buyer can access.
             </p>
           </div>
-          <label className="flex items-center gap-2 text-[11px] text-gray-500 dark:text-gray-400">
+          <label className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
             <input
               type="checkbox"
               checked={variant.isActive}
@@ -661,7 +661,7 @@ export default function PlanForm({
               }`}
             >
               <span
-                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
                   active
                     ? 'bg-orange-500 text-white'
                     : complete
@@ -672,8 +672,8 @@ export default function PlanForm({
                 {index + 1}
               </span>
               <span>
-                <span className="block text-[11px] font-semibold">{candidate.label}</span>
-                <span className="block text-[9px] text-gray-400">{candidate.hint}</span>
+                <span className="block text-xs font-semibold">{candidate.label}</span>
+                <span className="block text-xs text-gray-400">{candidate.hint}</span>
               </span>
             </button>
           )
@@ -759,7 +759,7 @@ export default function PlanForm({
             <div className="flex items-center justify-between mb-3">
               <div>
                 <h2 className="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-wide">Included features</h2>
-                <p className="text-[11px] text-gray-400">Shown to every variant. Variants can override the list.</p>
+                <p className="text-xs text-gray-400">Shown to every variant. Variants can override the list.</p>
               </div>
               <button
                 type="button"
@@ -795,7 +795,7 @@ export default function PlanForm({
             <div className="flex items-center justify-between mb-3">
               <div>
                 <h2 className="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-wide">Comparison limits</h2>
-                <p className="text-[11px] text-gray-400">
+                <p className="text-xs text-gray-400">
                   Optional values for the public comparison table. Use the Usage limits step for enforced access.
                 </p>
               </div>
@@ -893,7 +893,7 @@ export default function PlanForm({
                   </div>
                 </div>
               ))}
-              {form.rules.length === 0 && <p className="text-[11px] text-gray-400">No comparison limits configured yet.</p>}
+              {form.rules.length === 0 && <p className="text-xs text-gray-400">No comparison limits configured yet.</p>}
             </div>
           </section>
         </>

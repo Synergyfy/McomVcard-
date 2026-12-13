@@ -135,7 +135,7 @@ export default function AnalyticsPage() {
                         <div className="w-full rounded-md bg-gray-100 dark:bg-gray-700 flex items-end overflow-hidden" style={{ height: '100%' }}>
                           <div className={`w-full rounded-md bg-gradient-to-t ${s.color}`} style={{ height: `${(p.value / max) * 100}%` }} />
                         </div>
-                        <span className="text-[9px] text-gray-400">{p.label.split(' ')[0]}</span>
+                        <span className="text-xs text-gray-400">{p.label.split(' ')[0]}</span>
                       </div>
                     ))}
                   </div>
@@ -158,7 +158,7 @@ export default function AnalyticsPage() {
           <Link to="/b/membership" className="text-xs font-semibold text-orange-600 dark:text-orange-400">View plan</Link>
         </div>
         <div className="mt-4 rounded-xl bg-gray-50 dark:bg-gray-700/40 p-3">
-          <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Current membership</p>
+          <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Current membership</p>
           <p className="text-xl font-bold text-gray-900 dark:text-white mt-0.5">{membership?.tier?.name ?? 'No active membership'}</p>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
             {membership ? `${membership.status}${membershipDays !== null ? ` · ${membershipDays} days left` : ''}${membership.expires_at ? ` · expires ${new Date(membership.expires_at).toLocaleDateString('en-GB')}` : ''}` : 'Choose a plan to unlock business features.'}
@@ -166,17 +166,17 @@ export default function AnalyticsPage() {
         </div>
         <div className="mt-3">
           <div className="flex items-center justify-between mb-1.5">
-            <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Benefits included</p>
+            <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Benefits included</p>
             <span className="text-xs font-semibold text-gray-700 dark:text-gray-200">{benefits.length} included</span>
           </div>
           {benefits.length > 0 ? (
             <div className="flex flex-wrap gap-1.5">
-              {benefits.slice(0, 8).map((b) => <span key={b.id} className="rounded-full bg-gray-50 px-2 py-1 text-[10px] font-medium text-gray-600 dark:bg-gray-700/40 dark:text-gray-300">{b.name}</span>)}
+              {benefits.slice(0, 8).map((b) => <span key={b.id} className="rounded-full bg-gray-50 px-2 py-1 text-xs font-medium text-gray-600 dark:bg-gray-700/40 dark:text-gray-300">{b.name}</span>)}
             </div>
           ) : <p className="text-xs text-gray-400">No benefits configured yet.</p>}
         </div>
         <div className="mt-3">
-          <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Entitlements used</p>
+          <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Entitlements used</p>
           <div className="space-y-2">
             {entitlements.map((u) => {
               const limitNum = u.limit === 'Unlimited' ? null : Number(u.limit)
@@ -184,8 +184,8 @@ export default function AnalyticsPage() {
               return (
                 <div key={u.resource}>
                   <div className="flex items-center justify-between mb-1">
-                    <span className="text-[11px] text-gray-600 dark:text-gray-300">{u.resource}</span>
-                    <span className="text-[10px] text-gray-400">{u.used} / {u.limit}</span>
+                    <span className="text-xs text-gray-600 dark:text-gray-300">{u.resource}</span>
+                    <span className="text-xs text-gray-400">{u.used} / {u.limit}</span>
                   </div>
                   <div className="w-full h-1.5 rounded-full bg-gray-100 dark:bg-gray-700 overflow-hidden">
                     <div className="h-full bg-orange-500 rounded-full" style={{ width: `${pct}%` }} />

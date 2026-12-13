@@ -131,7 +131,7 @@ export default function MyPlanCard() {
       <div className="bg-gradient-to-br from-orange-500 to-orange-600 rounded-2xl p-6 text-white shadow-lg shadow-orange-200 dark:shadow-none">
         <div className="flex items-center justify-between gap-3">
           <p className="text-xs text-white/70">Your current plan</p>
-          <span className="px-2.5 py-1 rounded-full bg-white/20 text-[11px] font-bold uppercase tracking-wide">
+          <span className="px-2.5 py-1 rounded-full bg-white/20 text-xs font-bold uppercase tracking-wide">
             {isTrial ? 'Trial' : isMembership ? 'Included' : activePlan.status === 'active' ? 'Active' : activePlan.status}
           </span>
         </div>
@@ -185,7 +185,7 @@ export default function MyPlanCard() {
         ) : null}
 
         {!isMembership && (quarterly || annual) ? (
-          <p className="text-[11px] text-white/70 mt-0.5">
+          <p className="text-xs text-white/70 mt-0.5">
             {quarterly ? `£${activePlan.quarterlyPrice}/quarter` : ''}
             {quarterly && annual ? ' · ' : ''}
             {annual ? `£${activePlan.annualPrice}/year` : ''}
@@ -194,11 +194,11 @@ export default function MyPlanCard() {
 
         {capabilities?.allowed && (capabilities.source === 'plan' || capabilities.source === 'access_pass') && capabilities.variantName ? (
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-bold uppercase tracking-wide">
+            <span className="px-2 py-0.5 rounded-full bg-white/20 text-xs font-bold uppercase tracking-wide">
               {capabilities.variantName}
             </span>
             {capabilities.durationDays ? (
-              <span className="text-[10px] text-white/70">{capabilities.durationDays} days of access</span>
+              <span className="text-xs text-white/70">{capabilities.durationDays} days of access</span>
             ) : null}
           </div>
         ) : null}
@@ -235,7 +235,7 @@ export default function MyPlanCard() {
 
         {capabilities?.allowed && (capabilities.source === 'plan' || capabilities.source === 'access_pass') && Object.keys(capabilities.capabilities).length > 0 ? (
           <div className="mt-4 rounded-xl bg-white/10 border border-white/15 p-3 space-y-1.5">
-            <p className="text-[10px] uppercase tracking-wide text-white/60 font-bold">
+            <p className="text-xs uppercase tracking-wide text-white/60 font-bold">
               {capabilities.source === 'access_pass' ? 'Your access pass' : 'Your variant access'}
             </p>
             {Object.values(capabilities.capabilities).slice(0, 5).map((capability) => (
@@ -278,7 +278,7 @@ export default function MyPlanCard() {
                 Complete these tasks during your trial to get the most out of MCOM VCard.
               </p>
             </div>
-            <span className="shrink-0 px-2.5 py-1 rounded-full bg-amber-200/70 dark:bg-amber-800/60 text-[11px] font-bold text-amber-900 dark:text-amber-100">
+            <span className="shrink-0 px-2.5 py-1 rounded-full bg-amber-200/70 dark:bg-amber-800/60 text-xs font-bold text-amber-900 dark:text-amber-100">
               {tasks.length} task{tasks.length === 1 ? '' : 's'}
             </span>
           </div>
@@ -296,11 +296,11 @@ export default function MyPlanCard() {
                       <p className="text-xs text-gray-600 dark:text-gray-400 mt-0.5">{task.description}</p>
                     )}
                   </div>
-                  <span className="shrink-0 px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-[10px] font-bold uppercase tracking-wide text-amber-800 dark:text-amber-200">
+                  <span className="shrink-0 px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-xs font-bold uppercase tracking-wide text-amber-800 dark:text-amber-200">
                     {task.status}
                   </span>
                 </div>
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-amber-700 dark:text-amber-300">
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-amber-700 dark:text-amber-300">
                   {task.deadlineDays > 0 && <span>Due within {task.deadlineDays} days</span>}
                   {task.rewardPoints > 0 && <span>+{task.rewardPoints} points</span>}
                 </div>

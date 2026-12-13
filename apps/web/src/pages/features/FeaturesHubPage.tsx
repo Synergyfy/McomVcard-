@@ -130,7 +130,7 @@ export default function FeaturesHubPage() {
         title="Ready to see MCOM VCard for your side?"
         subtitle="Businesses build and publish. Consumers collect from the businesses they trust. Both stories run all year with seasonal gifts and rewards."
         ctaLabel="Start your business"
-        ctaTo="/register"
+        ctaTo="/onboarding/mcom-solutions"
         secondaryLabel="I'm a consumer"
         secondaryTo="/find-a-business"
       />

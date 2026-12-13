@@ -52,7 +52,7 @@ async function confirmWithPolling(pending: PendingPurchase, paymentIntentId?: st
 
 function loadPendingPurchase(): PendingPurchase | null {
   try {
-    const raw = localStorage.getItem(PENDING_KEY)
+    const raw = sessionStorage.getItem(PENDING_KEY)
     return raw ? (JSON.parse(raw) as PendingPurchase) : null
   } catch {
     return null
@@ -61,7 +61,7 @@ function loadPendingPurchase(): PendingPurchase | null {
 
 function clearPendingPurchase() {
   try {
-    localStorage.removeItem(PENDING_KEY)
+    sessionStorage.removeItem(PENDING_KEY)
   } catch {
     // ignore
   }

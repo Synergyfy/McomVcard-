@@ -8,6 +8,7 @@ const actions = [
     { to: '/b/rewards/coupons', label: 'Coupons', subtitle: 'Discount codes', icon: 'M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z', color: 'from-purple-500 to-purple-600', capability: 'coupons' },
     { to: '/b/rewards/cashback', label: 'Cashback', subtitle: 'Give money back', icon: 'M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z', color: 'from-emerald-500 to-emerald-600', capability: 'cashbackPrograms' },
     { to: '/b/rewards/gift-cards', label: 'Gift Cards', subtitle: 'Pre-loaded value', icon: 'M12 8v13m0-13V6a2 2 0 112 2h-2zm0 0V6a2 2 0 10-2 2h2zm5 3h6a1 1 0 011 1v2a1 1 0 01-1 1h-1v6a1 1 0 01-1 1H7a1 1 0 01-1-1v-6H5a1 1 0 01-1-1V9a1 1 0 011-1h6', color: 'from-rose-500 to-rose-600', capability: 'giftCards' },
+    { to: '/b/ecards', label: 'eCards & Rules', subtitle: 'Issue scoped eCards & subcard rules', icon: 'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z', color: 'from-indigo-500 to-indigo-600', capability: 'giftCards' },
     { to: '/b/rewards/history', label: 'Redeem History', subtitle: 'See everything redeemed', icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z', color: 'from-cyan-500 to-cyan-600', capability: 'rewards' },
     { to: '/b/rewards/issued', label: 'Rewards Issued', subtitle: 'See what you gave out', icon: 'M5 13l4 4L19 7', color: 'from-violet-500 to-violet-600', capability: 'rewards' },
     { to: '/b/rewards/pending', label: 'Pending Rewards', subtitle: 'Awaiting redemption', icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z', color: 'from-amber-500 to-amber-600', capability: 'rewards' },
@@ -62,7 +63,7 @@ export default function BusinessRewardsPage() {
                     <p className="text-sm font-bold text-gray-900 dark:text-white">MCOM Rewards</p>
                     <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Connect your MCOM Rewards account for advanced loyalty features.</p>
                 </div>
-                <span className="shrink-0 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-amber-50 dark:bg-amber-900/20 text-amber-600">
+                <span className="shrink-0 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 dark:bg-amber-900/20 text-amber-600">
                     Coming soon
                 </span>
             </button>}

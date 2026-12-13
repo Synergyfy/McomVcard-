@@ -42,7 +42,7 @@ export default function NearbyOffers({ offers }: NearbyOffersProps) {
                             </div>
                             <div className="text-right shrink-0">
                                 <p className="text-xs font-bold text-accent-500">{offer.discount}</p>
-                                <p className="text-[11px] text-gray-400">{offer.distance}</p>
+                                <p className="text-xs text-gray-400">{offer.distance}</p>
                             </div>
                         </Link>
                     ))}

@@ -18,6 +18,14 @@
   --color-accent-900: #7c2d12;
 }
 
+@layer base {
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+}
+
 /* Hide scrollbars on horizontal tab scrollers while keeping scroll */
 @utility scrollbar-hide {
   -ms-overflow-style: none;
@@ -35,13 +43,15 @@
 /*  backgrounds when the light theme is active.                      */
 /* ================================================================ */
 :root:not(.dark) .text-gray-400 {
-  color: #6b7280; /* gray-500 */
+  color: #4b5563; /* gray-600: >= 4.5:1 on white, gray-50, and gray-100 */
 }
 
-/* The public site footer sits on a dark surface even in the light theme, so
-   its muted text keeps the lighter shades. */
+/* Dark surfaces inside light mode keep lighter muted text. */
 :root:not(.dark) .site-footer .text-gray-400,
-:root:not(.dark) .site-footer .text-gray-500 {
+:root:not(.dark) .site-footer .text-gray-500,
+:root:not(.dark) .bg-gray-900 .text-gray-400,
+:root:not(.dark) .bg-gray-950 .text-gray-400,
+:root:not(.dark) .bg-slate-900 .text-gray-400 {
   color: #d1d5db; /* gray-300 */
 }
 
@@ -52,16 +62,33 @@
   color: #c2410c; /* orange-700 */
 }
 
+:root:not(.dark) .text-red-400,
 :root:not(.dark) .text-red-500 {
-  color: #dc2626; /* red-600 */
+  color: #b91c1c; /* red-700 */
 }
 
+:root:not(.dark) .text-amber-500,
 :root:not(.dark) .text-amber-600 {
-  color: #b45309; /* amber-700 */
+  color: #92400e; /* amber-800 */
 }
 
+:root:not(.dark) .text-yellow-500,
+:root:not(.dark) .text-yellow-600 {
+  color: #854d0e; /* yellow-800 */
+}
+
+:root:not(.dark) .text-green-500,
+:root:not(.dark) .text-green-600 {
+  color: #15803d; /* green-700 */
+}
+
+:root:not(.dark) .text-emerald-500,
 :root:not(.dark) .text-emerald-600 {
   color: #047857; /* emerald-700 */
+}
+
+:root:not(.dark) .bg-red-500 {
+  background-color: #dc2626; /* red-600, white text passes */
 }
 
 :root:not(.dark) .bg-orange-500,

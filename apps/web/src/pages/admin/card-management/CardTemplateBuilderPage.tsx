@@ -194,7 +194,7 @@ function buildCardCustomBlock(type: CustomBlockType): CustomBlock {
     else values[f.key] = ''
   })
   return {
-    id: Date.now() + Math.floor(Math.random() * 1000),
+    id: Date.now(),
     type,
     values,
     options: type === 'form' ? ['Option 1', 'Option 2'] : [],
@@ -513,7 +513,7 @@ function ChipMultiSelect({ items, selected, onToggle, emptyText }: {
   emptyText: string
 }) {
   if (items.length === 0) {
-    return <p className="text-[10px] text-gray-400">{emptyText}</p>
+    return <p className="text-xs text-gray-400">{emptyText}</p>
   }
   return (
     <div className="flex flex-wrap gap-1.5">
@@ -524,7 +524,7 @@ function ChipMultiSelect({ items, selected, onToggle, emptyText }: {
             key={it.id}
             type="button"
             onClick={() => onToggle(it.id)}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[10px] font-semibold transition-colors ${on ? 'text-white border-transparent' : 'bg-gray-50 dark:bg-gray-700/50 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-600 hover:border-orange-300'}`}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${on ? 'text-white border-transparent' : 'bg-gray-50 dark:bg-gray-700/50 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-600 hover:border-orange-300'}`}
             style={on ? { backgroundColor: it.color } : undefined}
           >
             <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: on ? '#fff' : it.color }} />
@@ -551,10 +551,10 @@ function ImageUploadField({ label, value, onChange, placeholder }: {
   const cls = 'w-full border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40 focus:border-orange-400'
   return (
     <div>
-      <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">{label}</label>
+      <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{label}</label>
       <div className="flex items-center gap-2">
         <input type="text" value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} className={`${cls} flex-1 min-w-0`} />
-        <button type="button" onClick={() => fileRef.current?.click()} className="shrink-0 px-2.5 py-2 rounded-lg bg-orange-500 text-white text-[10px] font-semibold hover:bg-orange-600 transition-colors">
+        <button type="button" onClick={() => fileRef.current?.click()} className="shrink-0 px-2.5 py-2 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600 transition-colors">
           Upload
         </button>
         <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleFile} />
@@ -579,7 +579,7 @@ function FieldInput({ label, value, onChange, type, placeholder, options }: {
   if (type === 'toggle') {
     return (
       <div className="flex items-center justify-between gap-2">
-        <label className="text-[10px] font-medium text-gray-500 dark:text-gray-400">{label}</label>
+        <label className="text-xs font-medium text-gray-500 dark:text-gray-400">{label}</label>
         <Toggle on={value === 'true'} onClick={() => onChange(value === 'true' ? 'false' : 'true')} />
       </div>
     )
@@ -587,7 +587,7 @@ function FieldInput({ label, value, onChange, type, placeholder, options }: {
   if (type === 'select') {
     return (
       <div>
-        <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">{label}</label>
+        <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{label}</label>
         <select value={value} onChange={e => onChange(e.target.value)} className={`${cls} ${options?.every(o => o.startsWith('#')) ? 'h-9' : ''}`}>
           <option value="">Select…</option>
           {options?.map(o => (
@@ -602,7 +602,7 @@ function FieldInput({ label, value, onChange, type, placeholder, options }: {
   if (type === 'color') {
     return (
       <div>
-        <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">{label}</label>
+        <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{label}</label>
         <div className="border border-gray-200 dark:border-gray-600 rounded-lg p-2 bg-white dark:bg-gray-700">
           <ColorPicker value={value || '#111827'} onChange={onChange} />
         </div>
@@ -611,7 +611,7 @@ function FieldInput({ label, value, onChange, type, placeholder, options }: {
   }
   return (
     <div>
-      <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">{label}</label>
+      <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{label}</label>
       {type === 'textarea' ? (
         <textarea rows={3} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} className={`${cls} resize-none`} />
       ) : (
@@ -648,7 +648,7 @@ function QrShapePreview({ section, sizeClass = 'w-16 h-16', className = '' }: {
     return (
       <div className={`${sizeClass} rounded-lg border-2 border-dashed border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 flex items-center justify-center flex-col gap-1 ${className}`}>
         <svg className="w-6 h-6 text-gray-300 dark:text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" /></svg>
-        <span className="text-[7px] text-gray-400 text-center leading-none">User adds<br />QR here</span>
+        <span className="text-xs text-gray-400 text-center leading-none">User adds<br />QR here</span>
       </div>
     )
   }
@@ -686,7 +686,7 @@ function CardQrSectionBody({ section, setValue, openCustomize }: {
     <div className="space-y-3">
       {/* Mode selector */}
       <div>
-        <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1.5">QR generation</label>
+        <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1.5">QR generation</label>
         <div className="grid grid-cols-1 gap-1.5">
           {MODES.map(m => {
             const active = mode === m.id
@@ -697,8 +697,8 @@ function CardQrSectionBody({ section, setValue, openCustomize }: {
                   <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={m.icon} /></svg>
                 </span>
                 <span className="flex-1 min-w-0">
-                  <span className={`block text-[11px] font-semibold ${active ? 'text-orange-700 dark:text-orange-300' : 'text-gray-700 dark:text-gray-200'}`}>{m.label}</span>
-                  <span className="block text-[9px] text-gray-400 leading-tight">{m.desc}</span>
+                  <span className={`block text-xs font-semibold ${active ? 'text-orange-700 dark:text-orange-300' : 'text-gray-700 dark:text-gray-200'}`}>{m.label}</span>
+                  <span className="block text-xs text-gray-400 leading-tight">{m.desc}</span>
                 </span>
                 <span className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center shrink-0 ${active ? 'border-orange-500' : 'border-gray-300 dark:border-gray-600'}`}>
                   {active && <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />}
@@ -713,14 +713,14 @@ function CardQrSectionBody({ section, setValue, openCustomize }: {
       <div className="flex items-center gap-3 bg-gray-50 dark:bg-gray-700/30 rounded-lg p-3">
         <QrShapePreview section={section} sizeClass="w-16 h-16" />
         <div className="flex-1 min-w-0">
-          <p className="text-[10px] font-semibold text-gray-700 dark:text-gray-200">
+          <p className="text-xs font-semibold text-gray-700 dark:text-gray-200">
             {mode === 'Generate by System' ? 'System-generated QR' : mode === 'Upload from File' ? (val('qrImage') ? 'Your uploaded QR' : 'No QR image yet') : 'QR shape — user uploads later'}
           </p>
-          <p className="text-[9px] text-gray-400 leading-tight mt-0.5">
+          <p className="text-xs text-gray-400 leading-tight mt-0.5">
             {mode === 'Generate by System' ? 'Designed in the QR Customizer — link, logo, colors and shape.' : mode === 'Upload from File' ? 'Upload an image that fits this square shape.' : 'The shape reserves space; the card owner adds their QR.'}
           </p>
           {mode === 'Generate by System' && (
-            <button onClick={openCustomize} className="mt-1.5 text-[9px] font-semibold text-orange-500 hover:text-orange-600 flex items-center gap-1">
+            <button onClick={openCustomize} className="mt-1.5 text-xs font-semibold text-orange-500 hover:text-orange-600 flex items-center gap-1">
               <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
               Customize QR Code
             </button>
@@ -734,14 +734,14 @@ function CardQrSectionBody({ section, setValue, openCustomize }: {
       {/* Position & size — they're layout, not the link */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <div>
-          <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">Position on card</label>
+          <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Position on card</label>
           <select value={val('position') || 'Bottom Right'} onChange={e => set('position', e.target.value)}
             className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
             {['Bottom Right', 'Top Right', 'Bottom Left', 'Top Left', 'Center'].map(o => <option key={o}>{o}</option>)}
           </select>
         </div>
         <div>
-          <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">Size</label>
+          <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Size</label>
           <select value={val('size') || 'Medium'} onChange={e => set('size', e.target.value)}
             className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
             {['Small', 'Medium', 'Large', 'Extra Large'].map(o => <option key={o}>{o}</option>)}
@@ -753,27 +753,27 @@ function CardQrSectionBody({ section, setValue, openCustomize }: {
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
-              <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">What the QR does</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">What the QR does</label>
               <select value={val('qrType') || 'Open this VCard'} onChange={e => set('qrType', e.target.value)}
                 className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
                 {['Open this VCard', 'Business Profile', 'Campaign', 'Membership Page', 'Custom Link', 'Download vCard'].map(o => <option key={o}>{o}</option>)}
               </select>
             </div>
             <div>
-              <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">Destination</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Destination</label>
               <input type="text" value={val('url')} onChange={e => set('url', e.target.value)} placeholder="https://vcard.mcom/..."
                 className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400" />
             </div>
           </div>
           <div className="flex items-center justify-between bg-gray-50 dark:bg-gray-700/30 rounded-lg px-3 py-2.5">
             <div>
-              <p className="text-[10px] font-semibold text-gray-700 dark:text-gray-200">Dynamic content</p>
-              <p className="text-[9px] text-gray-400">Change the destination later without reprinting.</p>
+              <p className="text-xs font-semibold text-gray-700 dark:text-gray-200">Dynamic content</p>
+              <p className="text-xs text-gray-400">Change the destination later without reprinting.</p>
             </div>
             <Toggle on={val('qrDynamic') === 'true'} onClick={() => set('qrDynamic', val('qrDynamic') === 'true' ? '' : 'true')} />
           </div>
           <button onClick={openCustomize}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-orange-500 text-white text-[10px] font-semibold hover:bg-orange-600 transition-colors">
+            className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600 transition-colors">
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
             Customize QR Code — link, logo, colors & shape
           </button>
@@ -785,7 +785,7 @@ function CardQrSectionBody({ section, setValue, openCustomize }: {
       )}
 
       {mode === 'Allow User Upload' && (
-        <div className="rounded-lg border border-dashed border-gray-200 dark:border-gray-600 px-3 py-2.5 text-[9px] text-gray-400">
+        <div className="rounded-lg border border-dashed border-gray-200 dark:border-gray-600 px-3 py-2.5 text-xs text-gray-400">
           The card will show this QR shape. The end user uploads their own QR code for this card later.
         </div>
       )}
@@ -809,14 +809,14 @@ function StepHelpModal({ stepId, onClose }: { stepId: string | null; onClose: ()
           </div>
           <div>
             <h4 className="text-sm font-bold text-gray-900 dark:text-white">{step.helpTitle}</h4>
-            <p className="text-[11px] text-gray-400">{step.label} of 3 — {step.desc}</p>
+            <p className="text-xs text-gray-400">{step.label} of 3 — {step.desc}</p>
           </div>
         </div>
         <div className="px-5 py-4">
           <ol className="space-y-2.5">
             {step.help.map((h, i) => (
               <li key={i} className="flex items-start gap-2.5">
-                <span className="w-5 h-5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600 text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">{i + 1}</span>
+                <span className="w-5 h-5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600 text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">{i + 1}</span>
                 <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">{h}</p>
               </li>
             ))}
@@ -843,18 +843,26 @@ function WizardStepper({ active, onSelect, onHelp }: {
           return (
             <div key={step.id} className="flex items-center gap-1 flex-shrink-0">
               {i > 0 && <div className={`w-6 h-0.5 mx-0.5 rounded ${i <= idx ? 'bg-orange-400' : 'bg-gray-200 dark:bg-gray-700'}`} />}
-              <button
+              <div
+                role="button"
+                tabIndex={0}
                 onClick={() => onSelect(step.id)}
-                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg transition-colors ${isActive ? 'bg-orange-500 text-white shadow-sm' : 'hover:bg-gray-50 dark:hover:bg-gray-700'}`}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    onSelect(step.id)
+                  }
+                }}
+                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer ${isActive ? 'bg-orange-500 text-white shadow-sm' : 'hover:bg-gray-50 dark:hover:bg-gray-700'}`}
               >
-                <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${isActive ? 'bg-white/25 text-white' : done ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-600' : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400'}`}>
+                <span className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${isActive ? 'bg-white/25 text-white' : done ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-600' : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400'}`}>
                   {done ? (
                     <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>
                   ) : (
                     i + 1
                   )}
                 </span>
-                <span className={`text-[11px] font-semibold whitespace-nowrap ${isActive ? 'text-white' : 'text-gray-600 dark:text-gray-300'}`}>{step.short}</span>
+                <span className={`text-xs font-semibold whitespace-nowrap ${isActive ? 'text-white' : 'text-gray-600 dark:text-gray-300'}`}>{step.short}</span>
                 <button
                   onClick={e => { e.stopPropagation(); onHelp(step.id) }}
                   title="How this step works"
@@ -862,33 +870,33 @@ function WizardStepper({ active, onSelect, onHelp }: {
                 >
                   <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                 </button>
-              </button>
+              </div>
             </div>
           )
         })}
       </div>
       <div className="flex items-center justify-between mt-2 pt-2 border-t border-gray-100 dark:border-gray-700">
         <div className="flex items-center gap-2">
-          <span className="w-5 h-5 rounded-full bg-orange-100 dark:bg-orange-500/20 text-orange-600 flex items-center justify-center text-[10px] font-bold">{idx + 1}</span>
+          <span className="w-5 h-5 rounded-full bg-orange-100 dark:bg-orange-500/20 text-orange-600 flex items-center justify-center text-xs font-bold">{idx + 1}</span>
           <div>
-            <p className="text-[11px] font-semibold text-gray-800 dark:text-gray-200">{WIZARD_STEPS[idx]?.label} — {WIZARD_STEPS[idx]?.desc}</p>
-            <p className="text-[9px] text-gray-400">Short, static card (85 × 55 mm, 3 mm bleed) — publish from the last step.</p>
+            <p className="text-xs font-semibold text-gray-800 dark:text-gray-200">{WIZARD_STEPS[idx]?.label} — {WIZARD_STEPS[idx]?.desc}</p>
+            <p className="text-xs text-gray-400">Short, static card (85 × 55 mm, 3 mm bleed) — publish from the last step.</p>
           </div>
         </div>
         <div className="flex items-center gap-1.5">
           <button
             onClick={() => idx > 0 && onSelect(WIZARD_STEPS[idx - 1].id)}
             disabled={idx === 0}
-            className="px-2.5 py-1.5 rounded-lg text-[10px] font-semibold border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-50 disabled:opacity-30 disabled:pointer-events-none"
+            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-50 disabled:opacity-30 disabled:pointer-events-none"
           >← Back</button>
           {idx < WIZARD_STEPS.length - 1 && (
             <button
               onClick={() => onSelect(WIZARD_STEPS[idx + 1].id)}
-              className="px-2.5 py-1.5 rounded-lg text-[10px] font-semibold bg-orange-500 text-white hover:bg-orange-600"
+              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-orange-500 text-white hover:bg-orange-600"
             >Next →</button>
           )}
           {idx === WIZARD_STEPS.length - 1 && (
-            <button onClick={() => onHelp(active)} className="px-2.5 py-1.5 rounded-lg text-[10px] font-semibold border border-orange-200 dark:border-orange-500/30 text-orange-600 hover:bg-orange-50 flex items-center gap-1">
+            <button onClick={() => onHelp(active)} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-orange-200 dark:border-orange-500/30 text-orange-600 hover:bg-orange-50 flex items-center gap-1">
               <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
               How publishing works
             </button>
@@ -979,7 +987,7 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
       setExistingId(isDup ? null : source.id)
       if (!isDup) { /* no-op */ }
     } else if (id || dupId) {
-      setTimeout(() => toast.error('Card template not found'), 0)
+      toast.error('Card template not found')
     }
     loadedRef.current = true
   }
@@ -1068,7 +1076,7 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
         name: `${list[i].name} Copy`,
         values: { ...list[i].values },
         items: Object.fromEntries(Object.entries(list[i].items).map(([k, rows]) => [k, rows.map(r => ({ ...r }))])),
-        blocks: list[i].blocks.map(b => ({ ...b, id: Date.now() + Math.floor(Math.random() * 1000), values: { ...b.values }, options: [...b.options], formats: [...b.formats] })),
+        blocks: list[i].blocks.map((b, idx) => ({ ...b, id: Date.now() + idx + 1, values: { ...b.values }, options: [...b.options], formats: [...b.formats] })),
       }
       const next = [...list]
       next.splice(i + 1, 0, copy)
@@ -1214,7 +1222,7 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
         <div className="w-8 h-8 rounded-lg bg-orange-500/10 flex items-center justify-center shrink-0">
           <svg className="w-4 h-4 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
         </div>
-        <p className="text-[11px] text-orange-700 dark:text-orange-300">
+        <p className="text-xs text-orange-700 dark:text-orange-300">
           <span className="font-semibold">Short static card builder.</span> Design the front and back of a print-ready card at <span className="font-semibold">85 × 55 mm</span> with a <span className="font-semibold">3 mm bleed</span>. Turn sections on or off with the toggle, arrange them with the arrows, and edit any content directly. Click any component on the live preview to adjust its <span className="font-semibold">font size</span>.
         </p>
       </div>
@@ -1226,18 +1234,18 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
       <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-5">
         <div className="flex flex-col lg:flex-row lg:items-center gap-4">
           <div className="flex-1 min-w-0">
-            <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">Template Name</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Template Name</label>
             <input value={templateName} onChange={e => setTemplateName(e.target.value)} placeholder="e.g. Gold Premium Member Card"
               className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40 focus:border-orange-400" />
           </div>
           {forceType ? (
             <div>
-              <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">Card For</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Card For</label>
               <div className="px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-200 capitalize">{cardType} card</div>
             </div>
           ) : (
             <div>
-              <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">Card For</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Card For</label>
               <select value={cardType} onChange={e => setCardType(e.target.value as 'business' | 'consumer')}
                 className="border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40">
                 {CARD_TYPES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
@@ -1245,7 +1253,7 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
             </div>
           )}
           <div>
-            <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">Card Type</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Card Type</label>
             <select value={category} onChange={e => setCategory(e.target.value)}
               className="border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40">
               {CARD_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
@@ -1273,7 +1281,7 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
               </span>
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-semibold text-gray-900 dark:text-white">Friends &amp; Family</p>
-                <p className="text-[10px] text-gray-400 leading-snug">
+                <p className="text-xs text-gray-400 leading-snug">
                   {ff.enabled
                     ? 'Members can share this card\u2019s benefits with allocated friends & family. Configure how it behaves on the configuration page.'
                     : 'Allow members to share this card\u2019s benefits \u2014 rewards, wallet, gift cards \u2014 with friends & family. Enable to configure.'}
@@ -1285,15 +1293,15 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
             {ff.enabled && (
               <div className="px-3.5 pb-3.5 border-t border-gray-50 dark:border-gray-700/50 pt-3">
                 <div className="flex flex-wrap gap-1.5 mb-3">
-                  <span className="px-2 py-1 rounded-md bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 text-[9px] font-semibold">Enabled</span>
+                  <span className="px-2 py-1 rounded-md bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 text-xs font-semibold">Enabled</span>
                   {ff.tiers.length > 0 && (
-                    <span className="px-2 py-1 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-[9px] font-medium">
+                    <span className="px-2 py-1 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-xs font-medium">
                       Tiers: {summarizeFfTiers(ff.tiers)}
                     </span>
                   )}
-                  {ff.walletEnabled && <span className="px-2 py-1 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-[9px] font-medium">Wallet: On</span>}
-                  {ff.giftCardsEnabled && <span className="px-2 py-1 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-[9px] font-medium">Gift cards: On</span>}
-                  {ff.cashbackEnabled && <span className="px-2 py-1 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-[9px] font-medium">Cashback: On</span>}
+                  {ff.walletEnabled && <span className="px-2 py-1 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-xs font-medium">Wallet: On</span>}
+                  {ff.giftCardsEnabled && <span className="px-2 py-1 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-xs font-medium">Gift cards: On</span>}
+                  {ff.cashbackEnabled && <span className="px-2 py-1 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-xs font-medium">Cashback: On</span>}
                 </div>
                 <button onClick={openFriendsFamilyConfig}
                   className="px-3 py-2 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600 transition-colors flex items-center gap-1.5">
@@ -1309,18 +1317,18 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
               activities={CORE_ACTIVITIES.map(a => ({ id: a.id, enabled: faces.back.find(s => s.schemaId === a.id)?.enabled ?? false }))}
               onToggle={toggleCoreActivity}
             />
-            <p className="text-[9px] text-gray-400 mt-1.5 px-1">These render on the card back — scan, tap or share to act.</p>
+            <p className="text-xs text-gray-400 mt-1.5 px-1">These render on the card back — scan, tap or share to act.</p>
           </div>
 
           <div className="flex gap-1.5 mb-3">
             {(['front', 'back'] as const).map(f => (
-              <button key={f} onClick={() => setActiveFace(f)} className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors capitalize ${activeFace === f ? 'bg-orange-500 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'}`}>
+              <button key={f} onClick={() => setActiveFace(f)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors capitalize ${activeFace === f ? 'bg-orange-500 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'}`}>
                 {f === 'front' ? 'Front Face' : 'Back Face'}
-                <span className="ml-1.5 text-[9px] opacity-70">{faces[f].filter(s => s.enabled).length} on</span>
+                <span className="ml-1.5 text-xs opacity-70">{faces[f].filter(s => s.enabled).length} on</span>
               </button>
             ))}
           </div>
-          <p className="text-[10px] text-gray-400 mb-3">
+          <p className="text-xs text-gray-400 mb-3">
             {activeFace === 'front' ? 'Design the card front — what the cardholder sees.' : 'Design the card back — stripe, signature, terms and support details.'}
           </p>
 
@@ -1344,12 +1352,12 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
                         ) : (
                           <>
                             <p className="text-xs font-semibold text-gray-900 dark:text-white">{section.name}</p>
-                            <p className="text-[9px] text-gray-400 truncate">{def.desc}</p>
+                            <p className="text-xs text-gray-400 truncate">{def.desc}</p>
                           </>
                         )}
                       </div>
                     </button>
-                    {!section.enabled && <span className="text-[9px] uppercase font-semibold text-gray-400">Hidden</span>}
+                    {!section.enabled && <span className="text-xs uppercase font-semibold text-gray-400">Hidden</span>}
                     <button title="Rename" onClick={() => setRenaming({ face: activeFace, uid: section.uid, value: section.name })} className="p-1 rounded text-gray-400 hover:text-orange-500 hover:bg-gray-100 dark:hover:bg-gray-700">
                       <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                     </button>
@@ -1381,8 +1389,8 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
                           return (
                             <div key={field.key}>
                               <div className="flex items-center justify-between mb-1.5">
-                                <label className="text-[10px] font-medium text-gray-500 dark:text-gray-400">{field.label}</label>
-                                <button onClick={() => addItem(activeFace, section.uid, field.key)} className="text-[10px] font-semibold text-orange-500 hover:text-orange-600 flex items-center gap-0.5">
+                                <label className="text-xs font-medium text-gray-500 dark:text-gray-400">{field.label}</label>
+                                <button onClick={() => addItem(activeFace, section.uid, field.key)} className="text-xs font-semibold text-orange-500 hover:text-orange-600 flex items-center gap-0.5">
                                   <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
                                   Add
                                 </button>
@@ -1390,7 +1398,7 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
                               {rows.map((row, i) => (
                                 <div key={i} className="mb-2 p-2.5 rounded-lg bg-gray-50 dark:bg-gray-700/30 border border-gray-100 dark:border-gray-600">
                                   <div className="flex items-center justify-between mb-1.5">
-                                    <span className="text-[9px] font-semibold text-gray-400 uppercase">{field.itemLabel ?? 'Item'} {i + 1}</span>
+                                    <span className="text-xs font-semibold text-gray-400 uppercase">{field.itemLabel ?? 'Item'} {i + 1}</span>
                                     <button onClick={() => removeItem(activeFace, section.uid, field.key, i)} className="text-gray-400 hover:text-red-500">
                                       <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
                                     </button>
@@ -1402,7 +1410,7 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
                                   </div>
                                 </div>
                               ))}
-                              {rows.length === 0 && <p className="text-[10px] text-gray-400">No {field.label.toLowerCase()} yet — add one.</p>}
+                              {rows.length === 0 && <p className="text-xs text-gray-400">No {field.label.toLowerCase()} yet — add one.</p>}
                             </div>
                           )
                         }
@@ -1413,17 +1421,17 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
                       <div className="border-t border-dashed border-gray-200 dark:border-gray-600 pt-3">
                         <div className="flex items-center justify-between mb-2">
                           <div>
-                            <label className="text-[10px] font-semibold text-gray-600 dark:text-gray-300">Custom Content</label>
-                            <p className="text-[8px] text-gray-400">Add any block — they stack here in order (image up + text below, etc.)</p>
+                            <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">Custom Content</label>
+                            <p className="text-xs text-gray-400">Add any block — they stack here in order (image up + text below, etc.)</p>
                           </div>
-                          <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600">{section.blocks.length}</span>
+                          <span className="text-xs font-semibold px-1.5 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600">{section.blocks.length}</span>
                         </div>
 
                         {/* Block palette */}
                         <div className="flex flex-wrap gap-1.5 mb-3">
                           {CUSTOM_BLOCK_DEFS.map(def => (
                             <button key={def.type} title={def.desc} onClick={() => addCustomBlock(activeFace, section.uid, def.type)}
-                              className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-[9px] font-medium text-gray-600 dark:text-gray-300 hover:border-orange-300 hover:text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-500/10 transition-colors">
+                              className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:border-orange-300 hover:text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-500/10 transition-colors">
                               <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={def.icon} /></svg>
                               {def.name}
                             </button>
@@ -1442,7 +1450,7 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
                                     <div className="w-6 h-6 rounded bg-orange-100 dark:bg-orange-500/10 text-orange-500 flex items-center justify-center shrink-0">
                                       <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={bdef.icon} /></svg>
                                     </div>
-                                    <span className="text-[10px] font-semibold text-gray-700 dark:text-gray-200 flex-1">{bdef.name}</span>
+                                    <span className="text-xs font-semibold text-gray-700 dark:text-gray-200 flex-1">{bdef.name}</span>
                                     <div className="flex items-center gap-1 shrink-0">
                                       <button onClick={() => moveCustomBlock(activeFace, section.uid, block.id, -1)} disabled={blockIndex === 0} title="Move up"
                                         className="w-5 h-5 rounded flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-orange-500 disabled:opacity-30 disabled:pointer-events-none">
@@ -1466,14 +1474,14 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
                                         <div key={f.key} className={f.type === 'textarea' || f.type === 'image' ? 'col-span-2' : ''}>
                                           {f.type === 'toggle' ? (
                                             <div className="flex items-center justify-between bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-lg px-3 py-2">
-                                              <span className="text-[10px] font-medium text-gray-500 dark:text-gray-400">{f.label}</span>
+                                              <span className="text-xs font-medium text-gray-500 dark:text-gray-400">{f.label}</span>
                                               <Toggle on={block.values[f.key] === 'true'} onClick={() => updateCustomBlock(activeFace, section.uid, block.id, { values: { ...block.values, [f.key]: block.values[f.key] === 'true' ? '' : 'true' } })} />
                                             </div>
                                           ) : f.type === 'select' ? (
                                             <div>
-                                              <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">{f.label}</label>
+                                              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{f.label}</label>
                                               <select value={block.values[f.key] ?? f.options?.[0] ?? ''} onChange={e => updateCustomBlock(activeFace, section.uid, block.id, { values: { ...block.values, [f.key]: e.target.value } })}
-                                                className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-[10px] bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40">
+                                                className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40">
                                                 {f.options?.map(o => <option key={o} value={o}>{o}</option>)}
                                               </select>
                                             </div>
@@ -1489,9 +1497,9 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
                                     {bdef.hasOptions && (
                                       <div className="border-t border-gray-100 dark:border-gray-700 pt-2">
                                         <div className="flex items-center justify-between mb-1.5">
-                                          <label className="text-[10px] font-medium text-gray-500 dark:text-gray-400">Answer options</label>
+                                          <label className="text-xs font-medium text-gray-500 dark:text-gray-400">Answer options</label>
                                           <button onClick={() => updateCustomBlock(activeFace, section.uid, block.id, { options: [...block.options, `Option ${block.options.length + 1}`] })}
-                                            className="text-[9px] font-semibold px-2 py-1 rounded-md bg-orange-50 dark:bg-orange-500/10 text-orange-600 hover:bg-orange-100 flex items-center gap-1">
+                                            className="text-xs font-semibold px-2 py-1 rounded-md bg-orange-50 dark:bg-orange-500/10 text-orange-600 hover:bg-orange-100 flex items-center gap-1">
                                             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
                                             Add option
                                           </button>
@@ -1504,7 +1512,7 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
                                                 const options = block.options.map((o, i) => (i === oi ? e.target.value : o))
                                                 updateCustomBlock(activeFace, section.uid, block.id, { options })
                                               }}
-                                                className="flex-1 border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-[10px] bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
+                                                className="flex-1 border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
                                               <button onClick={() => updateCustomBlock(activeFace, section.uid, block.id, { options: block.options.filter((_, i) => i !== oi) })}
                                                 className="w-5 h-5 rounded flex items-center justify-center text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 shrink-0">
                                                 <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
@@ -1518,7 +1526,7 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
                                     {/* File upload formats */}
                                     {bdef.hasFormats && (
                                       <div className="border-t border-gray-100 dark:border-gray-700 pt-2">
-                                        <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1.5">Accepted file formats</label>
+                                        <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1.5">Accepted file formats</label>
                                         <div className="flex flex-wrap gap-1.5">
                                           {UPLOAD_FORMATS.map(fmt => {
                                             const active = block.formats.includes(fmt)
@@ -1527,7 +1535,7 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
                                                 const formats = active ? block.formats.filter(f => f !== fmt) : [...block.formats, fmt]
                                                 updateCustomBlock(activeFace, section.uid, block.id, { formats })
                                               }}
-                                                className={`px-2 py-1 rounded-md text-[9px] font-medium transition-colors ${active ? 'bg-orange-500 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-600'}`}>
+                                                className={`px-2 py-1 rounded-md text-xs font-medium transition-colors ${active ? 'bg-orange-500 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-600'}`}>
                                                 {fmt}
                                               </button>
                                             )
@@ -1556,7 +1564,7 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
             <div className="flex items-center justify-between mb-3">
               <div>
                 <h4 className="text-xs font-semibold text-gray-900 dark:text-white">Live Card Preview</h4>
-                <p className="text-[10px] text-gray-400">Auto-updates as you build. Click any component to adjust its font size.</p>
+                <p className="text-xs text-gray-400">Auto-updates as you build. Click any component to adjust its font size.</p>
               </div>
             </div>
             <DesignCardPreview faces={faces} selected={selectedDesign} onSelect={setSelectedDesign} onFontSizeChange={setSectionFontSize} ff={ff} />
@@ -1572,7 +1580,7 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
             <div className="p-3 border-b border-gray-100 dark:border-gray-700 flex items-center justify-between">
               <div>
                 <h4 className="text-xs font-semibold text-gray-800 dark:text-white">Print Preview</h4>
-                <p className="text-[10px] text-gray-400">Front, back and the combined print sheet for this card.</p>
+                <p className="text-xs text-gray-400">Front, back and the combined print sheet for this card.</p>
               </div>
             </div>
             <div className="p-6 bg-gradient-to-b from-gray-50 to-gray-100 dark:from-gray-800 dark:to-gray-900 overflow-x-auto">
@@ -1592,8 +1600,8 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
                   { label: 'Output', value: 'Front + back separate files' },
                 ].map(r => (
                   <div key={r.label} className="flex items-center justify-between gap-2 py-1.5 border-b border-gray-50 dark:border-gray-700/50 last:border-0">
-                    <span className="text-[10px] text-gray-400">{r.label}</span>
-                    <span className="text-[10px] font-medium text-gray-700 dark:text-gray-200 text-right">{r.value}</span>
+                    <span className="text-xs text-gray-400">{r.label}</span>
+                    <span className="text-xs font-medium text-gray-700 dark:text-gray-200 text-right">{r.value}</span>
                   </div>
                 ))}
               </div>
@@ -1609,7 +1617,7 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
                 ].map(t => (
                   <button key={t.name} onClick={() => toast(t.pass ? `${t.name}: passed` : `${t.name}: needs attention`)}
                     className="w-full flex items-center justify-between px-3 py-2 rounded-lg border border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/30">
-                    <span className="text-[11px] font-medium text-gray-700 dark:text-gray-200">{t.name}</span>
+                    <span className="text-xs font-medium text-gray-700 dark:text-gray-200">{t.name}</span>
                     <span className={`w-5 h-5 rounded-full flex items-center justify-center ${t.pass ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-600' : 'bg-red-50 dark:bg-red-500/10 text-red-500'}`}>
                       {t.pass ? <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg> : <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M6 18L18 6M6 6l12 12" /></svg>}
                     </span>
@@ -1619,8 +1627,8 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
             </div>
             <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
               <h4 className="text-xs font-semibold text-gray-800 dark:text-white mb-2">Test Result</h4>
-              <p className="text-[10px] text-gray-400 leading-relaxed">4 of 4 checks passed. The card is ready for print.</p>
-              <button onClick={() => setActiveStep('content')} className="mt-3 w-full px-3 py-1.5 rounded-lg bg-orange-500 text-white text-[10px] font-semibold hover:bg-orange-600">Fix in Content</button>
+              <p className="text-xs text-gray-400 leading-relaxed">4 of 4 checks passed. The card is ready for print.</p>
+              <button onClick={() => setActiveStep('content')} className="mt-3 w-full px-3 py-1.5 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600">Fix in Content</button>
             </div>
           </div>
         </div>
@@ -1634,9 +1642,9 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
               <div className="flex items-center justify-between mb-3">
                 <div>
                   <h4 className="text-xs font-semibold text-gray-800 dark:text-white">Attach to Membership</h4>
-                  <p className="text-[10px] text-gray-400">These memberships get this card template by default. Click a tier to select the whole group, or pick individual levels.</p>
+                  <p className="text-xs text-gray-400">These memberships get this card template by default. Click a tier to select the whole group, or pick individual levels.</p>
                 </div>
-                <span className="text-[9px] font-semibold px-2 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600">{assignMemberships.length} selected</span>
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600">{assignMemberships.length} selected</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {MEMBERSHIP_TIERS.map(tier => {
@@ -1649,7 +1657,7 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
                         <span className="flex items-center gap-2 min-w-0">
                           <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${tier.dot}`} />
                           <span className="text-[12px] font-bold text-gray-800 dark:text-white">{tier.name}</span>
-                          <span className="text-[9px] text-gray-400 shrink-0">{onCount}/{tier.variants.length}</span>
+                          <span className="text-xs text-gray-400 shrink-0">{onCount}/{tier.variants.length}</span>
                         </span>
                         <span className={`w-[18px] h-[18px] rounded border-2 flex items-center justify-center transition-colors ${allOn ? 'bg-orange-500 border-orange-500' : someOn ? 'border-orange-400 bg-orange-100 dark:bg-orange-500/20' : 'border-gray-300 dark:border-gray-600'}`}>
                           {allOn && <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>}
@@ -1661,7 +1669,7 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
                           const on = assignMemberships.includes(v)
                           return (
                             <button key={v} onClick={() => toggleMembership(v)}
-                              className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold border transition-colors ${on ? 'bg-orange-500 text-white border-orange-500' : `${tier.chip} border-transparent hover:border-orange-300`}`}>
+                              className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${on ? 'bg-orange-500 text-white border-orange-500' : `${tier.chip} border-transparent hover:border-orange-300`}`}>
                               {v}
                             </button>
                           )
@@ -1674,7 +1682,7 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
                   <span className="w-2.5 h-2.5 rounded-full bg-purple-400 shrink-0" />
                   <span className="text-[12px] font-bold text-gray-800 dark:text-white">Partner</span>
                   <button onClick={() => toggleMembership('Partner')}
-                    className={`ml-auto px-2.5 py-1 rounded-lg text-[10px] font-semibold border transition-colors ${assignMemberships.includes('Partner') ? 'bg-orange-500 text-white border-orange-500' : 'bg-purple-50 dark:bg-purple-500/10 text-purple-700 dark:text-purple-300 border-transparent hover:border-orange-300'}`}>
+                    className={`ml-auto px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${assignMemberships.includes('Partner') ? 'bg-orange-500 text-white border-orange-500' : 'bg-purple-50 dark:bg-purple-500/10 text-purple-700 dark:text-purple-300 border-transparent hover:border-orange-300'}`}>
                     Partner
                   </button>
                 </div>
@@ -1682,12 +1690,12 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
             </div>
             <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
               <h4 className="text-xs font-semibold text-gray-800 dark:text-white mb-1">Sectors &amp; Seasons</h4>
-              <p className="text-[10px] text-gray-400 mb-3">Assign this card to sectors and seasons created under Settings. The countdown section on the card face shows a live timer while one of the assigned seasons is active.</p>
+              <p className="text-xs text-gray-400 mb-3">Assign this card to sectors and seasons created under Settings. The countdown section on the card face shows a live timer while one of the assigned seasons is active.</p>
               <div className="space-y-3">
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-[10px] font-medium text-gray-500 dark:text-gray-400">Sectors</label>
-                    <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600">{sectorIds.length} selected</span>
+                    <label className="text-xs font-medium text-gray-500 dark:text-gray-400">Sectors</label>
+                    <span className="text-xs font-semibold px-1.5 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600">{sectorIds.length} selected</span>
                   </div>
                   <ChipMultiSelect
                     items={loadSectors().map(s => ({ id: s.id, name: s.name, color: s.color }))}
@@ -1698,8 +1706,8 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
                 </div>
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-[10px] font-medium text-gray-500 dark:text-gray-400">Seasons</label>
-                    <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600">{seasonIds.length} selected</span>
+                    <label className="text-xs font-medium text-gray-500 dark:text-gray-400">Seasons</label>
+                    <span className="text-xs font-semibold px-1.5 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600">{seasonIds.length} selected</span>
                   </div>
                   <ChipMultiSelect
                     items={loadSeasons().map(s => ({ id: s.id, name: s.name, color: s.color }))}
@@ -1712,7 +1720,7 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
             </div>
             <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
               <h4 className="text-xs font-semibold text-gray-800 dark:text-white mb-1">Categories & Campaigns</h4>
-              <p className="text-[10px] text-gray-400 mb-3">Optionally limit where this card template can be used.</p>
+              <p className="text-xs text-gray-400 mb-3">Optionally limit where this card template can be used.</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {[
                   { label: 'Business categories', value: 'All categories', opts: ['All', 'Restaurant & Café', 'Retail & Shop', 'Fitness & Gym'] },
@@ -1721,8 +1729,8 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
                   { label: 'Default template', value: 'Yes', opts: ['Yes', 'No'] },
                 ].map(d => (
                   <div key={d.label} className="rounded-lg border border-gray-100 dark:border-gray-700 p-3">
-                    <p className="text-[10px] font-semibold text-gray-700 dark:text-gray-300 mb-1">{d.label}</p>
-                    <select className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-[10px] bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
+                    <p className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">{d.label}</p>
+                    <select className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
                       {d.opts.map(o => <option key={o} value={o}>{o}</option>)}
                     </select>
                   </div>
@@ -1733,7 +1741,7 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
           <div className="space-y-4">
             <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
               <h4 className="text-xs font-semibold text-gray-800 dark:text-white mb-3">Assignment Summary</h4>
-              <div className="divide-y divide-gray-50 dark:divide-gray-700/50 text-[10px]">
+              <div className="divide-y divide-gray-50 dark:divide-gray-700/50 text-xs">
                 <div className="flex justify-between py-1.5"><span className="text-gray-400">Template</span><span className="font-medium text-gray-700 dark:text-gray-200 text-right">{templateName || 'Untitled'}</span></div>
                 <div className="flex justify-between py-1.5"><span className="text-gray-400">Card for</span><span className="font-medium text-gray-700 dark:text-gray-200 capitalize">{cardType}</span></div>
                 <div className="flex justify-between py-1.5"><span className="text-gray-400">Card type</span><span className="font-medium text-gray-700 dark:text-gray-200">{category}</span></div>
@@ -1744,9 +1752,9 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
             </div>
             <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
               <h4 className="text-xs font-semibold text-gray-800 dark:text-white mb-2">Ready to publish?</h4>
-              <p className="text-[10px] text-gray-400 leading-relaxed mb-3">Save the assignment so it applies when the card template is published.</p>
-              <button onClick={saveDraft} className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 text-[10px] font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-50 mb-2">Save Draft</button>
-              <button onClick={handlePublish} className="w-full px-3 py-2 rounded-lg bg-green-500 text-white text-[10px] font-semibold hover:bg-green-600">Publish Card Template</button>
+              <p className="text-xs text-gray-400 leading-relaxed mb-3">Save the assignment so it applies when the card template is published.</p>
+              <button onClick={saveDraft} className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-50 mb-2">Save Draft</button>
+              <button onClick={handlePublish} className="w-full px-3 py-2 rounded-lg bg-green-500 text-white text-xs font-semibold hover:bg-green-600">Publish Card Template</button>
             </div>
           </div>
         </div>

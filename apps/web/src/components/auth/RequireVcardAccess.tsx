@@ -103,7 +103,7 @@ export default function RequireVcardAccess() {
                 className="block w-full py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-700 text-white hover:opacity-95 transition-all shadow-md shadow-blue-200"
               >
                 <span className="block text-sm font-bold">Buy MCOM VCard plans</span>
-                <span className="block text-[11px] text-white/80 mt-0.5">
+                <span className="block text-xs text-white/80 mt-0.5">
                   Choose Standard, Pro or Pro+ right here
                 </span>
               </Link>
@@ -115,7 +115,7 @@ export default function RequireVcardAccess() {
                 className="block w-full py-3 rounded-xl border-2 border-blue-600 text-blue-700 hover:bg-blue-50 transition-all"
               >
                 <span className="block text-sm font-bold">Buy membership on Central Hub Solution</span>
-                <span className="block text-[11px] text-blue-500 mt-0.5">
+                <span className="block text-xs text-blue-500 mt-0.5">
                   Opens your Central Hub membership page
                 </span>
               </a>

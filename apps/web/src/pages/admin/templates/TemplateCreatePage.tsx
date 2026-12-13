@@ -302,7 +302,7 @@ export default function TemplateCreatePage() {
             <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Live Preview</h3>
-                <span className="text-[10px] font-medium text-gray-400 dark:text-gray-500 bg-gray-100 dark:bg-gray-700 px-2 py-0.5 rounded-full">{form.category || 'No category'}</span>
+                <span className="text-xs font-medium text-gray-400 dark:text-gray-500 bg-gray-100 dark:bg-gray-700 px-2 py-0.5 rounded-full">{form.category || 'No category'}</span>
               </div>
               <div className="relative mx-auto max-w-[240px]" style={{ fontFamily: form.font }}>
                 <div className="rounded-[32px] border-4 border-gray-200 dark:border-gray-600 overflow-hidden shadow-xl">
@@ -323,7 +323,7 @@ export default function TemplateCreatePage() {
                       </div>
                       <div className="text-center">
                         <h4 className="font-bold text-sm" style={{ color: form.colorSecondary }}>John Doe</h4>
-                        <p className="text-[10px] opacity-60" style={{ color: form.colorSecondary }}>Business Owner</p>
+                        <p className="text-xs opacity-60" style={{ color: form.colorSecondary }}>Business Owner</p>
                       </div>
                       {(form.logoPosition === 'Center') && (
                         <div className="w-8 h-8 rounded-lg flex items-center justify-center text-white text-xs font-bold shadow-sm" style={{ backgroundColor: form.colorPrimary }}>
@@ -343,7 +343,7 @@ export default function TemplateCreatePage() {
                           }
                           const icon = icons[s] || 'M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z'
                           return (
-                            <div key={s} className={`flex items-center gap-2 px-3 py-2 text-[11px] font-medium shadow-sm ${BUTTON_ROUNDING[form.buttonStyle] || 'rounded-lg'}`}
+                            <div key={s} className={`flex items-center gap-2 px-3 py-2 text-xs font-medium shadow-sm ${BUTTON_ROUNDING[form.buttonStyle] || 'rounded-lg'}`}
                               style={{
                                 backgroundColor: form.colorPrimary,
                                 color: '#fff',
@@ -354,7 +354,7 @@ export default function TemplateCreatePage() {
                           )
                         })}
                         {enabledSections.length > 5 && (
-                          <div className="text-[10px] text-center opacity-60" style={{ color: form.colorSecondary }}>
+                          <div className="text-xs text-center opacity-60" style={{ color: form.colorSecondary }}>
                             +{enabledSections.length - 5} more
                           </div>
                         )}

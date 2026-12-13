@@ -28,7 +28,7 @@ export default function ComingSoonState({
 }: ComingSoonStateProps) {
     return (
         <div className={`bg-white dark:bg-gray-800 rounded-xl border border-dashed border-gray-200 dark:border-gray-600 shadow-sm p-8 text-left relative overflow-hidden ${className}`}>
-            <span className="absolute top-3 right-3 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400">
+            <span className="absolute top-3 right-3 px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400">
                 {badge}
             </span>
             <div className="w-12 h-12 rounded-xl bg-gray-100 dark:bg-gray-700 flex items-center justify-center mb-3">

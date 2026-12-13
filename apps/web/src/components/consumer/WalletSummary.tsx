@@ -53,7 +53,7 @@ export default function WalletSummary({ wallet }: WalletSummaryProps) {
                             </svg>
                         </div>
                         <p className="text-base font-extrabold text-gray-900 dark:text-white leading-tight">{values[item.label as keyof typeof values]}</p>
-                        <p className="text-[10px] text-gray-500 dark:text-gray-400 font-medium mt-0.5">{item.label}</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 font-medium mt-0.5">{item.label}</p>
                     </div>
                 ))}
             </div>

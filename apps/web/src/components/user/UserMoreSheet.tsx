@@ -43,7 +43,7 @@ export default function UserMoreSheet({ open, onClose }: UserMoreSheetProps) {
                 </div>
                 {groups.map((group) => (
                     <div key={group.label} className="px-2 pt-1">
-                        <p className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{group.label}</p>
+                        <p className="px-3 py-1 text-xs font-semibold uppercase tracking-wide text-gray-400">{group.label}</p>
                         {group.items.map((item) => (
                             <Link
                                 key={item.to}

@@ -8,6 +8,8 @@ import QRCode from 'qrcode'
 /*  Style options: square | rounded | dots | diamond | leaf            */
 /* ------------------------------------------------------------------ */
 
+export type QrModuleStyle = 'square' | 'rounded' | 'dots' | 'diamond' | 'leaf'
+
 export default function QrCodeSvg({ value, fg = '#111827', bg = '#ffffff', style = 'square', logo = '', sizeClass = 'w-20 h-20', className = '' }: {
   value?: string
   fg?: string
@@ -41,7 +43,7 @@ export default function QrCodeSvg({ value, fg = '#111827', bg = '#ffffff', style
     return (
       <div className={`relative ${sizeClass} ${className}`}>
         <div className="w-full h-full rounded-lg border-2 border-dashed border-gray-300 dark:border-gray-600 flex items-center justify-center bg-white dark:bg-gray-900">
-          <span className="text-[8px] text-gray-400 px-2 text-center">Invalid QR value</span>
+          <span className="text-xs text-gray-600 dark:text-gray-300 px-2 text-center">Invalid QR value</span>
         </div>
       </div>
     )

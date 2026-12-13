@@ -133,7 +133,7 @@ export default function ShareFamilyCardSheet({ open, onClose, member, onUpdated 
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={ch.icon} />
                             </svg>
                         </span>
-                        <span className="text-[11px] font-semibold text-gray-600 dark:text-gray-300">{ch.label}</span>
+                        <span className="text-xs font-semibold text-gray-600 dark:text-gray-300">{ch.label}</span>
                     </button>
                 ))}
             </div>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Link, NavLink } from 'react-router-dom'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { useAuth } from '../../../contexts/AuthContext'
 import { consumerService, type ConsumerProfile } from '../../../services/consumer'
 
 interface NavItem {
@@ -20,11 +21,18 @@ const navItems: NavItem[] = [
 ]
 
 export default function ConsumerSideNav() {
+    const navigate = useNavigate()
+    const { logout } = useAuth()
     const [profile, setProfile] = useState<ConsumerProfile | null>(null)
 
     useEffect(() => {
         consumerService.getProfile().then(setProfile).catch(() => {})
     }, [])
+
+    const handleLogout = async () => {
+        await logout()
+        navigate('/login', { replace: true })
+    }
 
     return (
         <div className="flex flex-col h-full">
@@ -66,10 +74,14 @@ export default function ConsumerSideNav() {
                     </div>
                     <div className="min-w-0">
                         <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">{profile?.name || 'Loading…'}</p>
-                        <p className="text-[11px] text-gray-500 dark:text-gray-400 truncate">{profile?.membership || ''}</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{profile?.membership || ''}</p>
                     </div>
                 </Link>
-                <button className="mt-1 w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors">
+                <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="mt-1 w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"
+                >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
                     </svg>

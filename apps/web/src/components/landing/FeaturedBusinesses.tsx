@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { participatingBusinessService, type ParticipatingBusiness } from '../../services/participatingBusinesses'
-import type { PlanLevel } from '../../services/membershipPricingStore'
+import type { PlanLevel } from '../public/PricingCards'
 import { SectionHeading } from './SectionHeading'
 
 const MEMBERSHIP_BADGE: Record<PlanLevel, string> = {
@@ -39,7 +39,7 @@ function BusinessRow({ b }: { b: ParticipatingBusiness }) {
           </div>
           <div className="flex items-center gap-1.5">
             {b.verified && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-100 dark:border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-[9px] font-bold">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-100 dark:border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
                 <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" /></svg>
                 Verified
               </span>
@@ -52,38 +52,38 @@ function BusinessRow({ b }: { b: ParticipatingBusiness }) {
 
         {/* Name + meta */}
         <p className="mt-3 text-sm font-bold text-gray-900 dark:text-white truncate group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors">{b.name}</p>
-        <p className="text-[11px] text-gray-500 dark:text-gray-400">{b.industry} · {b.city}</p>
+        <p className="text-xs text-gray-500 dark:text-gray-400">{b.industry} · {b.city}</p>
 
         {/* Description */}
-        <p className="mt-3 text-[11px] text-gray-500 dark:text-gray-400 leading-relaxed line-clamp-2">{b.description}</p>
+        <p className="mt-3 text-xs text-gray-500 dark:text-gray-400 leading-relaxed line-clamp-2">{b.description}</p>
 
         {/* Stats */}
         <div className="mt-4 grid grid-cols-3 gap-2 py-3 border-y border-gray-100 dark:border-gray-800">
           <div>
             <p className="text-xs font-extrabold text-gray-900 dark:text-white">{b.scans.toLocaleString()}</p>
-            <p className="text-[9px] text-gray-400 uppercase tracking-wide">Scans</p>
+            <p className="text-xs text-gray-400 uppercase tracking-wide">Scans</p>
           </div>
           <div>
             <p className="text-xs font-extrabold text-gray-900 dark:text-white">{b.cards.toLocaleString()}</p>
-            <p className="text-[9px] text-gray-400 uppercase tracking-wide">Cards</p>
+            <p className="text-xs text-gray-400 uppercase tracking-wide">Cards</p>
           </div>
           <div>
             <p className="text-xs font-extrabold text-gray-900 dark:text-white">{b.joined}</p>
-            <p className="text-[9px] text-gray-400 uppercase tracking-wide">Joined</p>
+            <p className="text-xs text-gray-400 uppercase tracking-wide">Joined</p>
           </div>
         </div>
 
         {/* Membership + connect */}
         <div className="mt-4 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className={`shrink-0 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wide ${MEMBERSHIP_BADGE[b.membershipLevel]}`}>
+            <span className={`shrink-0 px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wide ${MEMBERSHIP_BADGE[b.membershipLevel]}`}>
               {b.membershipLevel}
             </span>
-            <span className="shrink-0 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wide bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">
+            <span className="shrink-0 px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wide bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">
               {b.membershipTier}
             </span>
           </div>
-          <span className="shrink-0 inline-flex items-center gap-1 text-[10px] font-bold text-purple-600 dark:text-purple-400">
+          <span className="shrink-0 inline-flex items-center gap-1 text-xs font-bold text-purple-600 dark:text-purple-400">
             Connect
             <svg className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
           </span>

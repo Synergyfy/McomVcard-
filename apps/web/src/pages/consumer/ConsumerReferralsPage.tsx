@@ -96,7 +96,7 @@ export default function ConsumerReferralsPage() {
                 title="We will email this person an invitation to join MCOM VCard"
                 aria-describedby="referral-email-help"
                 className="w-full px-4 py-2.5 rounded-lg text-sm text-gray-900 bg-white/90 focus:outline-none focus:ring-2 focus:ring-white/50" />
-              <p id="referral-email-help" className="mt-1 text-[11px] text-orange-100">We only use this address to send the invitation.</p>
+              <p id="referral-email-help" className="mt-1 text-xs text-orange-100">We only use this address to send the invitation.</p>
             </div>
             <button type="submit" disabled={inviting} className="px-5 py-2.5 bg-white text-orange-600 text-sm font-semibold rounded-lg hover:bg-orange-50 transition-colors shrink-0 disabled:opacity-60">
               {inviting ? 'Sending…' : 'Send Invite'}

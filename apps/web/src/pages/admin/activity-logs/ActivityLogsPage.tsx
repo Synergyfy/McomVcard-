@@ -29,14 +29,28 @@ export default function ActivityLogsPage() {
       .finally(() => setLoading(false))
   }, [])
 
+  const getAction = (l: any): string => l.action || l.type || 'event'
+  const getAdminName = (l: any): string =>
+    l.admin_name || [l.user?.first_name, l.user?.last_name].filter(Boolean).join(' ') || l.user?.email || 'System'
+  const getModule = (l: any): string => l.module || l.title || '—'
+  const getCreatedAt = (l: any) => l.created_at || l.createdAt
+  const getIpAddress = (l: any): string => l.ip_address || '—'
+
   const filtered = logs.filter((l) => {
     const q = search.toLowerCase()
-    const matchSearch = !search || l.admin_name?.toLowerCase().includes(q) || l.module?.toLowerCase().includes(q) || l.description?.toLowerCase().includes(q)
-    const matchAction = filterAction === 'all' || l.action === filterAction
+    const adminName = getAdminName(l)
+    const moduleName = getModule(l)
+    const action = getAction(l)
+    const matchSearch =
+      !search ||
+      adminName.toLowerCase().includes(q) ||
+      moduleName.toLowerCase().includes(q) ||
+      l.description?.toLowerCase().includes(q)
+    const matchAction = filterAction === 'all' || action === filterAction
     return matchSearch && matchAction
   })
 
-  const uniqueActions = [...new Set(logs.map((l) => l.action))]
+  const uniqueActions = [...new Set(logs.map((l) => getAction(l)).filter(Boolean))]
 
   return (
     <div>
@@ -79,18 +93,25 @@ export default function ActivityLogsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50 dark:divide-gray-700/50">
-                {filtered.map((l) => (
-                  <tr key={l.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
-                    <td className="px-4 py-3 text-gray-900 dark:text-white font-medium">{l.admin_name}</td>
-                    <td className="px-4 py-3">
-                      <span className={`px-2 py-0.5 text-xs rounded-full font-medium ${actionColors[l.action] || 'bg-gray-50 text-gray-700'}`}>{l.action}</span>
-                    </td>
-                    <td className="px-4 py-3 text-gray-600 dark:text-gray-400">{l.module}</td>
-                    <td className="px-4 py-3 text-gray-700 dark:text-gray-300 max-w-xs truncate">{l.description}</td>
-                    <td className="px-4 py-3 text-xs text-gray-400 font-mono">{l.ip_address}</td>
-                    <td className="px-4 py-3 text-right text-xs text-gray-500">{new Date(l.created_at).toLocaleString()}</td>
-                  </tr>
-                ))}
+                {filtered.map((l) => {
+                  const action = getAction(l)
+                  const adminName = getAdminName(l)
+                  const moduleName = getModule(l)
+                  const ipAddress = getIpAddress(l)
+                  const createdAt = getCreatedAt(l)
+                  return (
+                    <tr key={l.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
+                      <td className="px-4 py-3 text-gray-900 dark:text-white font-medium">{adminName}</td>
+                      <td className="px-4 py-3">
+                        <span className={`px-2 py-0.5 text-xs rounded-full font-medium ${actionColors[action] || actionColors[action.toLowerCase()] || 'bg-gray-50 text-gray-700'}`}>{action}</span>
+                      </td>
+                      <td className="px-4 py-3 text-gray-600 dark:text-gray-400">{moduleName}</td>
+                      <td className="px-4 py-3 text-gray-700 dark:text-gray-300 max-w-xs truncate">{l.description || '—'}</td>
+                      <td className="px-4 py-3 text-xs text-gray-400 font-mono">{ipAddress}</td>
+                      <td className="px-4 py-3 text-right text-xs text-gray-500">{createdAt ? new Date(createdAt).toLocaleString() : '—'}</td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>

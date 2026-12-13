@@ -171,7 +171,7 @@ export default function AdminDashboardPage() {
       <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
         <div className="flex flex-wrap items-end gap-3">
           <div className="flex flex-col gap-1">
-            <label className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">Date Range</label>
+            <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">Date Range</label>
             <select value={dateFilter} onChange={(e) => setDateFilter(e.target.value as DateFilter)}
               className="text-sm border border-gray-200 dark:border-gray-700 rounded-lg px-3 py-1.5 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200">
               {(['Today', '7 Days', '30 Days', '90 Days'] as const).map((d) => <option key={d}>{d}</option>)}
@@ -275,7 +275,7 @@ export default function AdminDashboardPage() {
         <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-sm font-semibold text-gray-900 dark:text-white">Registration Trend</h2>
-            <div className="flex gap-2 text-[10px]">
+            <div className="flex gap-2 text-xs">
               <span className="flex items-center gap-1"><span className="w-2 h-2 rounded bg-blue-500" /> Businesses</span>
               <span className="flex items-center gap-1"><span className="w-2 h-2 rounded bg-green-500" /> Consumers</span>
             </div>
@@ -288,7 +288,7 @@ export default function AdminDashboardPage() {
                     <div className="w-1/3 bg-blue-500 rounded-t opacity-80" style={{ height: `${(r.businesses / maxReg) * 100}%` }} title={`Businesses: ${r.businesses}`} />
                     <div className="w-1/3 bg-green-500 rounded-t opacity-80" style={{ height: `${(r.consumers / maxReg) * 100}%` }} title={`Consumers: ${r.consumers}`} />
                   </div>
-                  <span className="text-[9px] text-gray-400 mt-1">{r.period}</span>
+                  <span className="text-xs text-gray-400 mt-1">{r.period}</span>
                 </div>
               ))}
             </div>
@@ -299,7 +299,7 @@ export default function AdminDashboardPage() {
         <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-sm font-semibold text-gray-900 dark:text-white">Card Creation Trend</h2>
-            <div className="flex gap-2 text-[10px] flex-wrap">
+            <div className="flex gap-2 text-xs flex-wrap">
               <span className="flex items-center gap-1"><span className="w-2 h-2 rounded bg-blue-500" /> Biz VCards</span>
               <span className="flex items-center gap-1"><span className="w-2 h-2 rounded bg-green-500" /> Con VCards</span>
               <span className="flex items-center gap-1"><span className="w-2 h-2 rounded bg-orange-500" /> Biz Cards</span>
@@ -316,7 +316,7 @@ export default function AdminDashboardPage() {
                     <div className="w-1/5 bg-orange-500 rounded-t" style={{ height: `${(r.bizCards / maxGrowth) * 100}%` }} title={`Biz Cards: ${r.bizCards}`} />
                     <div className="w-1/5 bg-purple-500 rounded-t" style={{ height: `${(r.conCards / maxGrowth) * 100}%` }} title={`Con Cards: ${r.conCards}`} />
                   </div>
-                  <span className="text-[9px] text-gray-400 mt-1">{r.period}</span>
+                  <span className="text-xs text-gray-400 mt-1">{r.period}</span>
                 </div>
               ))}
             </div>
@@ -332,7 +332,7 @@ export default function AdminDashboardPage() {
           <div className="space-y-0">
             {data.businessActivity.map((a, i) => (
               <div key={i} className="flex items-start gap-3 py-2.5 border-b border-gray-50 dark:border-gray-700/50 last:border-0">
-                <div className={`w-7 h-7 rounded-full flex items-center justify-center text-white text-[10px] font-bold shrink-0 ${
+                <div className={`w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0 ${
                   a.type === 'vcard' ? 'bg-purple-500' : a.type === 'card' ? 'bg-orange-500' : 'bg-teal-500'
                 }`}>{a.business.charAt(0)}</div>
                 <div className="flex-1 min-w-0">
@@ -353,7 +353,7 @@ export default function AdminDashboardPage() {
           <div className="space-y-0">
             {data.consumerActivity.map((a, i) => (
               <div key={i} className="flex items-start gap-3 py-2.5 border-b border-gray-50 dark:border-gray-700/50 last:border-0">
-                <div className="w-7 h-7 rounded-full bg-green-500 flex items-center justify-center text-white text-[10px] font-bold shrink-0">
+                <div className="w-7 h-7 rounded-full bg-green-500 flex items-center justify-center text-white text-xs font-bold shrink-0">
                   {a.consumer.charAt(0)}
                 </div>
                 <div className="flex-1 min-w-0">
@@ -396,9 +396,9 @@ export default function AdminDashboardPage() {
                       <Link to="/admin/businesses" className="font-medium text-gray-900 dark:text-white hover:text-orange-600">{b.name}</Link>
                     </td>
                     <td className="text-gray-500">{b.owner}</td>
-                    <td><span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${b.vcard === 'Active' ? 'bg-green-50 dark:bg-green-500/10 text-green-600' : 'bg-yellow-50 dark:bg-yellow-500/10 text-yellow-600'}`}>{b.vcard}</span></td>
-                    <td><span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${b.card === 'Active' ? 'bg-green-50 dark:bg-green-500/10 text-green-600' : 'bg-yellow-50 dark:bg-yellow-500/10 text-yellow-600'}`}>{b.card}</span></td>
-                    <td><span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${b.status === 'Active' ? 'bg-green-50 dark:bg-green-500/10 text-green-600' : 'bg-gray-100 dark:bg-gray-700 text-gray-500'}`}>{b.status}</span></td>
+                    <td><span className={`px-1.5 py-0.5 rounded text-xs font-medium ${b.vcard === 'Active' ? 'bg-green-50 dark:bg-green-500/10 text-green-600' : 'bg-yellow-50 dark:bg-yellow-500/10 text-yellow-600'}`}>{b.vcard}</span></td>
+                    <td><span className={`px-1.5 py-0.5 rounded text-xs font-medium ${b.card === 'Active' ? 'bg-green-50 dark:bg-green-500/10 text-green-600' : 'bg-yellow-50 dark:bg-yellow-500/10 text-yellow-600'}`}>{b.card}</span></td>
+                    <td><span className={`px-1.5 py-0.5 rounded text-xs font-medium ${b.status === 'Active' ? 'bg-green-50 dark:bg-green-500/10 text-green-600' : 'bg-gray-100 dark:bg-gray-700 text-gray-500'}`}>{b.status}</span></td>
                     <td>
                       <Link to="/admin/businesses" className="text-orange-600 dark:text-orange-400 hover:underline font-medium">View</Link>
                     </td>
@@ -433,10 +433,10 @@ export default function AdminDashboardPage() {
                     <td className="py-2.5">
                       <Link to="/admin/consumers" className="font-medium text-gray-900 dark:text-white hover:text-orange-600">{c.name}</Link>
                     </td>
-                    <td><span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${c.vcard === 'Active' ? 'bg-green-50 dark:bg-green-500/10 text-green-600' : 'bg-yellow-50 dark:bg-yellow-500/10 text-yellow-600'}`}>{c.vcard}</span></td>
-                    <td><span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${c.card === 'Active' ? 'bg-green-50 dark:bg-green-500/10 text-green-600' : 'bg-yellow-50 dark:bg-yellow-500/10 text-yellow-600'}`}>{c.card}</span></td>
+                    <td><span className={`px-1.5 py-0.5 rounded text-xs font-medium ${c.vcard === 'Active' ? 'bg-green-50 dark:bg-green-500/10 text-green-600' : 'bg-yellow-50 dark:bg-yellow-500/10 text-yellow-600'}`}>{c.vcard}</span></td>
+                    <td><span className={`px-1.5 py-0.5 rounded text-xs font-medium ${c.card === 'Active' ? 'bg-green-50 dark:bg-green-500/10 text-green-600' : 'bg-yellow-50 dark:bg-yellow-500/10 text-yellow-600'}`}>{c.card}</span></td>
                     <td className="text-gray-500">{c.additional}</td>
-                    <td><span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${c.status === 'Active' ? 'bg-green-50 dark:bg-green-500/10 text-green-600' : 'bg-gray-100 dark:bg-gray-700 text-gray-500'}`}>{c.status}</span></td>
+                    <td><span className={`px-1.5 py-0.5 rounded text-xs font-medium ${c.status === 'Active' ? 'bg-green-50 dark:bg-green-500/10 text-green-600' : 'bg-gray-100 dark:bg-gray-700 text-gray-500'}`}>{c.status}</span></td>
                     <td>
                       <Link to="/admin/consumers" className="text-orange-600 dark:text-orange-400 hover:underline font-medium">View</Link>
                     </td>
@@ -455,10 +455,10 @@ export default function AdminDashboardPage() {
           <div className="space-y-0">
             {data.vcardActivity.map((a, i) => (
               <div key={i} className="flex items-start gap-3 py-2.5 border-b border-gray-50 dark:border-gray-700/50 last:border-0">
-                <div className={`w-7 h-7 rounded-full flex items-center justify-center text-white text-[10px] font-bold shrink-0 ${a.type === 'Business' ? 'bg-blue-500' : 'bg-green-500'}`}>{a.name.charAt(0)}</div>
+                <div className={`w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0 ${a.type === 'Business' ? 'bg-blue-500' : 'bg-green-500'}`}>{a.name.charAt(0)}</div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm text-gray-700 dark:text-gray-300">
-                    <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded mr-1.5 ${a.type === 'Business' ? 'bg-blue-50 dark:bg-blue-500/10 text-blue-600' : 'bg-green-50 dark:bg-green-500/10 text-green-600'}`}>{a.type} VCard</span>
+                    <span className={`text-xs font-medium px-1.5 py-0.5 rounded mr-1.5 ${a.type === 'Business' ? 'bg-blue-50 dark:bg-blue-500/10 text-blue-600' : 'bg-green-50 dark:bg-green-500/10 text-green-600'}`}>{a.type} VCard</span>
                     <span className="font-semibold">{a.name}</span>
                     <span className="text-gray-500 dark:text-gray-400"> {a.action}</span>
                   </p>
@@ -473,10 +473,10 @@ export default function AdminDashboardPage() {
           <div className="space-y-0">
             {data.cardActivity.map((a, i) => (
               <div key={i} className="flex items-start gap-3 py-2.5 border-b border-gray-50 dark:border-gray-700/50 last:border-0">
-                <div className={`w-7 h-7 rounded-full flex items-center justify-center text-white text-[10px] font-bold shrink-0 ${a.type === 'Business' ? 'bg-orange-500' : 'bg-purple-500'}`}>{a.name.charAt(0)}</div>
+                <div className={`w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0 ${a.type === 'Business' ? 'bg-orange-500' : 'bg-purple-500'}`}>{a.name.charAt(0)}</div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm text-gray-700 dark:text-gray-300">
-                    <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded mr-1.5 ${a.type === 'Business' ? 'bg-orange-50 dark:bg-orange-500/10 text-orange-600' : 'bg-purple-50 dark:bg-purple-500/10 text-purple-600'}`}>{a.type} Card</span>
+                    <span className={`text-xs font-medium px-1.5 py-0.5 rounded mr-1.5 ${a.type === 'Business' ? 'bg-orange-50 dark:bg-orange-500/10 text-orange-600' : 'bg-purple-50 dark:bg-purple-500/10 text-purple-600'}`}>{a.type} Card</span>
                     <span className="font-semibold">{a.name}</span>
                     <span className="text-gray-500 dark:text-gray-400"> {a.action}</span>
                   </p>
@@ -495,7 +495,7 @@ export default function AdminDashboardPage() {
           <div className="space-y-0">
             {data.membershipActivity.map((a, i) => (
               <div key={i} className="flex items-start gap-3 py-2.5 border-b border-gray-50 dark:border-gray-700/50 last:border-0">
-                <div className="w-7 h-7 rounded-full bg-teal-500 flex items-center justify-center text-white text-[10px] font-bold shrink-0">{a.name.charAt(0)}</div>
+                <div className="w-7 h-7 rounded-full bg-teal-500 flex items-center justify-center text-white text-xs font-bold shrink-0">{a.name.charAt(0)}</div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm text-gray-700 dark:text-gray-300">
                     <span className="font-semibold">{a.name}</span>
@@ -567,7 +567,7 @@ export default function AdminDashboardPage() {
             { to: '/admin/cards/consumer', label: 'Create Consumer Card', icon: 'M12 4v16m8-8H4', color: 'purple' },
             { to: '/admin/plans', label: 'Create Membership Plan', icon: 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z', color: 'teal' },
             { to: '/admin/access-passes/create', label: 'Create Access Pass', icon: 'M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z', color: 'blue' },
-            { to: '/admin/vcard-levels', label: 'Manage VCard Levels', icon: 'M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z', color: 'purple' },
+            { to: '/admin/membership/consumer-memberships', label: 'Manage VCard Levels', icon: 'M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z', color: 'purple' },
             { to: '/admin/templates', label: 'VCard Templates', icon: 'M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6z', color: 'blue' },
             { to: '/admin/card-templates', label: 'Card Templates', icon: 'M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6z', color: 'orange' },
           ].map((action) => (

@@ -6,7 +6,7 @@
 
 import { Link } from 'react-router-dom'
 import { CAMPAIGN_OFFER, SEASONAL_OFFER } from '../../services/landingConfig'
-import { formatPounds } from '../../services/membershipPricingStore'
+import { formatPounds } from '../public/PricingCards'
 import { SectionHeading } from './SectionHeading'
 
 export default function CampaignSection({ tone = 'orange' }: { tone?: 'orange' | 'blue' | 'purple' }) {
@@ -31,7 +31,7 @@ export default function CampaignSection({ tone = 'orange' }: { tone?: 'orange' |
           {CAMPAIGN_OFFER.active && (
             <div className="relative overflow-hidden rounded-3xl border border-orange-100 dark:border-orange-500/20 bg-gradient-to-br from-orange-50 to-amber-50 dark:from-orange-500/10 dark:to-gray-900 p-8">
               <div className="absolute -top-10 -right-10 w-40 h-40 rounded-full bg-orange-200/40 dark:bg-orange-500/10 blur-2xl" />
-              <span className="inline-block px-3 py-1 rounded-full bg-orange-100 dark:bg-orange-500/20 text-orange-600 dark:text-orange-300 text-[10px] font-extrabold uppercase tracking-wide mb-4">
+              <span className="inline-block px-3 py-1 rounded-full bg-orange-100 dark:bg-orange-500/20 text-orange-600 dark:text-orange-300 text-xs font-extrabold uppercase tracking-wide mb-4">
                 {CAMPAIGN_OFFER.badge}
               </span>
               <h3 className="text-xl font-extrabold text-gray-900 dark:text-white">{CAMPAIGN_OFFER.title}</h3>
@@ -49,18 +49,18 @@ export default function CampaignSection({ tone = 'orange' }: { tone?: 'orange' |
                 {CAMPAIGN_OFFER.ctaLabel}
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
               </Link>
-              <p className="mt-3 text-[10px] text-gray-400 dark:text-gray-500">{CAMPAIGN_OFFER.note}</p>
+              <p className="mt-3 text-xs text-gray-400 dark:text-gray-500">{CAMPAIGN_OFFER.note}</p>
             </div>
           )}
 
           <div className="relative overflow-hidden rounded-3xl border border-purple-100 dark:border-purple-500/20 bg-gradient-to-br from-purple-50 to-fuchsia-50 dark:from-purple-500/10 dark:to-gray-900 p-8">
             <div className="absolute -top-10 -right-10 w-40 h-40 rounded-full bg-purple-200/40 dark:bg-purple-500/10 blur-2xl" />
-            <span className="inline-block px-3 py-1 rounded-full bg-purple-100 dark:bg-purple-500/20 text-purple-600 dark:text-purple-300 text-[10px] font-extrabold uppercase tracking-wide mb-4">
+            <span className="inline-block px-3 py-1 rounded-full bg-purple-100 dark:bg-purple-500/20 text-purple-600 dark:text-purple-300 text-xs font-extrabold uppercase tracking-wide mb-4">
               {SEASONAL_OFFER.badge}
             </span>
             <h3 className="text-xl font-extrabold text-gray-900 dark:text-white">{SEASONAL_OFFER.title}</h3>
             <p className="mt-2 text-sm text-gray-500 dark:text-gray-400 leading-relaxed">{SEASONAL_OFFER.description}</p>
-            <div className="mt-5 flex items-center gap-2 text-[11px] text-gray-500 dark:text-gray-400">
+            <div className="mt-5 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
               <svg className="w-4 h-4 text-purple-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 14v3m4-3v3m4-3v3M3 21h18M3 10h18M5 6l7-3 7 3m-1 1v11H6V7z" /></svg>
               Businesses set their own season dates, colours and offers.
             </div>

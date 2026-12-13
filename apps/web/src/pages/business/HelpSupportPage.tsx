@@ -169,17 +169,17 @@ export default function HelpSupportPage() {
                         <div>
                             <label className="mb-1.5 flex items-center text-xs font-medium text-gray-500 dark:text-gray-400">Reply-to email<InfoTooltip text="Support replies to this address. It is not shown to anyone else." /></label>
                             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@business.com" aria-invalid={!!errors.email} className="w-full px-4 py-3 min-h-[44px] rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500" />
-                            {errors.email && <p className="mt-1 text-[11px] text-red-500">{errors.email}</p>}
+                            {errors.email && <p className="mt-1 text-xs text-red-500">{errors.email}</p>}
                         </div>
                         <div>
                             <label className="mb-1.5 flex items-center text-xs font-medium text-gray-500 dark:text-gray-400">Subject<InfoTooltip text="A short summary so your message reaches the right support team." /></label>
                             <input type="text" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="How can we help?" aria-invalid={!!errors.subject} className="w-full px-4 py-3 min-h-[44px] rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500" />
-                            {errors.subject && <p className="mt-1 text-[11px] text-red-500">{errors.subject}</p>}
+                            {errors.subject && <p className="mt-1 text-xs text-red-500">{errors.subject}</p>}
                         </div>
                         <div>
                             <label className="mb-1.5 flex items-center text-xs font-medium text-gray-500 dark:text-gray-400">Message<InfoTooltip text="Include your business name and the page you were on so support can reproduce the issue." /></label>
                             <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={4} placeholder="Describe your issue..." aria-invalid={!!errors.message} className="w-full px-4 py-3 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500" />
-                            {errors.message && <p className="mt-1 text-[11px] text-red-500">{errors.message}</p>}
+                            {errors.message && <p className="mt-1 text-xs text-red-500">{errors.message}</p>}
                         </div>
                         <button type="submit" disabled={submitting} className="px-5 py-3 min-h-[44px] bg-orange-500 text-white text-sm font-semibold rounded-lg hover:bg-orange-600 transition-colors disabled:opacity-50">{submitting ? 'Sending…' : 'Send message'}</button>
                     </form>

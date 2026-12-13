@@ -14,6 +14,7 @@ import {
     type VCard,
 } from '../../services/businessApi'
 import { useCapabilities } from '../../hooks/useCapabilities'
+import { useAuth } from '../../contexts/AuthContext'
 
 const greeting = () => {
     const h = new Date().getHours()
@@ -39,7 +40,12 @@ function timeAgo(dateStr: string): string {
 }
 
 export default function BusinessHomePage() {
+    const { user } = useAuth()
     const { can, capabilities } = useCapabilities()
+    const isMcomLinked = Boolean(
+        (user as { mcom_user_id?: string | null } | null)?.mcom_user_id ||
+        (user?.access && user.access.source && user.access.source !== 'none'),
+    )
     const [business, setBusiness] = useState<Business | null>(null)
     const [notifications, setNotifications] = useState<Notification[]>([])
     const [wallet, setWallet] = useState<Wallet | null>(null)
@@ -60,7 +66,7 @@ export default function BusinessHomePage() {
                     // access pass does not include them. Treat those as empty
                     // so the rest of the dashboard still renders.
                     businessService.getNotifications().catch(() => []),
-                    businessService.getWallet().catch(() => null),
+                    isMcomLinked ? businessService.getWallet().catch(() => null) : Promise.resolve(null),
                     businessService.getMyMemberships(),
                     businessService.getDashboardStats(),
                     businessService.getActivity(10),
@@ -87,7 +93,7 @@ export default function BusinessHomePage() {
             }
         }
         fetchDashboard()
-    }, [])
+    }, [isMcomLinked])
 
     const vcardCount = cards.filter(c => c.type === 'BUSINESS_VCARD').length
     const businessCardCount = cards.filter(c => c.type === 'BUSINESS_CARD').length
@@ -202,14 +208,14 @@ export default function BusinessHomePage() {
 
                 <div className="grid grid-cols-2 gap-3 mt-4 pt-3 border-t border-white/20">
                     <div>
-                        <p className="text-[11px] text-white/70">Season ends in</p>
+                        <p className="text-xs text-white/70">Season ends in</p>
                         <p className="text-lg font-bold">{seasonDaysLeft === null ? '—' : `${seasonDaysLeft} days`}</p>
                     </div>
                     <div>
-                        <p className="text-[11px] text-white/70">Plan expires</p>
+                        <p className="text-xs text-white/70">Plan expires</p>
                         <p className="text-lg font-bold">{membershipDaysLeft === null ? 'N/A' : `${membershipDaysLeft} days`}</p>
                         {planExpiresAt && (
-                            <p className="text-[10px] text-white/70">{new Date(planExpiresAt).toLocaleDateString()}</p>
+                            <p className="text-xs text-white/70">{new Date(planExpiresAt).toLocaleDateString()}</p>
                         )}
                     </div>
                 </div>
@@ -217,7 +223,7 @@ export default function BusinessHomePage() {
                     <div className="h-1.5 rounded-full bg-white/20 overflow-hidden">
                         <div className="h-full rounded-full bg-white transition-all duration-700" style={{ width: `${membershipPct}%` }} />
                     </div>
-                    <div className="flex items-center justify-between mt-1.5 text-[10px] text-white/80">
+                    <div className="flex items-center justify-between mt-1.5 text-xs text-white/80">
                         <span>{membershipDaysLeft === null || membershipTotalDays === null ? 'Plan dates unavailable' : `${membershipDaysLeft} of ${membershipTotalDays} days left`}</span>
                         <Link to="/b/vcards" className="underline font-semibold">View membership</Link>
                     </div>
@@ -237,9 +243,22 @@ export default function BusinessHomePage() {
                             </div>
                             <p className="text-lg font-bold text-gray-900 dark:text-white leading-tight">{c.value}</p>
                             <p className="text-sm font-semibold text-gray-900 dark:text-white mt-0.5">{c.label}</p>
-                            <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">{c.subtitle}</p>
+                            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{c.subtitle}</p>
                         </Link>
                     ))}
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                    {can('customQrCodes') && (
+                        <Link to="/b/qr" className="px-3 py-1.5 rounded-xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-200 hover:border-orange-300">
+                            Dynamic QR Manager
+                        </Link>
+                    )}
+                    <Link to="/b/ecards" className="px-3 py-1.5 rounded-xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-200 hover:border-orange-300">
+                        Issue eCards
+                    </Link>
+                    <Link to="/b/catalog" className="px-3 py-1.5 rounded-xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-200 hover:border-orange-300">
+                        Catalog &amp; Shareable Content
+                    </Link>
                 </div>
             </section>
 
@@ -258,7 +277,7 @@ export default function BusinessHomePage() {
                                 <p className="text-sm font-semibold text-gray-900 dark:text-white">{n.title}</p>
                                 {n.message && <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{n.message}</p>}
                             </div>
-                            <span className="text-[10px] text-gray-400 shrink-0">{timeAgo(n.created_at)}</span>
+                            <span className="text-xs text-gray-400 shrink-0">{timeAgo(n.created_at)}</span>
                         </div>
                     ))}
                 </div>
@@ -278,7 +297,7 @@ export default function BusinessHomePage() {
                                     <p className="text-sm font-medium text-gray-900 dark:text-white">{a.title}</p>
                                     <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{a.description}</p>
                                 </div>
-                                <span className="text-[10px] text-gray-400 shrink-0">{timeAgo(a.created_at)}</span>
+                                <span className="text-xs text-gray-400 shrink-0">{timeAgo(a.created_at)}</span>
                             </div>
                         ))}
                     </div>

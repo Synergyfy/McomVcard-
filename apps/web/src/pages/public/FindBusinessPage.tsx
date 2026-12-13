@@ -1,20 +1,23 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
+import toast from 'react-hot-toast'
 import { participatingBusinessService, PARTICIPATING_LEVELS, PARTICIPATING_TIERS, getParticipatingCities, getParticipatingIndustries, joinedToDate } from '../../services/participatingBusinesses'
 import type { ParticipatingBusiness, MembershipTier } from '../../services/participatingBusinesses'
-import type { PlanLevel } from '../../services/membershipPricingStore'
-import { publicCardUrl } from '../../services/publicUrls'
+import type { PlanLevel } from '../../components/public/PricingCards'
+import QrImage from '../../components/common/QrImage'
+import { useAuth } from '../../contexts/AuthContext'
+import api from '../../services/api'
 
 type Step = 'find' | 'connect' | 'receive'
 
 type BrowseMode = 'all' | 'featured' | 'popular' | 'recent'
 
 const MEMBERSHIP_BADGE: Record<PlanLevel, string> = {
-    Bronze: 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300',
-    Silver: 'bg-slate-200 text-slate-700 dark:bg-slate-500/20 dark:text-slate-300',
-    Gold: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-500/20 dark:text-yellow-300',
-    Platinum: 'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300',
+    Bronze: 'bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200',
+    Silver: 'bg-slate-200 text-slate-800 dark:bg-slate-500/20 dark:text-slate-200',
+    Gold: 'bg-yellow-100 text-yellow-900 dark:bg-yellow-500/20 dark:text-yellow-200',
+    Platinum: 'bg-blue-100 text-blue-900 dark:bg-blue-500/20 dark:text-blue-200',
 }
 
 const BROWSE_MODES: { id: BrowseMode; label: string }[] = [
@@ -23,36 +26,6 @@ const BROWSE_MODES: { id: BrowseMode; label: string }[] = [
     { id: 'popular', label: 'Top & Popular' },
     { id: 'recent', label: 'Recently Added' },
 ]
-
-interface PseudoQRProps {
-    value: string
-    label?: string
-}
-
-function PseudoQR({ value, label }: PseudoQRProps) {
-    const cells = 9
-    const seed = value.split('').reduce((a, c) => a + c.charCodeAt(0), 0)
-    const matrix: boolean[][] = []
-    for (let r = 0; r < cells; r++) {
-        const row: boolean[] = []
-        for (let c = 0; c < cells; c++) {
-            row.push(((seed * (r + 3) + c * 7 + r * c * 11) % 3) !== 0)
-        }
-        matrix.push(row)
-    }
-    return (
-        <div className="text-center">
-            <div className="inline-block p-3 bg-white rounded-2xl shadow-sm">
-                <div className="grid grid-cols-9 gap-[3px]">
-                    {matrix.flat().map((on, i) => (
-                        <div key={i} className={`w-2.5 h-2.5 rounded-[2px] ${on ? 'bg-gray-900' : 'bg-transparent'}`} />
-                    ))}
-                </div>
-            </div>
-            {label && <p className="text-[10px] font-semibold text-gray-400 mt-1.5">{label}</p>}
-        </div>
-    )
-}
 
 function BusinessCard({ business, onConnect }: { business: ParticipatingBusiness; onConnect: () => void }) {
     return (
@@ -72,7 +45,7 @@ function BusinessCard({ business, onConnect }: { business: ParticipatingBusiness
                 <div className="min-w-0">
                     <p className="text-sm font-bold text-gray-900 dark:text-white truncate">{business.name}</p>
                     <p className="text-xs text-gray-500 dark:text-gray-400">{business.industry} · {business.city}</p>
-                    <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wide ${MEMBERSHIP_BADGE[business.membershipLevel]}`}>
+                    <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wide ${MEMBERSHIP_BADGE[business.membershipLevel]}`}>
                         {business.membership}
                     </span>
                 </div>
@@ -92,6 +65,7 @@ function BusinessCard({ business, onConnect }: { business: ParticipatingBusiness
 
 export default function FindBusinessPage() {
     const navigate = useNavigate()
+    const { isAuthenticated, user } = useAuth()
     const [step, setStep] = useState<Step>('find')
     const [businesses, setBusinesses] = useState<ParticipatingBusiness[]>([])
     const [loading, setLoading] = useState(true)
@@ -103,11 +77,16 @@ export default function FindBusinessPage() {
     const [tier, setTier] = useState<MembershipTier | 'All'>('All')
     const [selected, setSelected] = useState<ParticipatingBusiness | null>(null)
     const [connecting, setConnecting] = useState(false)
+    const [claimedSlug, setClaimedSlug] = useState<string | null>(null)
     const [error, setError] = useState(false)
     const [industries, setIndustries] = useState<string[]>([])
     const [cities, setCities] = useState<string[]>([])
 
-    const inviteCardId = useMemo(() => `MC-CARD-${(selected?.id ?? 0).toString().padStart(6, '0')}`, [selected])
+    const profileShareUrl = useMemo(() => {
+        if (!selected || typeof window === 'undefined') return ''
+        if (claimedSlug) return `${window.location.origin}/c/${encodeURIComponent(claimedSlug)}`
+        return `${window.location.origin}/find-a-business/${encodeURIComponent(selected.slug || selected.id)}`
+    }, [selected, claimedSlug])
 
     const loadBusinesses = useCallback(() => {
         setLoading(true)
@@ -155,15 +134,38 @@ export default function FindBusinessPage() {
 
     const handleConnect = async (business: ParticipatingBusiness) => {
         setSelected(business)
+        setClaimedSlug(null)
         setStep('connect')
     }
 
     const handleConfirmConnect = async () => {
         if (!selected) return
         setConnecting(true)
-        await new Promise((r) => setTimeout(r, 900))
-        setConnecting(false)
-        setStep('receive')
+        try {
+            const role = String(user?.role || user?.profile_type || '').toUpperCase()
+            if (isAuthenticated && role === 'CUSTOMER') {
+                const tplRes = await api.get('/templates').catch(() => ({ data: [] }))
+                const rawTemplates = Array.isArray(tplRes.data) ? tplRes.data : (tplRes.data?.data ?? [])
+                const consumerTpl = rawTemplates.find((t: any) => t.status === 'published' && t.is_consumer) ?? rawTemplates.find((t: any) => t.status === 'published')
+                if (consumerTpl?.id) {
+                    const res = await api.post('/consumer/cards/claim', {
+                        template_id: consumerTpl.id,
+                        business_id: selected.id,
+                    })
+                    const card = res.data?.data ?? res.data
+                    if (card?.slug) {
+                        setClaimedSlug(card.slug)
+                        toast.success(`Connected with ${selected.name}!`)
+                    }
+                }
+            }
+            setStep('receive')
+        } catch (err: any) {
+            toast.error(err?.response?.data?.message || 'Sign in with a Consumer account to claim your card.')
+            setStep('receive')
+        } finally {
+            setConnecting(false)
+        }
     }
 
     return (
@@ -213,12 +215,12 @@ export default function FindBusinessPage() {
 
                         {/* Browse: featured / popular / recent / all */}
                         <div className="flex flex-wrap items-center gap-1.5 mb-4">
-                            <span className="text-[11px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wide mr-1">Browse</span>
+                            <span className="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wide mr-1">Browse</span>
                             {BROWSE_MODES.map((m) => (
                                 <button
                                     key={m.id}
                                     onClick={() => setMode(m.id)}
-                                    className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                                         mode === m.id
                                             ? 'bg-purple-600 text-white shadow'
                                             : 'bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-100'
@@ -272,7 +274,7 @@ export default function FindBusinessPage() {
                                     Membership
                                 </p>
                                 {(level !== 'All' || tier !== 'All') && (
-                                    <button onClick={() => { setLevel('All'); setTier('All') }} className="text-[11px] font-semibold text-accent-600 dark:text-accent-400 hover:underline">
+                                    <button onClick={() => { setLevel('All'); setTier('All') }} className="text-xs font-semibold text-accent-600 dark:text-accent-400 hover:underline">
                                         Clear membership filters
                                     </button>
                                 )}
@@ -281,7 +283,7 @@ export default function FindBusinessPage() {
                                 <div className="flex flex-wrap items-center gap-1.5">
                                     <button
                                         onClick={() => setLevel('All')}
-                                        className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors ${level === 'All' ? 'bg-accent-500 text-white shadow' : 'bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-100'}`}
+                                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${level === 'All' ? 'bg-accent-500 text-white shadow' : 'bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-100'}`}
                                     >
                                         All levels
                                     </button>
@@ -289,7 +291,7 @@ export default function FindBusinessPage() {
                                         <button
                                             key={l}
                                             onClick={() => setLevel(level === l ? 'All' : l)}
-                                            className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors ${level === l ? 'bg-accent-500 text-white shadow' : 'bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-100'}`}
+                                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${level === l ? 'bg-accent-500 text-white shadow' : 'bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-100'}`}
                                         >
                                             {l}
                                         </button>
@@ -298,7 +300,7 @@ export default function FindBusinessPage() {
                                 <div className="flex flex-wrap items-center gap-1.5">
                                     <button
                                         onClick={() => setTier('All')}
-                                        className={`px-3 py-1 rounded-lg text-[10px] font-semibold transition-colors ${tier === 'All' ? 'bg-gray-900 text-white dark:bg-white dark:text-gray-900 shadow' : 'bg-gray-50 dark:bg-gray-800/60 text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-200'}`}
+                                        className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${tier === 'All' ? 'bg-gray-900 text-white dark:bg-white dark:text-gray-900 shadow' : 'bg-gray-50 dark:bg-gray-800/60 text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-200'}`}
                                     >
                                         All tiers
                                     </button>
@@ -306,7 +308,7 @@ export default function FindBusinessPage() {
                                         <button
                                             key={t}
                                             onClick={() => setTier(tier === t ? 'All' : t)}
-                                            className={`px-3 py-1 rounded-lg text-[10px] font-semibold transition-colors ${tier === t ? 'bg-gray-900 text-white dark:bg-white dark:text-gray-900 shadow' : 'bg-gray-50 dark:bg-gray-800/60 text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-200'}`}
+                                            className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${tier === t ? 'bg-gray-900 text-white dark:bg-white dark:text-gray-900 shadow' : 'bg-gray-50 dark:bg-gray-800/60 text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-200'}`}
                                         >
                                             {t}
                                         </button>
@@ -362,10 +364,10 @@ export default function FindBusinessPage() {
                                     <p className="text-base font-bold text-gray-900 dark:text-white">{selected.name}</p>
                                     <p className="text-xs text-gray-500 dark:text-gray-400">{selected.industry} · {selected.city}</p>
                                     <div className="flex items-center gap-1.5 mt-1">
-                                        <span className={`inline-block px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wide ${MEMBERSHIP_BADGE[selected.membershipLevel]}`}>
+                                        <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wide ${MEMBERSHIP_BADGE[selected.membershipLevel]}`}>
                                             {selected.membership}
                                         </span>
-                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold uppercase tracking-wide">
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold uppercase tracking-wide">
                                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Verified participant
                                         </span>
                                     </div>
@@ -417,24 +419,26 @@ export default function FindBusinessPage() {
                             <div className="relative">
                                 <div className="flex items-center justify-between mb-6">
                                     <div className="w-11 h-11 rounded-2xl bg-white/20 flex items-center justify-center text-sm font-extrabold">{selected.initials}</div>
-                                    <span className="px-3 py-1 rounded-full bg-white/20 text-[10px] font-bold uppercase tracking-wide">Consumer VCard</span>
+                                    <span className="px-3 py-1 rounded-full bg-white/20 text-xs font-bold uppercase tracking-wide">Consumer VCard</span>
                                 </div>
                                 <div className="flex items-center gap-3 mb-6">
-                                    <PseudoQR value={publicCardUrl(inviteCardId)} />
-                                    <div className="text-left">
-                                        <p className="text-[10px] uppercase tracking-wider text-white/70">Access link</p>
-                                        <p className="text-xs font-semibold break-all">{publicCardUrl(inviteCardId)}</p>
-                                        <p className="text-[10px] text-white/70 mt-1">Scan or open to claim your card</p>
+                                    <div className="bg-white rounded-2xl p-2 shrink-0">
+                                        <QrImage value={profileShareUrl} size={96} alt={`${selected.name} QR code`} />
+                                    </div>
+                                    <div className="text-left min-w-0">
+                                        <p className="text-xs uppercase tracking-wider text-white/70">Access link</p>
+                                        <p className="text-xs font-semibold break-all">{profileShareUrl}</p>
+                                        <p className="text-xs text-white/75 mt-1">Scan or sign in to open your Consumer VCard</p>
                                     </div>
                                 </div>
                                 <div className="flex items-center justify-between">
                                     <div>
-                                        <p className="text-[10px] uppercase tracking-wider text-white/70">Issued by</p>
+                                        <p className="text-xs uppercase tracking-wider text-white/70">Issued by</p>
                                         <p className="text-sm font-bold">{selected.name}</p>
                                     </div>
                                     <div className="text-right">
-                                        <p className="text-[10px] uppercase tracking-wider text-white/70">Card ID</p>
-                                        <p className="text-sm font-bold font-mono">{inviteCardId}</p>
+                                        <p className="text-xs uppercase tracking-wider text-white/70">Business</p>
+                                        <p className="text-xs font-bold font-mono">{selected.slug || selected.id.slice(0, 8)}</p>
                                     </div>
                                 </div>
                             </div>
@@ -445,21 +449,30 @@ export default function FindBusinessPage() {
                             <p className="text-sm text-gray-600 dark:text-gray-300 text-center mb-5">
                                 Your MCOM account connects you to <span className="font-semibold text-gray-900 dark:text-white">{selected.name}</span> and your MCOMVCard.
                             </p>
-                            <button
-                                onClick={() => navigate(`/register?card=${inviteCardId}&business=${encodeURIComponent(selected.name)}`)}
-                                className="w-full h-12 rounded-2xl bg-accent-500 text-white font-bold shadow-lg shadow-accent-500/25 hover:bg-accent-600 active:scale-[0.98] transition-transform"
+                            {claimedSlug ? (
+                                <button
+                                    onClick={() => navigate(`/c/${encodeURIComponent(claimedSlug)}`)}
+                                    className="w-full h-12 rounded-2xl bg-accent-500 text-white font-bold shadow-lg shadow-accent-500/25 hover:bg-accent-600 active:scale-[0.98] transition-transform"
+                                >
+                                    Open Your Consumer VCard
+                                </button>
+                            ) : (
+                                <button
+                                    onClick={() => navigate(`/login?business=${encodeURIComponent(selected.id)}`)}
+                                    className="w-full h-12 rounded-2xl bg-accent-500 text-white font-bold shadow-lg shadow-accent-500/25 hover:bg-accent-600 active:scale-[0.98] transition-transform"
+                                >
+                                    Sign In or Join with MCOM Solutions
+                                </button>
+                            )}
+                            <Link
+                                to={`/find-a-business/${encodeURIComponent(selected.slug || selected.id)}`}
+                                className="flex items-center justify-center w-full mt-3 h-12 rounded-2xl border border-gray-200 dark:border-gray-700 font-semibold text-gray-700 dark:text-gray-200 active:scale-[0.98] transition-transform"
                             >
-                                Create MCOM Account
-                            </button>
-                            <button
-                                onClick={() => navigate(`/login?card=${inviteCardId}&business=${encodeURIComponent(selected.name)}`)}
-                                className="w-full mt-3 h-12 rounded-2xl border border-gray-200 dark:border-gray-700 font-semibold text-gray-700 dark:text-gray-200 active:scale-[0.98] transition-transform"
-                            >
-                                I already have an account — Sign in
-                            </button>
+                                View Business Profile
+                            </Link>
                             <button
                                 onClick={() => setStep('find')}
-                                className="w-full mt-2 h-12 rounded-2xl font-semibold text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
+                                className="w-full mt-2 h-12 rounded-2xl font-semibold text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
                             >
                                 Start over
                             </button>

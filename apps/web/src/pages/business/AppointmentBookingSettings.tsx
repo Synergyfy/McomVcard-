@@ -244,7 +244,7 @@ export default function AppointmentBookingSettings({ open, onClose, businessId, 
                       <button
                         type="button"
                         onClick={() => patchDay(day, { open: !row.open })}
-                        className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${row.open ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10' : 'bg-rose-50 text-rose-500 dark:bg-rose-500/10'}`}
+                        className={`rounded-full px-2.5 py-1 text-xs font-bold ${row.open ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10' : 'bg-rose-50 text-rose-500 dark:bg-rose-500/10'}`}
                       >
                         {row.open ? 'Open' : 'Closed'}
                       </button>
@@ -348,7 +348,7 @@ function NumberField({ label, value, onChange, suffix, min = 0 }: {
           onChange={(event) => onChange(Math.max(min, Number(event.target.value) || 0))}
           className={inputCls}
         />
-        {suffix && <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-gray-400">{suffix}</span>}
+        {suffix && <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-400">{suffix}</span>}
       </div>
     </div>
   )

@@ -767,3 +767,175 @@ export const CardAudience = {
 } as const
 
 export type CardAudience = typeof CardAudience[keyof typeof CardAudience]
+
+// ── Blueprint Domain Types (M2 / M3 / M4) ────────────────────────────────────
+
+export type SubcardRelationshipType = 'FAMILY' | 'FRIEND'
+export type SubcardUnlockStatus = 'none' | 'requested' | 'approved' | 'rejected'
+
+export interface SubcardAdminItem {
+  id: string
+  card_id: string
+  child_id: string
+  relationship: string
+  relationship_type: SubcardRelationshipType
+  is_locked: boolean
+  locked_at: string | null
+  locked_by_user_id: string | null
+  unlock_status: SubcardUnlockStatus
+  unlock_reason: string | null
+  unlock_requested_at: string | null
+  unlock_resolved_by_admin_id: string | null
+  unlock_resolved_at: string | null
+  can_view: boolean
+  can_use_wallet: boolean
+  can_manage: boolean
+  wallet_allocation: number | null
+  card: { id: string; name: string | null; slug: string; owner_id: string } | null
+  child: { id: string; email: string; first_name: string | null; last_name: string | null } | null
+  created_at: string
+  updated_at: string
+}
+
+export type ProgressionMetric =
+  | 'points'
+  | 'stamps'
+  | 'scans'
+  | 'shares'
+  | 'exchanges'
+  | 'redeems'
+  | 'referrals'
+  | 'connected_businesses'
+
+export interface MembershipTierConfig {
+  id: string
+  name: string
+  slug: string
+  description: string | null
+  discount_type: string
+  discount_value: number
+  sort_order: number
+  display_order: number
+  is_active: boolean
+  family_card_limit: number
+  friend_card_limit: number
+  e_card_allowed: boolean
+  max_e_cards: number
+  e_card_max_value: number | null
+  permissions_json: Record<string, unknown>
+  status: string
+  benefits?: { id: string; name: string | null; description: string | null; benefit_type: string | null }[]
+  created_at?: string
+  updated_at?: string
+}
+
+export interface ProgressionRuleConfig {
+  id: string
+  source_tier_id: string | null
+  source_tier?: { id: string; name: string } | null
+  target_tier_id: string
+  target_tier?: { id: string; name: string } | null
+  metric: ProgressionMetric
+  threshold: number
+  auto_upgrade: boolean
+  is_active: boolean
+  created_at?: string
+  updated_at?: string
+}
+
+export interface ECardItem {
+  id: string
+  vendor_id?: string | null
+  business_id: string | null
+  issuer_user_id?: string | null
+  assigned_to_user_id?: string | null
+  assigned_child_card_id?: string | null
+  code: string
+  title: string
+  description: string | null
+  value: number
+  remaining_balance: number
+  minimum_spend: number
+  valid_from: string | null
+  expires_at: string | null
+  allowed_business_ids: string[]
+  allowed_product_ids: string[]
+  allowed_location_ids: string[]
+  allow_family_subcard: boolean
+  allow_friend_subcard: boolean
+  currency: string
+  status: string
+  assigned_at?: string | null
+  redeemed_at?: string | null
+  created_at?: string
+  updated_at?: string
+}
+
+export interface DynamicQrCodeItem {
+  id: string
+  card_id: string
+  business_id: string | null
+  title: string | null
+  destination_type: 'VCARD' | 'BUSINESS_PROFILE' | 'OFFER' | 'CAMPAIGN' | string
+  destination: string
+  is_active: boolean
+  content_payload: Record<string, unknown>
+  active_from: string | null
+  active_until: string | null
+  schedule_rules: Record<string, unknown>
+  enable_social_share_on_scan: boolean
+  share_payload: Record<string, unknown>
+  max_scans: number | null
+  scans?: number
+  card?: { id: string; name: string | null; slug: string; scans: number } | null
+  url: string
+  created_at: string
+  updated_at: string
+}
+
+export type ShareableContentType = 'business' | 'event' | 'product' | 'offer' | 'local_story'
+
+export interface ShareableContentItem {
+  id: string
+  business_id: string | null
+  created_by_user_id: string | null
+  content_type: ShareableContentType
+  title: string
+  summary: string | null
+  media_url: string | null
+  target_url: string | null
+  active_from: string | null
+  active_until: string | null
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface ContactExchangeItem {
+  id: string
+  initiator_user_id: string
+  initiator_card_id: string | null
+  recipient_user_id: string | null
+  recipient_card_id: string | null
+  business_id: string | null
+  exchange_code: string
+  channel: string
+  status: 'pending' | 'completed' | 'expired' | 'cancelled'
+  expires_at: string
+  completed_at: string | null
+  created_at: string
+}
+
+export interface ComingSoonModuleConfig {
+  id: string
+  key: string
+  title: string
+  badge_text: string
+  custom_message: string
+  cta_label: string | null
+  is_visible: boolean
+  target_audiences: string[]
+  sort_order: number
+  updated_by_admin_id?: string | null
+  updated_at: string
+}

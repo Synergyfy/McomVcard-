@@ -37,7 +37,7 @@ interface PendingPurchase {
 
 function loadPendingPurchase(): PendingPurchase | null {
   try {
-    const raw = localStorage.getItem(PENDING_KEY)
+    const raw = sessionStorage.getItem(PENDING_KEY)
     return raw ? (JSON.parse(raw) as PendingPurchase) : null
   } catch {
     return null
@@ -46,7 +46,7 @@ function loadPendingPurchase(): PendingPurchase | null {
 
 function savePendingPurchase(pending: PendingPurchase) {
   try {
-    localStorage.setItem(PENDING_KEY, JSON.stringify(pending))
+    sessionStorage.setItem(PENDING_KEY, JSON.stringify(pending))
   } catch {
     // ignore quota errors
   }
@@ -54,7 +54,7 @@ function savePendingPurchase(pending: PendingPurchase) {
 
 function clearPendingPurchase() {
   try {
-    localStorage.removeItem(PENDING_KEY)
+    sessionStorage.removeItem(PENDING_KEY)
   } catch {
     // ignore
   }
@@ -146,7 +146,7 @@ function StripePaymentForm({
       <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-4">
         <div className="mb-3 flex items-center justify-between">
           <p className="text-xs font-bold uppercase tracking-wider text-gray-500">Card details</p>
-          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-gray-400">
+          <span className="inline-flex items-center gap-1 text-xs font-bold text-gray-400">
             <LockIcon className="h-3 w-3" /> Secured by Stripe
           </span>
         </div>
@@ -165,7 +165,7 @@ function StripePaymentForm({
         {processing ? 'Processing card payment…' : `Pay ${money(amount, currency)} securely`}
       </button>
 
-      <p className="text-center text-[11px] text-gray-400">
+      <p className="text-center text-xs text-gray-400">
         Your card details are handled by Stripe. MCOM VCard never sees or stores them.
       </p>
     </form>
@@ -220,7 +220,7 @@ function StepBadge({ number, label, active, done }: { number: number; label: str
   return (
     <div className="flex items-center gap-2">
       <span
-        className={`flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-bold ${
+        className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${
           done
             ? 'bg-emerald-500 text-white'
             : active
@@ -237,7 +237,7 @@ function StepBadge({ number, label, active, done }: { number: number; label: str
 
 function TrustChip({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-gray-600">
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-600">
       {icon}
       {children}
     </span>
@@ -250,7 +250,11 @@ type PaypalState = 'idle' | 'opening' | 'waiting' | 'error'
 
 export default function PlanCheckoutPage() {
   const navigate = useNavigate()
-  const { refreshMcomStatus, loginWithMcom } = useAuth()
+  const { user, refreshMcomStatus, loginWithMcom } = useAuth()
+  const isMcomLinked = Boolean(
+    (user as { mcom_user_id?: string | null } | null)?.mcom_user_id ||
+      (user?.access && user.access.source && user.access.source !== 'none'),
+  )
 
   const [plans, setPlans] = useState<PurchasablePlan[]>([])
   const [accessPasses, setAccessPasses] = useState<PurchasableAccessPass[]>([])
@@ -345,6 +349,10 @@ export default function PlanCheckoutPage() {
   }, [navigate, refreshMcomStatus, stopPolling])
 
   const loadWallet = useCallback(() => {
+    if (!isMcomLinked) {
+      setWalletError('Sign in with Central Hub Solution to use MCOM Wallet.')
+      return
+    }
     setWalletError('')
     paymentsService
       .getWallet()
@@ -352,7 +360,7 @@ export default function PlanCheckoutPage() {
       .catch((err: any) => {
         setWalletError(err?.response?.data?.message || 'Could not load your MCOM Wallet balance.')
       })
-  }, [])
+  }, [isMcomLinked])
 
   const initiateTarget = useCallback(
     (target: PurchaseTarget, provider: PlanPaymentProvider, key: string) =>
@@ -430,13 +438,14 @@ export default function PlanCheckoutPage() {
     Promise.all([
       packagesService.listPlans(),
       packagesService.listAccessPasses().catch(() => [] as PurchasableAccessPass[]),
-      paymentsService.getWallet().catch(() => null),
+      isMcomLinked ? paymentsService.getWallet().catch(() => null) : Promise.resolve(null),
     ])
       .then(([list, passList, walletSummary]) => {
         setPlans(list)
         setAccessPasses(passList)
         setWallet(walletSummary)
-        if (!walletSummary) setWalletError('Could not load your MCOM Wallet balance.')
+        if (!isMcomLinked) setWalletError('Sign in with Central Hub Solution to use MCOM Wallet.')
+        else if (!walletSummary) setWalletError('Could not load your MCOM Wallet balance.')
 
         const pending = loadPendingPurchase()
 
@@ -839,7 +848,7 @@ export default function PlanCheckoutPage() {
           <span className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-bold text-gray-900">{title}</span>
             {badge && (
-              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-600">
+              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-emerald-600">
                 {badge}
               </span>
             )}
@@ -974,7 +983,7 @@ export default function PlanCheckoutPage() {
             {busy ? 'Preparing secure card form…' : `Continue to card payment — ${money(price, currency)}`}
           </button>
           {!STRIPE_KEY && (
-            <p className="mt-3 text-center text-[11px] text-amber-600">
+            <p className="mt-3 text-center text-xs text-amber-600">
               Card payments are unavailable because the Stripe publishable key is not configured.
             </p>
           )}
@@ -1026,7 +1035,7 @@ export default function PlanCheckoutPage() {
             <button
               type="button"
               onClick={cancelPaypal}
-              className="mt-3 w-full text-center text-[11px] font-semibold text-gray-400 hover:text-gray-600"
+              className="mt-3 w-full text-center text-xs font-semibold text-gray-400 hover:text-gray-600"
             >
               Cancel and choose another method
             </button>
@@ -1051,7 +1060,7 @@ export default function PlanCheckoutPage() {
             >
               {busy ? 'Opening PayPal…' : `Continue with PayPal — ${money(price, currency)}`}
             </button>
-            <p className="mt-3 text-center text-[11px] text-gray-400">
+            <p className="mt-3 text-center text-xs text-gray-400">
               A secure PayPal window will open. Keep this page open until payment is confirmed.
             </p>
           </>
@@ -1081,7 +1090,7 @@ export default function PlanCheckoutPage() {
             </svg>
             Back
           </Link>
-          <div className="flex items-center gap-2 text-[11px] font-semibold text-gray-500">
+          <div className="flex items-center gap-2 text-xs font-semibold text-gray-500">
             <ShieldIcon className="h-4 w-4 text-emerald-500" />
             Secure checkout by MCOM Pay
           </div>
@@ -1089,7 +1098,7 @@ export default function PlanCheckoutPage() {
 
         <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-blue-600">MCOM VCard access</p>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-600">MCOM VCard access</p>
             <h1 className="mt-2 text-3xl font-black tracking-tight text-gray-900 sm:text-4xl">
               Choose your plan or access pass and pay your way
             </h1>
@@ -1112,7 +1121,7 @@ export default function PlanCheckoutPage() {
           <StepBadge number={2} label="Payment method" active={Boolean(currentTarget)} />
           <span className="hidden h-px w-8 bg-gray-200 sm:block" />
           <StepBadge number={3} label="Access activated" />
-          <span className="ml-auto hidden text-[11px] font-semibold text-gray-400 sm:block">
+          <span className="ml-auto hidden text-xs font-semibold text-gray-400 sm:block">
             One-time payment · no auto-renew
           </span>
         </div>
@@ -1166,7 +1175,7 @@ export default function PlanCheckoutPage() {
                     <h2 className="text-lg font-black text-gray-900">1. Choose your plan</h2>
                     <p className="mt-1 text-xs text-gray-500">Pick the access level and duration that fits your business.</p>
                   </div>
-                  <span className="hidden text-[11px] font-semibold text-gray-400 sm:block">No hidden fees</span>
+                  <span className="hidden text-xs font-semibold text-gray-400 sm:block">No hidden fees</span>
                 </div>
 
                 <div className="mt-4">
@@ -1192,7 +1201,7 @@ export default function PlanCheckoutPage() {
                               </span>
                               {tab.key === 'pro_plus' && (
                                 <span
-                                  className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${
+                                  className={`rounded px-1.5 py-0.5 text-xs font-bold uppercase tracking-wide ${
                                     active ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-700'
                                   }`}
                                 >
@@ -1200,10 +1209,10 @@ export default function PlanCheckoutPage() {
                                 </span>
                               )}
                             </span>
-                            <span className={`mt-0.5 block text-[10px] font-semibold ${active ? 'text-white/70' : 'text-gray-400'}`}>
+                            <span className={`mt-0.5 block text-xs font-semibold ${active ? 'text-white/70' : 'text-gray-400'}`}>
                               {tab.note}
                             </span>
-                            <span className={`mt-0.5 block text-[10px] font-bold ${active ? 'text-white/85' : 'text-gray-500'}`}>
+                            <span className={`mt-0.5 block text-xs font-bold ${active ? 'text-white/85' : 'text-gray-500'}`}>
                               {tab.hasFree && tab.minPrice === 0 ? 'Free' : `From ${money(tab.minPrice, currency)}`}
                             </span>
                           </button>
@@ -1211,7 +1220,7 @@ export default function PlanCheckoutPage() {
                       })}
                     </div>
                   </div>
-                  <p className="mt-2 text-[11px] leading-relaxed text-gray-400">
+                  <p className="mt-2 text-xs leading-relaxed text-gray-400">
                     Switch tabs to compare access length. Every plan is available in Standard, Pro and Pro+.
                   </p>
 
@@ -1235,7 +1244,7 @@ export default function PlanCheckoutPage() {
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <h3 className="text-base font-black text-gray-900">{plan.name}</h3>
-                              <p className="mt-0.5 text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                              <p className="mt-0.5 text-xs font-bold uppercase tracking-wider text-gray-400">
                                 {variant.name} · {durationLabel(variant.durationDays)}
                               </p>
                             </div>
@@ -1255,11 +1264,11 @@ export default function PlanCheckoutPage() {
                               {money(variant.price, plan.currency)}
                             </span>
                             {variant.price === 0 ? (
-                              <span className="mb-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-600">
+                              <span className="mb-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-emerald-600">
                                 Free
                               </span>
                             ) : monthlyEquivalent(variant.price, variant.durationDays) ? (
-                              <span className="mb-1 text-[11px] font-semibold text-gray-400">
+                              <span className="mb-1 text-xs font-semibold text-gray-400">
                                 ≈ {monthlyEquivalent(variant.price, variant.durationDays)}
                               </span>
                             ) : null}
@@ -1272,7 +1281,7 @@ export default function PlanCheckoutPage() {
                             )
                               .slice(0, 5)
                               .map((feature) => (
-                                <li key={feature} className="flex items-start gap-2 text-[11px] leading-snug text-gray-600">
+                                <li key={feature} className="flex items-start gap-2 text-xs leading-snug text-gray-600">
                                   <CheckIcon className="mt-0.5 h-3 w-3 shrink-0 text-emerald-500" />
                                   {feature}
                                 </li>
@@ -1314,7 +1323,7 @@ export default function PlanCheckoutPage() {
                         One-off passes with a single price and a fixed number of days.
                       </p>
                     </div>
-                    <span className="hidden text-[11px] font-semibold text-gray-400 sm:block">One payment</span>
+                    <span className="hidden text-xs font-semibold text-gray-400 sm:block">One payment</span>
                   </div>
 
                   <div className="mt-4 grid gap-4 md:grid-cols-3">
@@ -1335,7 +1344,7 @@ export default function PlanCheckoutPage() {
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <h3 className="text-base font-black text-gray-900">{pass.name}</h3>
-                              <p className="mt-0.5 text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                              <p className="mt-0.5 text-xs font-bold uppercase tracking-wider text-gray-400">
                                 {durationLabel(pass.durationDays)} access
                               </p>
                             </div>
@@ -1355,11 +1364,11 @@ export default function PlanCheckoutPage() {
                               {money(pass.price, pass.currency)}
                             </span>
                             {pass.price === 0 ? (
-                              <span className="mb-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-600">
+                              <span className="mb-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-emerald-600">
                                 Free
                               </span>
                             ) : (
-                              <span className="mb-1 text-[11px] font-semibold text-gray-400">
+                              <span className="mb-1 text-xs font-semibold text-gray-400">
                                 for {durationLabel(pass.durationDays)}
                               </span>
                             )}
@@ -1372,7 +1381,7 @@ export default function PlanCheckoutPage() {
                             )
                               .slice(0, 5)
                               .map((feature) => (
-                                <li key={feature} className="flex items-start gap-2 text-[11px] leading-snug text-gray-600">
+                                <li key={feature} className="flex items-start gap-2 text-xs leading-snug text-gray-600">
                                   <CheckIcon className="mt-0.5 h-3 w-3 shrink-0 text-emerald-500" />
                                   {feature}
                                 </li>
@@ -1470,7 +1479,7 @@ export default function PlanCheckoutPage() {
                     </span>
                     <div>
                       <p className="text-xs font-bold text-gray-900">Secure by design</p>
-                      <p className="mt-0.5 text-[11px] leading-relaxed text-gray-500">
+                      <p className="mt-0.5 text-xs leading-relaxed text-gray-500">
                         Card data stays with Stripe. Wallet balances live on MCOM Central Hub.
                       </p>
                     </div>
@@ -1481,7 +1490,7 @@ export default function PlanCheckoutPage() {
                     </span>
                     <div>
                       <p className="text-xs font-bold text-gray-900">Instant activation</p>
-                      <p className="mt-0.5 text-[11px] leading-relaxed text-gray-500">
+                      <p className="mt-0.5 text-xs leading-relaxed text-gray-500">
                         Your plan unlocks as soon as the payment is confirmed.
                       </p>
                     </div>
@@ -1494,7 +1503,7 @@ export default function PlanCheckoutPage() {
                     </span>
                     <div>
                       <p className="text-xs font-bold text-gray-900">Need help?</p>
-                      <Link to="/b/help" className="mt-0.5 block text-[11px] font-semibold text-blue-600 hover:underline">
+                      <Link to="/b/help" className="mt-0.5 block text-xs font-semibold text-blue-600 hover:underline">
                         Contact MCOM support
                       </Link>
                     </div>
@@ -1507,7 +1516,7 @@ export default function PlanCheckoutPage() {
             <aside className="lg:sticky lg:top-6 lg:self-start">
               <div className="overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-lg shadow-gray-200/50">
                 <div className="border-b border-gray-100 bg-gradient-to-br from-slate-900 to-slate-800 p-5 text-white">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/60">Order summary</p>
+                  <p className="text-xs font-bold uppercase tracking-[0.16em] text-white/60">Order summary</p>
                   <p className="mt-2 text-lg font-black">
                     {selectedAccessPass?.name ?? selectedPlan?.name ?? 'Choose access'}
                   </p>
@@ -1556,16 +1565,16 @@ export default function PlanCheckoutPage() {
 
                   <div className="flex items-end justify-between gap-3">
                     <div>
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Total due today</p>
+                      <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Total due today</p>
                       <p className="mt-1 text-3xl font-black tracking-tight text-gray-900">{money(price, currency)}</p>
                     </div>
-                    <span className="rounded-full bg-gray-100 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-gray-500">
+                    <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-gray-500">
                       One-time
                     </span>
                   </div>
 
                   <div className="mt-4 rounded-xl bg-gray-50 p-3">
-                    <p className="text-[11px] leading-relaxed text-gray-500">
+                    <p className="text-xs leading-relaxed text-gray-500">
                       This is a one-time payment for{' '}
                       {selectedAccessPass
                         ? durationLabel(selectedAccessPass.durationDays)
@@ -1576,7 +1585,7 @@ export default function PlanCheckoutPage() {
                     </p>
                   </div>
 
-                  <div className="mt-4 flex items-center gap-2 text-[11px] font-semibold text-gray-400">
+                  <div className="mt-4 flex items-center gap-2 text-xs font-semibold text-gray-400">
                     <LockIcon className="h-3.5 w-3.5" />
                     {isFree ? 'No payment required' : `Processed by MCOM Pay · ${providerLabel}`}
                   </div>
@@ -1586,14 +1595,14 @@ export default function PlanCheckoutPage() {
               {isFree ? (
                 <div className="mt-4 rounded-2xl border border-emerald-100 bg-emerald-50/70 p-4">
                   <p className="text-xs font-bold text-emerald-900">Free plan</p>
-                  <p className="mt-1 text-[11px] leading-relaxed text-emerald-700">
+                  <p className="mt-1 text-xs leading-relaxed text-emerald-700">
                     No payment details are required. Activate the plan and start using your VCard suite immediately.
                   </p>
                 </div>
               ) : provider === 'wallet' ? (
                 <div className="mt-4 rounded-2xl border border-blue-100 bg-blue-50/60 p-4">
                   <p className="text-xs font-bold text-blue-900">MCOM Wallet customers</p>
-                  <p className="mt-1 text-[11px] leading-relaxed text-blue-700">
+                  <p className="mt-1 text-xs leading-relaxed text-blue-700">
                     1 MCOM = £1.00. Top up on Central Hub at any time and reuse the balance across the MCOM ecosystem.
                   </p>
                   {wallet?.topUpUrl && (
@@ -1601,7 +1610,7 @@ export default function PlanCheckoutPage() {
                       href={wallet.topUpUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="mt-3 inline-flex min-h-[40px] items-center rounded-xl bg-blue-600 px-4 py-2 text-[11px] font-bold text-white hover:bg-blue-700"
+                      className="mt-3 inline-flex min-h-[40px] items-center rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700"
                     >
                       Top up MCOM Wallet ↗
                     </a>
@@ -1610,17 +1619,17 @@ export default function PlanCheckoutPage() {
               ) : provider === 'stripe' ? (
                 <div className="mt-4 rounded-2xl border border-gray-200 bg-white p-4">
                   <p className="text-xs font-bold text-gray-900">Secure card payment</p>
-                  <p className="mt-1 text-[11px] leading-relaxed text-gray-500">
+                  <p className="mt-1 text-xs leading-relaxed text-gray-500">
                     Your card details are entered in Stripe's PCI-DSS compliant form and are never stored by VCard.
                   </p>
-                  <div className="mt-2 flex items-center gap-2 text-[10px] font-bold text-gray-400">
+                  <div className="mt-2 flex items-center gap-2 text-xs font-bold text-gray-400">
                     <LockIcon className="h-3 w-3" /> 3-D Secure · Stripe
                   </div>
                 </div>
               ) : (
                 <div className="mt-4 rounded-2xl border border-blue-100 bg-blue-50/60 p-4">
                   <p className="text-xs font-bold text-blue-900">Paying with PayPal</p>
-                  <p className="mt-1 text-[11px] leading-relaxed text-blue-700">
+                  <p className="mt-1 text-xs leading-relaxed text-blue-700">
                     A secure PayPal window opens for approval. Keep this page open — your plan activates automatically
                     once PayPal confirms.
                   </p>

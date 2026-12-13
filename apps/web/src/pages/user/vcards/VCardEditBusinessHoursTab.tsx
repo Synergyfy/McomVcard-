@@ -59,13 +59,13 @@ export default function VCardEditBusinessHoursTab({ onHoursChange, onFieldEdit }
             {schedule.enabled ? (
               <div className="flex items-center gap-3">
                 <div>
-                  <label className="text-[10px] text-gray-400 mb-1 block">Open</label>
+                  <label className="text-xs text-gray-400 mb-1 block">Open</label>
                   <input type="time" value={schedule.start} onChange={(e) => updateDay(day, 'start', e.target.value)}
                     className="px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500" />
                 </div>
                 <span className="text-gray-400 mt-4">—</span>
                 <div>
-                  <label className="text-[10px] text-gray-400 mb-1 block">Close</label>
+                  <label className="text-xs text-gray-400 mb-1 block">Close</label>
                   <input type="time" value={schedule.end} onChange={(e) => updateDay(day, 'end', e.target.value)}
                     className="px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500" />
                 </div>

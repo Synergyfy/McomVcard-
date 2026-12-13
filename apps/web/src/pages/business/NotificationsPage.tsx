@@ -230,11 +230,11 @@ export default function NotificationsPage() {
                             <div className="min-w-0 flex-1">
                                 <div className="flex items-center justify-between gap-2">
                                     <p className="text-sm font-semibold text-gray-900 dark:text-white">{n.title}</p>
-                                    <span className="text-[10px] text-gray-400 shrink-0">{n.time}</span>
+                                    <span className="text-xs text-gray-400 shrink-0">{n.time}</span>
                                 </div>
                                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{n.description}</p>
                                 <div className="flex items-center gap-2 mt-2">
-                                    <span className="px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700 text-[9px] font-semibold text-gray-500 dark:text-gray-400">{n.category}</span>
+                                    <span className="px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700 text-xs font-semibold text-gray-500 dark:text-gray-400">{n.category}</span>
                                     {n.actionLabel && n.actionTo && (
                                         <Link to={n.actionTo} className="inline-flex items-center gap-1 text-xs font-semibold text-orange-600 dark:text-orange-400">
                                             {n.actionLabel}

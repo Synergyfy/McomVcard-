@@ -11,7 +11,7 @@ import {
 } from '../../../services/businessVCardEditorStore'
 import InfoTooltip from '../../../components/common/InfoTooltip'
 
-const inputCls = 'w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-1.5 text-[10px] bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40 focus:border-orange-400'
+const inputCls = 'w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40 focus:border-orange-400'
 
 function Panel({ icon, accent, title, subtitle, children }: {
   icon: string
@@ -29,8 +29,8 @@ function Panel({ icon, accent, title, subtitle, children }: {
           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={icon} /></svg>
         </span>
         <div className="min-w-0 flex-1">
-          <p className={`text-[11px] font-bold ${accent.text}`}>{title}</p>
-          <p className="text-[9px] text-gray-400 truncate">{subtitle}</p>
+          <p className={`text-xs font-bold ${accent.text}`}>{title}</p>
+          <p className="text-xs text-gray-400 truncate">{subtitle}</p>
         </div>
         <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${accent.dot}`} />
         <svg className={`w-3.5 h-3.5 text-gray-400 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
@@ -43,13 +43,13 @@ function Panel({ icon, accent, title, subtitle, children }: {
 function CountStepper({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
   return (
     <div className="flex items-center justify-between bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-lg px-2.5 py-1.5">
-      <span className="text-[10px] font-medium text-gray-600 dark:text-gray-300">{label}</span>
+      <span className="text-xs font-medium text-gray-600 dark:text-gray-300">{label}</span>
       <div className="flex items-center gap-1.5">
         <button type="button" onClick={() => onChange(Math.max(0, value - 1))}
           className="w-5 h-5 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-500 hover:bg-orange-50 hover:text-orange-500 flex items-center justify-center">
           <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 12H4" /></svg>
         </button>
-        <span className="w-7 text-center text-[11px] font-bold text-gray-900 dark:text-white">{value}</span>
+        <span className="w-7 text-center text-xs font-bold text-gray-900 dark:text-white">{value}</span>
         <button type="button" onClick={() => onChange(value + 1)}
           className="w-5 h-5 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-500 hover:bg-orange-50 hover:text-orange-500 flex items-center justify-center">
           <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
@@ -66,7 +66,7 @@ function InfoNote({ tone, children }: { tone: 'blue' | 'amber' | 'green'; childr
     green: 'border-green-200 dark:border-green-500/30 bg-green-50 dark:bg-green-500/10 text-green-700 dark:text-green-300',
   }
   return (
-    <div className={`rounded-lg border px-2.5 py-2 text-[9px] leading-relaxed ${styles[tone]}`}>
+    <div className={`rounded-lg border px-2.5 py-2 text-xs leading-relaxed ${styles[tone]}`}>
       {children}
     </div>
   )
@@ -101,7 +101,7 @@ function MembershipSelect({ value, onChange }: { value: MembershipEligibility; o
 }
 
 function Label({ children }: { children: ReactNode }) {
-  return <label className="flex items-center text-[9px] font-medium text-gray-500 dark:text-gray-400 mb-0.5">{children}<InfoTooltip text="This value is saved with your card content and shown to customers where relevant." /></label>
+  return <label className="flex items-center text-xs font-medium text-gray-500 dark:text-gray-400 mb-0.5">{children}<InfoTooltip text="This value is saved with your card content and shown to customers where relevant." /></label>
 }
 
 const newId = () => Date.now() + Math.floor(Math.random() * 1000)
@@ -141,7 +141,7 @@ export function ShareCentreControls({ controls, onChange }: {
               <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0 ${sel[opt.key] ? 'bg-blue-500 border-blue-500' : 'border-gray-300 dark:border-gray-500'}`}>
                 {sel[opt.key] && <svg className="w-2.5 h-2.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>}
               </span>
-              <span className="flex-1 text-[10px] font-medium text-gray-700 dark:text-gray-200 truncate">{opt.label}</span>
+              <span className="flex-1 text-xs font-medium text-gray-700 dark:text-gray-200 truncate">{opt.label}</span>
             </button>
           ))}
         </div>
@@ -198,7 +198,7 @@ export function ExchangeCentreControls({ controls, onChange }: {
         <div className="flex items-center justify-between mb-1.5">
           <Label>Create / use approved exchangeable item</Label>
           <button type="button" onClick={addItem}
-            className="text-[9px] font-semibold px-2 py-1 rounded-md bg-orange-50 dark:bg-orange-500/10 text-orange-600 hover:bg-orange-100 flex items-center gap-1">
+            className="text-xs font-semibold px-2 py-1 rounded-md bg-orange-50 dark:bg-orange-500/10 text-orange-600 hover:bg-orange-100 flex items-center gap-1">
             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
             Add item
           </button>
@@ -207,7 +207,7 @@ export function ExchangeCentreControls({ controls, onChange }: {
           {ex.items.map((it, i) => (
             <div key={it.id} className="border border-amber-100 dark:border-amber-500/20 bg-white dark:bg-gray-800 rounded-lg p-2.5">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-[9px] font-semibold text-amber-600 dark:text-amber-400 uppercase tracking-wide">Item {i + 1}</span>
+                <span className="text-xs font-semibold text-amber-600 dark:text-amber-400 uppercase tracking-wide">Item {i + 1}</span>
                 <RowActions index={i} total={ex.items.length} onMove={d => moveItem(i, d)} onRemove={() => removeItem(i)} />
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -239,7 +239,7 @@ export function ExchangeCentreControls({ controls, onChange }: {
             </div>
           ))}
           {ex.items.length === 0 && (
-            <p className="text-[9px] text-gray-400 bg-white dark:bg-gray-800 border border-dashed border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-2">No exchangeable items yet — add a product or service to exchange.</p>
+            <p className="text-xs text-gray-400 bg-white dark:bg-gray-800 border border-dashed border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-2">No exchangeable items yet — add a product or service to exchange.</p>
           )}
         </div>
       </div>
@@ -302,7 +302,7 @@ export function RedeemCentreControls({ controls, onChange }: {
         <div className="flex items-center justify-between mb-1.5">
           <Label>Active redemption offers</Label>
           <button type="button" onClick={addOffer}
-            className="text-[9px] font-semibold px-2 py-1 rounded-md bg-orange-50 dark:bg-orange-500/10 text-orange-600 hover:bg-orange-100 flex items-center gap-1">
+            className="text-xs font-semibold px-2 py-1 rounded-md bg-orange-50 dark:bg-orange-500/10 text-orange-600 hover:bg-orange-100 flex items-center gap-1">
             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
             Add offer
           </button>
@@ -311,7 +311,7 @@ export function RedeemCentreControls({ controls, onChange }: {
           {re.offers.map((o, i) => (
             <div key={o.id} className="border border-green-100 dark:border-green-500/20 bg-white dark:bg-gray-800 rounded-lg p-2.5">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-[9px] font-semibold text-green-600 dark:text-green-400 uppercase tracking-wide">Offer {i + 1}</span>
+                <span className="text-xs font-semibold text-green-600 dark:text-green-400 uppercase tracking-wide">Offer {i + 1}</span>
                 <RowActions index={i} total={re.offers.length}
                   onMove={d => { const list = [...re.offers]; const t = i + d; if (t < 0 || t >= list.length) return; const [it] = list.splice(i, 1); list.splice(t, 0, it); onChange({ ...controls, redeem: { ...re, offers: list } }) }}
                   onRemove={() => removeOffer(i)} />
@@ -343,7 +343,7 @@ export function RedeemCentreControls({ controls, onChange }: {
             </div>
           ))}
           {re.offers.length === 0 && (
-            <p className="text-[9px] text-gray-400 bg-white dark:bg-gray-800 border border-dashed border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-2">No active offers yet — add a reward, coupon or cashback.</p>
+            <p className="text-xs text-gray-400 bg-white dark:bg-gray-800 border border-dashed border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-2">No active offers yet — add a reward, coupon or cashback.</p>
           )}
         </div>
       </div>
@@ -361,7 +361,7 @@ export function RedeemCentreControls({ controls, onChange }: {
         <div className="flex items-center justify-between mb-1.5">
           <Label>Redemption history</Label>
           <button type="button" onClick={addRecord}
-            className="text-[9px] font-semibold px-2 py-1 rounded-md bg-orange-50 dark:bg-orange-500/10 text-orange-600 hover:bg-orange-100 flex items-center gap-1">
+            className="text-xs font-semibold px-2 py-1 rounded-md bg-orange-50 dark:bg-orange-500/10 text-orange-600 hover:bg-orange-100 flex items-center gap-1">
             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
             Add record
           </button>
@@ -370,7 +370,7 @@ export function RedeemCentreControls({ controls, onChange }: {
           {re.history.map((r, i) => (
             <div key={r.id} className="border border-green-100 dark:border-green-500/20 bg-white dark:bg-gray-800 rounded-lg p-2.5">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-[9px] font-semibold text-green-600 dark:text-green-400 uppercase tracking-wide">Redemption {i + 1}</span>
+                <span className="text-xs font-semibold text-green-600 dark:text-green-400 uppercase tracking-wide">Redemption {i + 1}</span>
                 <RowActions index={i} total={re.history.length}
                   onMove={d => { const list = [...re.history]; const t = i + d; if (t < 0 || t >= list.length) return; const [it] = list.splice(i, 1); list.splice(t, 0, it); onChange({ ...controls, redeem: { ...re, history: list } }) }}
                   onRemove={() => removeRecord(i)} />
@@ -404,7 +404,7 @@ export function RedeemCentreControls({ controls, onChange }: {
             </div>
           ))}
           {re.history.length === 0 && (
-            <p className="text-[9px] text-gray-400 bg-white dark:bg-gray-800 border border-dashed border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-2">No redemptions yet.</p>
+            <p className="text-xs text-gray-400 bg-white dark:bg-gray-800 border border-dashed border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-2">No redemptions yet.</p>
           )}
         </div>
       </div>

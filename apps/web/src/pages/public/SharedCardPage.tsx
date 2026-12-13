@@ -158,7 +158,7 @@ export default function SharedCardPage() {
                         <span className="text-base font-extrabold tracking-tight text-gray-900 dark:text-white">MCOMVCard</span>
                     </Link>
                     {profile && (
-                        <span className={`px-3 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-wide ${
+                        <span className={`px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wide ${
                             protection.expiresAt !== null && Date.now() > new Date(protection.expiresAt).getTime()
                                 ? 'bg-red-50 dark:bg-red-500/10 text-red-500'
                                 : 'bg-accent-50 dark:bg-accent-500/10 text-accent-600 dark:text-accent-400'
@@ -169,7 +169,7 @@ export default function SharedCardPage() {
                 </div>
             </header>
 
-            <main className="mx-auto max-w-md px-4 py-6 pb-16 lg:max-w-3xl">
+            <div className="mx-auto max-w-md px-4 py-6 pb-16 lg:max-w-3xl">
                 {card && (card.type === 'BUSINESS_VCARD' || card.type === 'BUSINESS_CARD') ? (
                     <PublicBusinessCardView card={card} />
                 ) : !profile ? (
@@ -183,9 +183,9 @@ export default function SharedCardPage() {
                         <p className="text-sm text-gray-500 dark:text-gray-400 mt-2">This card may have been removed or the link is incorrect.</p>
                     </div>
                 ) : (
-                    <SharedCardView profile={profile} protection={protection} />
+                    <SharedCardView profile={profile} protection={protection} socialLinks={card?.social_links || []} />
                 )}
-            </main>
+            </div>
 
             <footer className="pb-8 text-center">
                 <p className="text-xs text-gray-400 dark:text-gray-600">Powered by MCOM VCard</p>

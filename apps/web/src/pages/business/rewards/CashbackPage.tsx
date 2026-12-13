@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import toast from 'react-hot-toast'
 import { businessService, type CashbackProgram } from '../../../services/businessApi'
@@ -40,10 +41,10 @@ export default function CashbackPage() {
         <div className="space-y-6 animate-fadeIn max-w-lg">
             <Helmet><title>Cashback - Rewards - MCOMVCard</title></Helmet>
 
-            <button onClick={() => window.history.back()} className="inline-flex items-center gap-1 text-sm font-semibold text-orange-600 dark:text-orange-400">
+            <Link to="/b/rewards" className="inline-flex items-center gap-1 text-sm font-semibold text-orange-600 dark:text-orange-400">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
                 Back to Rewards
-            </button>
+            </Link>
 
             <div>
                 <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Cashback</h1>

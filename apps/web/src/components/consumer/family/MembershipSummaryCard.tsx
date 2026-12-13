@@ -15,36 +15,36 @@ export default function MembershipSummaryCard({ profile, familyUsed, friendUsed 
     const atLimit = entitlements.familyCards > 0 && familyUsed >= entitlements.familyCards
 
     return (
-        <section className="relative overflow-hidden bg-gradient-to-br from-accent-500 to-accent-600 rounded-3xl p-5 text-white shadow-lg shadow-accent-500/20">
+        <section className="relative overflow-hidden bg-gradient-to-br from-accent-700 to-accent-800 rounded-3xl p-5 text-white shadow-lg shadow-accent-700/20">
             <div className="absolute -top-12 -right-12 w-40 h-40 rounded-full bg-white/10" />
             <div className="absolute -bottom-16 -left-8 w-44 h-44 rounded-full bg-black/10" />
 
             <div className="relative">
                 <div className="flex items-center justify-between mb-4">
                     <div>
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-white/70">Current Membership</p>
+                        <p className="text-xs font-semibold uppercase tracking-wider text-white/90">Current Membership</p>
                         <p className="text-xl font-extrabold mt-0.5">{profile.membership}</p>
                     </div>
-                    <span className="px-3 py-1 rounded-full bg-white/20 border border-white/25 text-[11px] font-bold">
+                    <span className="px-3 py-1 rounded-full bg-black/25 border border-white/30 text-xs font-bold">
                         {profile.membershipStatus}
                     </span>
                 </div>
 
                 <div className="grid grid-cols-3 gap-3 mb-4">
-                    <div className="rounded-2xl bg-white/15 backdrop-blur p-3 text-center">
-                        <p className="text-[10px] uppercase tracking-wide text-white/70">Allowed</p>
+                    <div className="rounded-2xl bg-black/20 backdrop-blur p-3 text-center">
+                        <p className="text-xs uppercase tracking-wide text-white/90">Allowed</p>
                         <p className="text-lg font-extrabold">{entitlements.familyCards}</p>
-                        <p className="text-[10px] text-white/70">family cards</p>
+                        <p className="text-xs text-white/90">family cards</p>
                     </div>
-                    <div className="rounded-2xl bg-white/15 backdrop-blur p-3 text-center">
-                        <p className="text-[10px] uppercase tracking-wide text-white/70">Used</p>
+                    <div className="rounded-2xl bg-black/20 backdrop-blur p-3 text-center">
+                        <p className="text-xs uppercase tracking-wide text-white/90">Used</p>
                         <p className="text-lg font-extrabold">{familyUsed}</p>
-                        <p className="text-[10px] text-white/70">cards</p>
+                        <p className="text-xs text-white/90">cards</p>
                     </div>
-                    <div className="rounded-2xl bg-white/15 backdrop-blur p-3 text-center">
-                        <p className="text-[10px] uppercase tracking-wide text-white/70">Remaining</p>
+                    <div className="rounded-2xl bg-black/20 backdrop-blur p-3 text-center">
+                        <p className="text-xs uppercase tracking-wide text-white/90">Remaining</p>
                         <p className="text-lg font-extrabold">{familyRemaining}</p>
-                        <p className="text-[10px] text-white/70">cards</p>
+                        <p className="text-xs text-white/90">cards</p>
                     </div>
                 </div>
 
@@ -57,7 +57,7 @@ export default function MembershipSummaryCard({ profile, familyUsed, friendUsed 
                         />
                     ))}
                 </div>
-                <p className="text-xs text-white/80">
+                <p className="text-xs text-white/95">
                     <span className="font-bold">{familyUsed}</span> of {entitlements.familyCards} family cards used ·{' '}
                     <span className="font-bold">{friendUsed}</span>/{entitlements.friendCards} friend cards
                 </p>
@@ -73,7 +73,7 @@ export default function MembershipSummaryCard({ profile, familyUsed, friendUsed 
                     </div>
                 )}
 
-                <p className="text-[10px] text-white/70 mt-3">
+                <p className="text-xs text-white/90 mt-3">
                     {profile.membership === 'No membership'
                         ? 'Your Family & Friends allowance is set by MCOM Support.'
                         : `Allowance comes from your ${profile.membership} membership, set by Admin.`}

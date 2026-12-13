@@ -42,7 +42,7 @@ export default function SystemInfoPage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">{t('admin.nav.system_info')}</h1>
           <p className="text-gray-500 text-sm mt-1">{t('admin.manage_system_info_desc')}</p>
@@ -51,7 +51,7 @@ export default function SystemInfoPage() {
           {clearing ? t('admin.clearing') : t('admin.clear_cache')}
         </button>
       </div>
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+      <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-x-auto">
         <table className="w-full">
           <tbody className="divide-y divide-gray-100">
             {Object.entries(info).map(([key, value]) => (

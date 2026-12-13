@@ -32,7 +32,7 @@ interface ScrollingVCardProps {
  *    VCardPhoneContent) can jump straight to a centre, which pauses the auto-scroll.
  */
 export default forwardRef<ScrollingVCardHandle, ScrollingVCardProps>(function ScrollingVCard(
-  { sections, centres, heightClass = 'h-[70vh]', widthClass = 'w-[300px] sm:w-[340px]', className = '', onStateChange, protection, onBookAppointment },
+  { sections, centres, heightClass = 'h-[70vh]', widthClass = 'w-full max-w-[300px] sm:max-w-[340px]', className = '', onStateChange, protection, onBookAppointment },
   ref
 ) {
   const [active, setActive] = useState(false)
@@ -130,10 +130,10 @@ export default forwardRef<ScrollingVCardHandle, ScrollingVCardProps>(function Sc
   }), [])
 
   return (
-    <div className={`rounded-[32px] border-[8px] border-gray-900 dark:border-gray-600 bg-white dark:bg-gray-900 shadow-2xl overflow-hidden ${className}`}>
+    <div className={`max-w-full rounded-[32px] border-[8px] border-gray-900 dark:border-gray-600 bg-white dark:bg-gray-900 shadow-2xl overflow-hidden ${className}`}>
       <div
         ref={viewportRef}
-        className={`group ${heightClass} ${widthClass} overflow-hidden relative bg-gray-50 dark:bg-gray-900 cursor-pointer`}
+        className={`group ${heightClass} ${widthClass} max-w-full overflow-hidden relative bg-gray-50 dark:bg-gray-900 cursor-pointer`}
         onPointerEnter={handleEnter}
         onPointerLeave={handleLeave}
         onClick={handleClick}
@@ -146,7 +146,7 @@ export default forwardRef<ScrollingVCardHandle, ScrollingVCardProps>(function Sc
           <VCardPhoneContent sections={sections as never} centres={centres as never} protection={protection} onBookAppointment={onBookAppointment} />
         </div>
         <div className="absolute bottom-2 inset-x-0 flex justify-center pointer-events-none opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-within:opacity-100">
-          <span className="px-2 py-0.5 rounded-full bg-black/50 text-white text-[9px]">
+          <span className="px-2 py-0.5 rounded-full bg-black/50 text-white text-xs">
             {active ? 'Auto-scrolling — click to pause' : 'Hover or tap to scroll'}
           </span>
         </div>

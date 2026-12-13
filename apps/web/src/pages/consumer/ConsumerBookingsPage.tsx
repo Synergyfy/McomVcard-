@@ -115,13 +115,13 @@ export default function ConsumerBookingsPage() {
             <div className="min-w-0">
               <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">{b.business}</p>
               <p className="text-xs text-gray-500 truncate">{b.service}</p>
-              {b.notes && <p className="text-[11px] text-gray-400 truncate">{b.notes}</p>}
+              {b.notes && <p className="text-xs text-gray-400 truncate">{b.notes}</p>}
             </div>
           </div>
           <div className="text-right shrink-0">
             <p className="text-sm font-medium text-gray-900 dark:text-white">{formatDate(b.date)}</p>
             <p className="text-xs text-gray-500">{formatTime(b.time)}</p>
-            <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${
+            <span className={`text-xs font-medium px-1.5 py-0.5 rounded ${
               b.status === 'confirmed'
                 ? 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400'
                 : b.status === 'cancelled'
@@ -173,7 +173,7 @@ export default function ConsumerBookingsPage() {
           <div className="w-full max-w-md rounded-t-3xl bg-white p-5 shadow-2xl dark:bg-gray-900 sm:rounded-3xl">
             <div className="mb-4 flex items-start justify-between gap-3">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-widest text-orange-500">Reschedule</p>
+                <p className="text-xs font-bold uppercase tracking-widest text-orange-500">Reschedule</p>
                 <h2 className="text-lg font-extrabold text-gray-900 dark:text-white">{rescheduleTarget.business}</h2>
               </div>
               <button onClick={() => setRescheduleTarget(null)} aria-label="Close" className="flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-300">

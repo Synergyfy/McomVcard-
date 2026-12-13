@@ -110,7 +110,7 @@ export default function TemplateShowcase() {
             <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-700">
               <div>
                 <h4 className="text-xs font-semibold text-gray-800 dark:text-white">{preview.name} — {preview.templateId} Preview</h4>
-                <p className="text-[10px] text-gray-400">Hover or tap the card to auto-scroll through it</p>
+                <p className="text-xs text-gray-400">Hover or tap the card to auto-scroll through it</p>
               </div>
               <button onClick={() => setPreview(null)} className="w-7 h-7 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>

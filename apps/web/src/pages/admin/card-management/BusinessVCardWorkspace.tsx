@@ -1,11 +1,11 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Helmet } from 'react-helmet-async'
 import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { getUserTemplate, upsertTemplate, type StoredSection } from '../../../services/vcardTemplateStore'
 import { ensureStoredTemplate } from '../../../services/vcardTemplateActions'
-import { businessesForTemplate, type BusinessVCard } from '../vcard-management/businessVCardData'
-import { PreviewModal } from '../vcard-management/BusinessVCardsPage'
+import { PreviewModal, type BusinessVCard } from '../vcard-management/BusinessVCardsPage'
+import { adminService } from '../../../services/admin'
 import { loadSeasons } from '../../../services/catalogStore'
 import ScrollingVCard, { type ScrollingVCardHandle } from '../../../components/common/ScrollingVCard'
 
@@ -108,7 +108,32 @@ export default function BusinessVCardWorkspace({ template, onBack }: { template:
 
   const t = template
   const stored = getUserTemplate(t.id)
-  const claimedBusinesses = businessesForTemplate(t.id)
+  const [claimedBusinesses, setClaimedBusinesses] = useState<BusinessVCard[]>([])
+  useEffect(() => {
+    adminService.getVcards({ page: 1, limit: 100 }).then((res) => {
+      const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : []
+      const matches = list.filter((c: Record<string, unknown>) => String(c.template_id ?? '') === String(t.id)).map((c: Record<string, unknown>) => ({
+        id: String(c.id),
+        preview: String(c.title || 'BV').slice(0, 2).toUpperCase(),
+        businessName: String(c.title || (c.business as { name?: string })?.name || `Business #${c.id}`),
+        businessId: String(c.card_number || c.id),
+        membership: 'Standard',
+        version: '1.0',
+        status: String(c.status || 'Published'),
+        theme: 'Default',
+        published: 'Yes',
+        lastUpdated: '—',
+        assignedBuilder: 'Owner',
+        views: Number(c.view_count || 0),
+        shares: Number(c.share_count || 0),
+        qrScans: Number(c.scan_count || 0),
+        exchangeCount: 0,
+        redeemCount: 0,
+        visibility: 'Public',
+      }))
+      setClaimedBusinesses(matches)
+    }).catch(() => setClaimedBusinesses([]))
+  }, [t.id])
   const claimedCount = claimedBusinesses.length
 
   const sections: PreviewSection[] = stored
@@ -154,20 +179,20 @@ export default function BusinessVCardWorkspace({ template, onBack }: { template:
           <div className="min-w-0">
             <div className="flex items-center gap-2.5 flex-wrap">
               <h1 className="text-lg font-bold text-gray-900 dark:text-white">{t.name}</h1>
-              <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
+              <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
                 t.status === 'Published' ? 'bg-green-50 dark:bg-green-500/10 text-green-600' :
                 t.status === 'Draft' ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-600' :
                 t.status === 'Review' ? 'bg-blue-50 dark:bg-blue-500/10 text-blue-600' :
                 'bg-gray-100 dark:bg-gray-700 text-gray-500'
               }`}>{t.status}</span>
-              <span className="text-[10px] font-mono text-gray-400 bg-gray-50 dark:bg-gray-700/50 px-1.5 py-0.5 rounded">{t.templateId}</span>
-              <span className="text-[10px] text-gray-400">v{t.version}</span>
-              <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full bg-teal-50 dark:bg-teal-500/10 text-teal-600 font-semibold">
+              <span className="text-xs font-mono text-gray-400 bg-gray-50 dark:bg-gray-700/50 px-1.5 py-0.5 rounded">{t.templateId}</span>
+              <span className="text-xs text-gray-400">v{t.version}</span>
+              <span className="inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded-full bg-teal-50 dark:bg-teal-500/10 text-teal-600 font-semibold">
                 {claimedCount} business{claimedCount !== 1 ? 'es' : ''} using
               </span>
             </div>
             <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{t.description}</p>
-            <div className="flex items-center gap-3 text-[10px] text-gray-400 mt-1">
+            <div className="flex items-center gap-3 text-xs text-gray-400 mt-1">
               <span>Created by {t.createdBy} on {t.createdDate}</span>
               <span>·</span>
               <span>Updated by {t.updatedBy} {t.lastUpdated}</span>
@@ -193,10 +218,10 @@ export default function BusinessVCardWorkspace({ template, onBack }: { template:
           <div className="flex items-center justify-between mb-4">
             <div>
               <h4 className="text-xs font-semibold text-gray-900 dark:text-white">Published Preview</h4>
-              <p className="text-[10px] text-gray-400">Exactly how the card renders on a business's live VCard — hover to scroll (desktop), tap to scroll or pause (mobile).</p>
+              <p className="text-xs text-gray-400">Exactly how the card renders on a business's live VCard — hover to scroll (desktop), tap to scroll or pause (mobile).</p>
             </div>
             <div className="flex gap-1.5">
-              <button onClick={() => scrollRef.current?.toggle()} className="px-2.5 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-[10px] font-medium hover:bg-gray-200 flex items-center gap-1">
+              <button onClick={() => scrollRef.current?.toggle()} className="px-2.5 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-xs font-medium hover:bg-gray-200 flex items-center gap-1">
                 <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={!scrollActive ? 'M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664zM19 11V7a2 2 0 00-2-2H5a2 2 0 00-2 2v4m0 0a2 2 0 002 2h12a2 2 0 002-2m-2 4v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4' : 'M4 4v5a2 2 0 002 2h4a2 2 0 002-2V4a2 2 0 00-2-2H6a2 2 0 00-2 2zm10 0v5a2 2 0 002 2h4a2 2 0 002-2V4a2 2 0 00-2-2h-4a2 2 0 00-2 2zM4 15v5a2 2 0 002 2h4a2 2 0 002-2v-5a2 2 0 00-2-2H6a2 2 0 00-2 2zm10 0v5a2 2 0 002 2h4a2 2 0 002-2v-5a2 2 0 00-2-2h-4a2 2 0 00-2 2z'} /></svg>
                 {scrollActive ? 'Pause' : 'Resume'}
               </button>
@@ -205,7 +230,7 @@ export default function BusinessVCardWorkspace({ template, onBack }: { template:
           <div className="flex items-start justify-center bg-gradient-to-b from-gray-100 to-gray-200 dark:from-gray-800 dark:to-gray-900 rounded-xl py-8">
             <ScrollingVCard ref={scrollRef} sections={sections} heightClass="h-[62vh]" widthClass="w-[280px] sm:w-[320px]" onStateChange={setScrollActive} />
           </div>
-          <div className="flex items-center gap-2 mt-4 text-[10px] text-gray-400">
+          <div className="flex items-center gap-2 mt-4 text-xs text-gray-400">
             <span className="w-1.5 h-1.5 rounded-full bg-green-500" />
             {stored ? 'Rendering live from the template builder data' : `Synthesized render of the "${t.name}" template (v${t.version})`}
           </div>
@@ -217,7 +242,7 @@ export default function BusinessVCardWorkspace({ template, onBack }: { template:
           <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
             <div className="flex items-center justify-between mb-3">
               <h4 className="text-xs font-semibold text-gray-900 dark:text-white">Businesses Using This Template</h4>
-              <span className="px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-500/10 text-teal-600 text-[10px] font-semibold">{claimedCount} claimed</span>
+              <span className="px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-500/10 text-teal-600 text-xs font-semibold">{claimedCount} claimed</span>
             </div>
             {claimedBusinesses.length === 0 ? (
               <div className="text-center py-6">
@@ -225,24 +250,24 @@ export default function BusinessVCardWorkspace({ template, onBack }: { template:
                   <svg className="w-5 h-5 text-gray-300 dark:text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>
                 </div>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">No businesses have claimed this template yet. Share the public link to get it in use.</p>
-                <button onClick={() => navigate('/admin/vcard-management/assignment')} className="px-3 py-1.5 rounded-lg bg-orange-500 text-white text-[10px] font-semibold hover:bg-orange-600">Manage Assignments</button>
+                <button onClick={() => navigate('/admin/vcard-management/assignment')} className="px-3 py-1.5 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600">Manage Assignments</button>
               </div>
             ) : (
               <>
                 <div className="space-y-2 mb-3">
                   {claimedBusinesses.slice(0, 4).map(v => (
                     <div key={v.id} className="flex items-center gap-2.5 p-2 rounded-lg bg-gray-50 dark:bg-gray-700/30">
-                      <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-teal-400 to-teal-600 flex items-center justify-center text-white font-bold text-[10px] shrink-0">{v.preview}</div>
+                      <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-teal-400 to-teal-600 flex items-center justify-center text-white font-bold text-xs shrink-0">{v.preview}</div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-[11px] font-medium text-gray-900 dark:text-white truncate">{v.businessName}</p>
-                        <p className="text-[9px] text-gray-400">{v.membership} · {v.views.toLocaleString()} views</p>
+                        <p className="text-xs font-medium text-gray-900 dark:text-white truncate">{v.businessName}</p>
+                        <p className="text-xs text-gray-400">{v.membership} · {v.views.toLocaleString()} views</p>
                       </div>
-                      <button onClick={() => setPreviewVCard(v)} className="px-1.5 py-0.5 rounded bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 text-[9px] font-medium hover:bg-gray-50">Preview</button>
+                      <button onClick={() => setPreviewVCard(v)} className="px-1.5 py-0.5 rounded bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 text-xs font-medium hover:bg-gray-50">Preview</button>
                     </div>
                   ))}
-                  {claimedBusinesses.length > 4 && <p className="text-[10px] text-gray-400 text-center">+{claimedBusinesses.length - 4} more</p>}
+                  {claimedBusinesses.length > 4 && <p className="text-xs text-gray-400 text-center">+{claimedBusinesses.length - 4} more</p>}
                 </div>
-                <button onClick={() => navigate('/admin/vcard-management/assignment')} className="w-full px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-[10px] font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">Manage Assignments</button>
+                <button onClick={() => navigate('/admin/vcard-management/assignment')} className="w-full px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">Manage Assignments</button>
               </>
             )}
           </div>
@@ -256,15 +281,15 @@ export default function BusinessVCardWorkspace({ template, onBack }: { template:
                 <svg className="w-5 h-5 text-teal-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
               )}
               <div>
-                <p className="text-[11px] font-semibold text-gray-900 dark:text-white">
+                <p className="text-xs font-semibold text-gray-900 dark:text-white">
                   {claimedCount > 0 ? 'Editing will affect live businesses' : 'Safe to edit'}
                 </p>
-                <p className="text-[10px] text-gray-600 dark:text-gray-300 mt-0.5">
+                <p className="text-xs text-gray-600 dark:text-gray-300 mt-0.5">
                   {claimedCount > 0
                     ? `This template is live on ${claimedCount} business VCards. Any change you save will publish to those businesses immediately — the update will show on their side. Review carefully.`
                     : 'No businesses are using this template yet — you can edit it freely. Share the public link to get it claimed.'}
                 </p>
-                <button onClick={handleEdit} className={`mt-2.5 px-3 py-1.5 rounded-lg text-[10px] font-semibold ${claimedCount > 0 ? 'bg-amber-500 text-white hover:bg-amber-600' : 'bg-orange-500 text-white hover:bg-orange-600'}`}>
+                <button onClick={handleEdit} className={`mt-2.5 px-3 py-1.5 rounded-lg text-xs font-semibold ${claimedCount > 0 ? 'bg-amber-500 text-white hover:bg-amber-600' : 'bg-orange-500 text-white hover:bg-orange-600'}`}>
                   {claimedCount > 0 ? 'Edit with Caution' : 'Edit Template'}
                 </button>
               </div>
@@ -274,13 +299,13 @@ export default function BusinessVCardWorkspace({ template, onBack }: { template:
           {/* Public claim link */}
           <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
             <h4 className="text-xs font-semibold text-gray-900 dark:text-white mb-1">Public Claim Link</h4>
-            <p className="text-[10px] text-gray-400 mb-2.5">Share this link so a business can preview and claim this template for its own VCard.</p>
+            <p className="text-xs text-gray-400 mb-2.5">Share this link so a business can preview and claim this template for its own VCard.</p>
             <div className="flex items-center gap-2">
               <input readOnly aria-label="Template preview link" value={publicLink} onFocus={e => e.currentTarget.select()}
-                className="flex-1 min-w-0 border border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-1.5 text-[10px] font-mono text-gray-600 dark:text-gray-300 bg-gray-50 dark:bg-gray-700/50" />
-              <button onClick={copyLink} className="px-2.5 py-1.5 rounded-lg bg-orange-500 text-white text-[10px] font-semibold hover:bg-orange-600 shrink-0">Copy</button>
+                className="flex-1 min-w-0 border border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-1.5 text-xs font-mono text-gray-600 dark:text-gray-300 bg-gray-50 dark:bg-gray-700/50" />
+              <button onClick={copyLink} className="px-2.5 py-1.5 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600 shrink-0">Copy</button>
             </div>
-            <div className="flex items-center gap-2 mt-2.5 text-[9px] text-gray-400">
+            <div className="flex items-center gap-2 mt-2.5 text-xs text-gray-400">
               <span className="w-1.5 h-1.5 rounded-full bg-orange-400" />
               Anyone with this link can claim the template for their business.
             </div>
@@ -304,12 +329,12 @@ export default function BusinessVCardWorkspace({ template, onBack }: { template:
                 </p>
                 {claimedBusinesses.length > 0 && (
                   <div className="mt-3 p-2.5 rounded-lg bg-gray-50 dark:bg-gray-700/30">
-                    <p className="text-[10px] text-gray-400 mb-1.5">Affected businesses</p>
+                    <p className="text-xs text-gray-400 mb-1.5">Affected businesses</p>
                     <div className="flex flex-wrap gap-1.5">
                       {claimedBusinesses.slice(0, 5).map(v => (
-                        <span key={v.id} className="px-1.5 py-0.5 rounded bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 text-[9px] text-gray-600 dark:text-gray-300">{v.businessName}</span>
+                        <span key={v.id} className="px-1.5 py-0.5 rounded bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 text-xs text-gray-600 dark:text-gray-300">{v.businessName}</span>
                       ))}
-                      {claimedBusinesses.length > 5 && <span className="px-1.5 py-0.5 text-[9px] text-gray-400">+{claimedBusinesses.length - 5} more</span>}
+                      {claimedBusinesses.length > 5 && <span className="px-1.5 py-0.5 text-xs text-gray-400">+{claimedBusinesses.length - 5} more</span>}
                     </div>
                   </div>
                 )}
@@ -330,7 +355,7 @@ export default function BusinessVCardWorkspace({ template, onBack }: { template:
             <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700">
               <div>
                 <h4 className="text-sm font-bold text-gray-900 dark:text-white">Template Information</h4>
-                <p className="text-[10px] text-gray-400">Details for {t.name} (v{t.version})</p>
+                <p className="text-xs text-gray-400">Details for {t.name} (v{t.version})</p>
               </div>
               <button onClick={() => setShowTemplateInfo(false)} className="w-7 h-7 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
@@ -338,18 +363,18 @@ export default function BusinessVCardWorkspace({ template, onBack }: { template:
             </div>
             <div className="p-5">
               <div className="divide-y divide-gray-50 dark:divide-gray-700/50">
-                <div className="flex items-center justify-between py-1.5"><span className="text-[11px] text-gray-400">Template ID</span><span className="text-[11px] font-medium text-gray-700 dark:text-gray-300 text-right">{t.templateId}</span></div>
-                <div className="flex items-center justify-between py-1.5"><span className="text-[11px] text-gray-400">Version</span><span className="text-[11px] font-medium text-gray-700 dark:text-gray-300 text-right">{t.version}</span></div>
-                <div className="flex items-center justify-between py-1.5"><span className="text-[11px] text-gray-400">Category</span><span className="text-[11px] font-medium text-gray-700 dark:text-gray-300 text-right">{t.category}</span></div>
-                <div className="flex items-center justify-between py-1.5"><span className="text-[11px] text-gray-400">Industry</span><span className="text-[11px] font-medium text-gray-700 dark:text-gray-300 text-right">{t.industry}</span></div>
-                <div className="flex items-center justify-between py-1.5"><span className="text-[11px] text-gray-400">Country</span><span className="text-[11px] font-medium text-gray-700 dark:text-gray-300 text-right">{t.country}</span></div>
-                <div className="flex items-center justify-between py-1.5"><span className="text-[11px] text-gray-400">Language</span><span className="text-[11px] font-medium text-gray-700 dark:text-gray-300 text-right">{t.language}</span></div>
-                <div className="flex items-center justify-between py-1.5"><span className="text-[11px] text-gray-400">Memberships</span><span className="text-[11px] font-medium text-gray-700 dark:text-gray-300 text-right">{t.membershipSupport.slice(0, 3).join(', ') + (t.membershipSupport.length > 3 ? ` +${t.membershipSupport.length - 3}` : '')}</span></div>
-                <div className="flex items-center justify-between py-1.5"><span className="text-[11px] text-gray-400">Dynamic QR</span><span className="text-[11px] font-medium text-gray-700 dark:text-gray-300 text-right">{t.dynamicQr ? `${t.qrType} QR` : 'Disabled'}</span></div>
-                <div className="flex items-center justify-between py-1.5"><span className="text-[11px] text-gray-400">International</span><span className="text-[11px] font-medium text-gray-700 dark:text-gray-300 text-right">{t.international ? `${t.languages.length} languages` : 'No'}</span></div>
-                <div className="flex items-center justify-between py-1.5"><span className="text-[11px] text-gray-400">Features</span><span className="text-[11px] font-medium text-gray-700 dark:text-gray-300 text-right">{t.features.join(', ')}</span></div>
-                <div className="flex items-center justify-between py-1.5"><span className="text-[11px] text-gray-400">Created</span><span className="text-[11px] font-medium text-gray-700 dark:text-gray-300 text-right">{`${t.createdBy} on ${t.createdDate}`}</span></div>
-                <div className="flex items-center justify-between py-1.5"><span className="text-[11px] text-gray-400">Last Updated</span><span className="text-[11px] font-medium text-gray-700 dark:text-gray-300 text-right">{`${t.updatedBy} ${t.lastUpdated}`}</span></div>
+                <div className="flex items-center justify-between py-1.5"><span className="text-xs text-gray-400">Template ID</span><span className="text-xs font-medium text-gray-700 dark:text-gray-300 text-right">{t.templateId}</span></div>
+                <div className="flex items-center justify-between py-1.5"><span className="text-xs text-gray-400">Version</span><span className="text-xs font-medium text-gray-700 dark:text-gray-300 text-right">{t.version}</span></div>
+                <div className="flex items-center justify-between py-1.5"><span className="text-xs text-gray-400">Category</span><span className="text-xs font-medium text-gray-700 dark:text-gray-300 text-right">{t.category}</span></div>
+                <div className="flex items-center justify-between py-1.5"><span className="text-xs text-gray-400">Industry</span><span className="text-xs font-medium text-gray-700 dark:text-gray-300 text-right">{t.industry}</span></div>
+                <div className="flex items-center justify-between py-1.5"><span className="text-xs text-gray-400">Country</span><span className="text-xs font-medium text-gray-700 dark:text-gray-300 text-right">{t.country}</span></div>
+                <div className="flex items-center justify-between py-1.5"><span className="text-xs text-gray-400">Language</span><span className="text-xs font-medium text-gray-700 dark:text-gray-300 text-right">{t.language}</span></div>
+                <div className="flex items-center justify-between py-1.5"><span className="text-xs text-gray-400">Memberships</span><span className="text-xs font-medium text-gray-700 dark:text-gray-300 text-right">{t.membershipSupport.slice(0, 3).join(', ') + (t.membershipSupport.length > 3 ? ` +${t.membershipSupport.length - 3}` : '')}</span></div>
+                <div className="flex items-center justify-between py-1.5"><span className="text-xs text-gray-400">Dynamic QR</span><span className="text-xs font-medium text-gray-700 dark:text-gray-300 text-right">{t.dynamicQr ? `${t.qrType} QR` : 'Disabled'}</span></div>
+                <div className="flex items-center justify-between py-1.5"><span className="text-xs text-gray-400">International</span><span className="text-xs font-medium text-gray-700 dark:text-gray-300 text-right">{t.international ? `${t.languages.length} languages` : 'No'}</span></div>
+                <div className="flex items-center justify-between py-1.5"><span className="text-xs text-gray-400">Features</span><span className="text-xs font-medium text-gray-700 dark:text-gray-300 text-right">{t.features.join(', ')}</span></div>
+                <div className="flex items-center justify-between py-1.5"><span className="text-xs text-gray-400">Created</span><span className="text-xs font-medium text-gray-700 dark:text-gray-300 text-right">{`${t.createdBy} on ${t.createdDate}`}</span></div>
+                <div className="flex items-center justify-between py-1.5"><span className="text-xs text-gray-400">Last Updated</span><span className="text-xs font-medium text-gray-700 dark:text-gray-300 text-right">{`${t.updatedBy} ${t.lastUpdated}`}</span></div>
               </div>
               <div className="flex justify-end mt-5">
                 <button onClick={() => setShowTemplateInfo(false)} className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">Close</button>

@@ -183,7 +183,7 @@ export default function AppointmentsPage() {
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-bold text-gray-900 dark:text-white truncate">{a.customer_name}</p>
                 <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{a.service?.name || 'General booking'} · {new Date(`${a.date}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} · {toDisplayTime(a.start_time)}</p>
-                <p className="text-[11px] text-gray-400 truncate">{a.customer_email}</p>
+                <p className="text-xs text-gray-400 truncate">{a.customer_email}</p>
               </div>
               <span className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-semibold capitalize ${statusStyles[a.status] ?? statusStyles.pending}`}>{a.status}</span>
             </div>
@@ -206,12 +206,12 @@ export default function AppointmentsPage() {
           <div>
             <label className="mb-1.5 flex items-center text-xs font-semibold text-gray-500 dark:text-gray-400">Customer name<InfoTooltip text="The name shown on the booking, appointment list and customer record." /></label>
             <input value={form.customer} onChange={(e) => setForm({ ...form, customer: e.target.value })} placeholder="e.g. Jane Smith" aria-invalid={!!errors.customer} className={inputCls} />
-            {errors.customer && <p className="mt-1 text-[11px] text-red-500">{errors.customer}</p>}
+            {errors.customer && <p className="mt-1 text-xs text-red-500">{errors.customer}</p>}
           </div>
           <div>
             <label className="mb-1.5 flex items-center text-xs font-semibold text-gray-500 dark:text-gray-400">Customer email<InfoTooltip text="Used to send the booking confirmation and match this customer across appointments, reviews and shares." /></label>
             <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="jane@example.com" aria-invalid={!!errors.email} className={inputCls} />
-            {errors.email && <p className="mt-1 text-[11px] text-red-500">{errors.email}</p>}
+            {errors.email && <p className="mt-1 text-xs text-red-500">{errors.email}</p>}
           </div>
           <div>
             <label className="mb-1.5 flex items-center text-xs font-semibold text-gray-500 dark:text-gray-400">Phone (optional)<InfoTooltip text="Optional contact number for appointment reminders." /></label>
@@ -225,12 +225,12 @@ export default function AppointmentsPage() {
             <div>
               <label className="mb-1.5 flex items-center text-xs font-semibold text-gray-500 dark:text-gray-400">Date<InfoTooltip text="Appointment date. It must fall inside your booking window and availability." /></label>
               <input type="date" value={form.date} min={todayIso()} onChange={(e) => setForm({ ...form, date: e.target.value })} aria-invalid={!!errors.date} className={inputCls} />
-              {errors.date && <p className="mt-1 text-[11px] text-red-500">{errors.date}</p>}
+              {errors.date && <p className="mt-1 text-xs text-red-500">{errors.date}</p>}
             </div>
             <div>
               <label className="mb-1.5 flex items-center text-xs font-semibold text-gray-500 dark:text-gray-400">Time<InfoTooltip text="Start time (24-hour). The end time is calculated from the service duration." /></label>
               <input type="time" value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} aria-invalid={!!errors.time} className={inputCls} />
-              {errors.time && <p className="mt-1 text-[11px] text-red-500">{errors.time}</p>}
+              {errors.time && <p className="mt-1 text-xs text-red-500">{errors.time}</p>}
             </div>
           </div>
           <label className="flex items-center justify-between bg-gray-50 dark:bg-gray-700/40 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
