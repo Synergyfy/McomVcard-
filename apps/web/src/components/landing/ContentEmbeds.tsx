@@ -13,8 +13,9 @@
 /*  new widgets can be added/updated without touching the codebase.    */
 /* ------------------------------------------------------------------ */
 
-import { useMemo } from 'react'
+import { useEffect, useState } from 'react'
 import { loadContentEmbeds, type EmbedPlacement, type EmbedRegion } from '../../services/contentEmbeds'
+import { ensureLandingCmsLoaded } from '../../services/landingCms'
 import type { LandingPageId } from '../../services/landingSlides'
 
 export default function ContentEmbeds({
@@ -26,10 +27,21 @@ export default function ContentEmbeds({
   region: EmbedRegion
   placement: EmbedPlacement
 }) {
-  const embeds = useMemo(
-    () => loadContentEmbeds(pageId).filter((e) => e.region === region && e.placement === placement),
-    [pageId, region, placement],
+  const [embeds, setEmbeds] = useState(() =>
+    loadContentEmbeds(pageId).filter((e) => e.region === region && e.placement === placement),
   )
+
+  useEffect(() => {
+    let cancelled = false
+    setEmbeds(loadContentEmbeds(pageId).filter((e) => e.region === region && e.placement === placement))
+    ensureLandingCmsLoaded().then(() => {
+      if (cancelled) return
+      setEmbeds(loadContentEmbeds(pageId).filter((e) => e.region === region && e.placement === placement))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [pageId, region, placement])
 
   if (embeds.length === 0) return null
 

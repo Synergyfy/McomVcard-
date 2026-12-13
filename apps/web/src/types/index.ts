@@ -267,7 +267,7 @@ export interface VCard {
   phone?: string
   location?: string
   website?: string
-  template_id?: number
+  template_id?: string
   cover_image?: string
   profile_image?: string
   branding?: number

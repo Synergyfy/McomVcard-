@@ -388,8 +388,6 @@ export interface Paginated<T> {
   meta: { page: number; limit: number; total: number; totalPages: number }
 }
 
-let memoryNotificationPrefs: Record<string, boolean> | null = null
-
 function unwrap<T>(response: { data: unknown }): T {
   const body = response.data as { data?: T } | T
   return (body && typeof body === 'object' && 'data' in (body as Record<string, unknown>)
@@ -682,15 +680,11 @@ export const consumerService = {
     return unwrap<ConsumerWalletECard>(res)
   },
 
-  // ── User Settings (no localStorage) ──
+  // ── User Settings (persisted by the API) ──
 
   async getUserSettings(): Promise<ConsumerUserSettings> {
     const res = await api.get('/users/me/settings')
-    const data = unwrap<ConsumerUserSettings>(res)
-    return {
-      ...data,
-      ...(memoryNotificationPrefs ? { notifications: { ...memoryNotificationPrefs }, notification_prefs: { ...memoryNotificationPrefs } } : {}),
-    }
+    return unwrap<ConsumerUserSettings>(res)
   },
 
   async updateUserSettings(settings: {
@@ -699,22 +693,18 @@ export const consumerService = {
     notifications?: Record<string, boolean>
     notification_prefs?: Record<string, boolean>
   }): Promise<ConsumerUserSettings> {
-    const nextPrefs = settings.notification_prefs ?? settings.notifications
-    if (nextPrefs) {
-      memoryNotificationPrefs = { ...(memoryNotificationPrefs ?? {}), ...nextPrefs }
-    }
-    const payload: { language?: string; theme_mode?: 'light' | 'dark' } = {}
+    const payload: {
+      language?: string
+      theme_mode?: 'light' | 'dark'
+      notification_prefs?: Record<string, boolean>
+    } = {}
     if (settings.language !== undefined) payload.language = settings.language
     if (settings.theme_mode !== undefined) payload.theme_mode = settings.theme_mode
+    const prefs = settings.notification_prefs ?? settings.notifications
+    if (prefs !== undefined) payload.notification_prefs = prefs
 
-    const data = Object.keys(payload).length > 0
-      ? unwrap<ConsumerUserSettings>(await api.patch('/users/me/settings', payload))
-      : unwrap<ConsumerUserSettings>(await api.get('/users/me/settings'))
-
-    return {
-      ...data,
-      ...(memoryNotificationPrefs ? { notifications: { ...memoryNotificationPrefs }, notification_prefs: { ...memoryNotificationPrefs } } : {}),
-    }
+    const res = await api.patch('/users/me/settings', payload)
+    return unwrap<ConsumerUserSettings>(res)
   },
 
   // ── Share ──

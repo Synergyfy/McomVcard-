@@ -27,7 +27,7 @@ export default function VCardEditTemplatesTab({ vcard, onUpdate }: Props) {
 
   const handleSelect = (id: string) => {
     setSelectedId(id)
-    onUpdate({ ...vcard, template_id: Number(id) })
+    onUpdate({ ...vcard, template_id: id })
   }
 
   return (

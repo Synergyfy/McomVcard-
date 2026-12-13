@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { loadLandingSlides, type LandingPageId, type LandingSlide, type SlideTheme } from '../../services/landingSlides'
+import { ensureLandingCmsLoaded } from '../../services/landingCms'
 import { GeneralHeroImage, BusinessHeroImage, ConsumerHeroImage } from './LandingHeroImages'
 
 const THEME: Record<SlideTheme, {
@@ -90,6 +91,18 @@ export default function LandingSlider({ pageId }: { pageId: LandingPageId }) {
   useEffect(() => {
     setSlides(loadLandingSlides(pageId))
     setCurrent(0)
+  }, [pageId])
+
+  useEffect(() => {
+    let cancelled = false
+    ensureLandingCmsLoaded().then(() => {
+      if (cancelled) return
+      setSlides(loadLandingSlides(pageId))
+      setCurrent(0)
+    })
+    return () => {
+      cancelled = true
+    }
   }, [pageId])
 
   const prev = useCallback(() => setCurrent((p) => (p - 1 + count) % count), [count])

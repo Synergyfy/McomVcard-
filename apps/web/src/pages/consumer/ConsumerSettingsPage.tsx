@@ -28,34 +28,8 @@ const LANGUAGES = [
   { value: 'zh', label: 'Chinese' },
 ]
 
-const NOTIFICATION_PREFS_STORAGE_PREFIX = 'vcard_consumer_notification_prefs_'
-
-function getNotificationPrefsStorageKey(userId?: string): string {
-  return `${NOTIFICATION_PREFS_STORAGE_PREFIX}${userId || 'default'}`
-}
-
-function loadStoredNotificationPrefs(userId?: string): Record<string, boolean> {
-  const defaults = Object.fromEntries(NOTIFICATION_PREFS.map((pref) => [pref.key, true]))
-  try {
-    const raw = localStorage.getItem(getNotificationPrefsStorageKey(userId))
-    if (!raw) return defaults
-    const parsed = JSON.parse(raw)
-    if (parsed && typeof parsed === 'object') {
-      return { ...defaults, ...parsed }
-    }
-  } catch {
-    // ignore storage/parse errors
-  }
-  return defaults
-}
-
-function saveStoredNotificationPrefs(userId: string | undefined, prefs: Record<string, boolean>) {
-  try {
-    localStorage.setItem(getNotificationPrefsStorageKey(userId), JSON.stringify(prefs))
-  } catch {
-    // ignore storage errors
-  }
-}
+const defaultNotificationPrefs = (): Record<string, boolean> =>
+  Object.fromEntries(NOTIFICATION_PREFS.map((pref) => [pref.key, true]))
 
 export default function ConsumerSettingsPage() {
   const [profile, setProfile] = useState<ConsumerProfile | null>(null)
@@ -75,16 +49,12 @@ export default function ConsumerSettingsPage() {
   const { theme, toggleTheme } = useTheme()
   const [language, setLanguage] = useState(() => user?.language || 'en')
   const [notificationPrefs, setNotificationPrefs] = useState<Record<string, boolean>>(() =>
-    loadStoredNotificationPrefs(user?.id),
+    defaultNotificationPrefs(),
   )
 
   useEffect(() => {
     if (profile) setForm({ name: profile.name, email: profile.email, phone: profile.phone, location: profile.location })
   }, [profile])
-
-  useEffect(() => {
-    setNotificationPrefs(loadStoredNotificationPrefs(user?.id))
-  }, [user?.id])
 
   useEffect(() => {
     consumerService
@@ -93,22 +63,25 @@ export default function ConsumerSettingsPage() {
         if (settings?.language && LANGUAGES.some((l) => l.value === settings.language)) {
           setLanguage(settings.language)
         }
-        if (settings?.notifications) {
-          setNotificationPrefs((prev) => {
-            const merged = { ...prev, ...settings.notifications }
-            saveStoredNotificationPrefs(user?.id, merged)
-            return merged
-          })
+        const prefs = settings?.notification_prefs ?? settings?.notifications
+        if (prefs) {
+          setNotificationPrefs((prev) => ({ ...defaultNotificationPrefs(), ...prev, ...prefs }))
         }
       })
       .catch(() => { /* keep defaults */ })
   }, [user?.id])
 
   const updateNotificationPref = (key: string, value: boolean) => {
+    const previous = notificationPrefs
     const next = { ...notificationPrefs, [key]: value }
     setNotificationPrefs(next)
-    saveStoredNotificationPrefs(user?.id, next)
-    toast.success('Preference updated')
+    consumerService
+      .updateUserSettings({ notification_prefs: next })
+      .then(() => toast.success('Preference updated'))
+      .catch(() => {
+        setNotificationPrefs(previous)
+        toast.error('Could not save notification preference')
+      })
   }
 
   const updateLanguage = async (value: string) => {
