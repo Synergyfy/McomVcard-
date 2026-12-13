@@ -4,7 +4,9 @@
 > completed. Gate 1 and Gate 2 now pass, the full command sequence in §5.3 was
 > re-run green, and the subcard lock/unlock flow was verified in a real browser.
 > See `REMEDIATION_STATUS.md` for the final command results, per-`SEC` status and
-> intentional exclusions. The historical notes below are kept unchanged.
+> intentional exclusions. A committed `pnpm test:routes` audit now checks every
+> Admin/Business/Consumer sidebar route at desktop and 375×812. The historical
+> notes below are kept unchanged.
 
 All agents were terminated. Nothing is committed: every change is **uncommitted** on branch
 `fix/fresh-user-simplification` (HEAD `84a6c1a`). That's 405 files changed (+22k / −32k), plus about 45 new untracked files.

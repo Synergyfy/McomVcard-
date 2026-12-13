@@ -19,12 +19,13 @@ before the run.
 |---|---|---|
 | 1 | `pnpm build` | Pass (API `tsc` + Web `tsc && vite build`) |
 | 2 | `pnpm check:demo` | Pass (`No demo data in customer-facing views.`) |
-| 3 | `pnpm --filter api test` | Pass — **33 suites / 378 tests** |
+| 3 | `pnpm --filter api test` | Pass — **35 suites / 385 tests** |
 | 4 | `pnpm --filter api test:e2e` | Pass — **5 suites / 67 tests** |
 | 5 | `pnpm test:print` | Pass — 2/2 |
 | 6 | `pnpm test:a11y` | Pass — 6/6 |
 | 7 | `npx playwright test e2e/blueprint-flows.spec.ts` | Pass — 4/4 |
-| 8 | `pnpm smoke` | Pass — 11/11 |
+| 8 | `pnpm test:routes` | Pass — 3/3 (Admin, Business, Consumer at desktop + 375×812) |
+| 9 | `pnpm smoke` | Pass — 11/11 |
 
 Additional checks performed in this continuation:
 
@@ -101,6 +102,25 @@ The first status report was too optimistic. A second pass found and fixed:
   `ContentEmbeds`, so Admin edits render for real visitors.
 - Added an e2e test for public CMS access and settings/usage-stat persistence.
 
+### Third pass — closing residual items
+
+- **Committed the broad route audit** as `e2e/route-health.spec.ts`
+  (`pnpm test:routes`). It checks all Admin/Business/Consumer sidebar and
+  deep-link routes at desktop and `375×812` for horizontal overflow, visible
+  sub-12px text (print/preview excluded), console/page errors and unexpected
+  `4xx/5xx` API responses. The API's own `429` throttle responses are ignored
+  because the crawler intentionally exceeds the global rate limit.
+- **Swept clickable non-button controls**: added `role`/`tabIndex`/keyboard
+  handling to flips, toggles/switches, selection overlays, notification rows and
+  preview cards; removed redundant outer card handlers where nested action
+  buttons already provide keyboard access; added explicit “View enquiry” and
+  “Mark read” controls where only a clickable row existed.
+- **Added integration-boundary unit tests** for the MCOM token envelope
+  (round-trip, random IV, wrong key, fail-fast without a key) and webhook
+  idempotency (platform mismatch, duplicate delivery, first delivery).
+- Marked the VCard/card preview roots with `data-card-preview` so the route
+  health audit can exclude print-fidelity typography precisely.
+
 ---
 
 ## 3. Blueprint findings (`BG-01`–`BG-08`, Coming Soon, Integration Ready)
@@ -152,16 +172,18 @@ The first status report was too optimistic. A second pass found and fixed:
 ## 5. Intentional exclusions / limitations
 
 - **`CardPreview` and `components/print/**`** keep their sub-12px typography and
-  dimensions by design; the print suite asserts the 85×55 mm geometry.
+  dimensions by design; the print suite asserts the 85×55 mm geometry and the
+  route health audit excludes those roots explicitly.
 - **No live MCOM Central Hub** was available in this environment. Integration
   routes, crypto, webhook transactions and Admin visibility were verified by
   code review and unit/e2e coverage, not against a live Central server.
-- The audit's general suggestion to convert every clickable `<div>` into a
-  native control was not exhaustively swept. The committed Axe checks (`pnpm
-  test:a11y`, 6 routes) pass with 0 serious/critical violations, and the
-  specific toggle/switch/wizard controls named in the audit were corrected.
+- A few non-control containers still have `onClick` handlers for modal
+  dismissal (`fixed/absolute inset-0`) or event containment
+  (`stopPropagation`). They are not interactive controls; equivalent keyboard
+  paths exist through close buttons, Escape handlers, or explicit action
+  buttons.
 - `pnpm --filter api test:e2e` runs against the separate local Postgres at
   `:5432` (`apps/api/.env`), while the live API used for browser/smoke checks
   runs against `:55432`. Both databases have migration `065` applied.
-- The broad route sweep is an exploratory audit, not a committed test; the
-  committed browser gate remains `e2e/blueprint-flows.spec.ts`.
+- The route health audit is now committed and available as `pnpm test:routes`;
+  it is separate from the shorter `blueprint-flows` journey gate.
