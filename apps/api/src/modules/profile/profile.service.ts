@@ -59,7 +59,15 @@ export class ProfileService {
     const user = await this.usersService.findById(userId)
     if (!user) throw new BadRequestException('User not found')
 
-    return ApiResponse.success({ language: user.language, theme_mode: user.themeMode }, 'Settings retrieved', 200)
+    return ApiResponse.success(
+      {
+        language: user.language,
+        theme_mode: user.themeMode,
+        notification_prefs: user.notificationPrefs ?? {},
+      },
+      'Settings retrieved',
+      200,
+    )
   }
 
   async updateSettings(userId: string, dto: UpdateSettingsDto) {
@@ -70,11 +78,20 @@ export class ProfileService {
 
     if (dto.language !== undefined) patch.language = dto.language
     if (dto.theme_mode !== undefined) patch.themeMode = dto.theme_mode
+    if (dto.notification_prefs !== undefined) {
+      patch.notificationPrefs = { ...(user.notificationPrefs ?? {}), ...dto.notification_prefs }
+    }
 
     const updated = await this.usersService.update(user.id, patch as Partial<User>)
 
     return ApiResponse.success(
-      updated ? { language: updated.language, theme_mode: updated.themeMode } : null,
+      updated
+        ? {
+            language: updated.language,
+            theme_mode: updated.themeMode,
+            notification_prefs: updated.notificationPrefs ?? {},
+          }
+        : null,
       'Settings updated',
       200,
     )
@@ -96,9 +113,9 @@ export class ProfileService {
   async getUsageStats(userId: string) {
     const [businessVcards, consumerVcards, businessCards, consumerStoreCards] = await Promise.all([
       this.cardsRepo.count({ where: { ownerId: userId, type: CardType.BUSINESS_VCARD } }),
-      this.cardsRepo.count({ where: { type: CardType.CONSUMER_VCARD } }),
+      this.cardsRepo.count({ where: { ownerId: userId, type: CardType.CONSUMER_VCARD } }),
       this.cardsRepo.count({ where: { ownerId: userId, type: CardType.BUSINESS_CARD } }),
-      this.cardsRepo.count({ where: { type: CardType.CONSUMER_STORE_CARD } }),
+      this.cardsRepo.count({ where: { ownerId: userId, type: CardType.CONSUMER_STORE_CARD } }),
     ])
 
     const childCardRows = await this.childCardsRepo
@@ -108,8 +125,16 @@ export class ProfileService {
       .getMany()
 
     const additionalCards = childCardRows.length
-    const familyAllocations = 0
-    const friendAllocations = 0
+    const familyAllocations = childCardRows.filter(
+      (row) =>
+        (row.relationshipType ??
+          (String(row.relationship ?? '').toLowerCase() === 'friend' ? 'FRIEND' : 'FAMILY')) === 'FAMILY',
+    ).length
+    const friendAllocations = childCardRows.filter(
+      (row) =>
+        (row.relationshipType ??
+          (String(row.relationship ?? '').toLowerCase() === 'friend' ? 'FRIEND' : 'FAMILY')) === 'FRIEND',
+    ).length
 
     let totalWalletBalance = 0
     if (childCardRows.length > 0) {

@@ -614,6 +614,36 @@ describe('Blueprint Security & Domain Flows (e2e)', () => {
         status: 'UNLINKED',
       });
       expect(res.body.data.topUpUrl).toBeTruthy();
+    })
+
+    it('persists notification preferences and scopes usage stats to the owner', async () => {
+      await request(app.getHttpServer())
+        .patch('/api/users/me/settings')
+        .set('Authorization', `Bearer ${customer1Token}`)
+        .send({ notification_prefs: { reward_reminders: false, promotional_offers: true } })
+        .expect(200);
+
+      const settings = await request(app.getHttpServer())
+        .get('/api/users/me/settings')
+        .set('Authorization', `Bearer ${customer1Token}`)
+        .expect(200);
+      expect(settings.body.data.notification_prefs).toMatchObject({
+        reward_reminders: false,
+        promotional_offers: true,
+      });
+
+      const ownStats = await request(app.getHttpServer())
+        .get('/api/users/me/usage-stats')
+        .set('Authorization', `Bearer ${customer1Token}`)
+        .expect(200);
+      const otherStats = await request(app.getHttpServer())
+        .get('/api/users/me/usage-stats')
+        .set('Authorization', `Bearer ${customer2Token}`)
+        .expect(200);
+
+      expect(ownStats.body.data.consumer_vcards).toBeGreaterThanOrEqual(1);
+      expect(otherStats.body.data.consumer_vcards).toBe(0);
+      expect(otherStats.body.data.additional_cards).toBe(0);
     });
 
     it('safely maps invalid/SQLi sort parameters on activity-logs and coupon-codes without 500', async () => {
@@ -738,6 +768,26 @@ describe('Blueprint Security & Domain Flows (e2e)', () => {
         .expect(200);
       expect(confirmRes.body.data.status).toBe('REDEEMED');
       expect(confirmRes.body.data.remaining_balance).toBe(0);
+    });
+
+    it('serves admin-managed landing content on the public CMS endpoint', async () => {
+      const key = `e2e_landing_${Date.now()}`;
+      const created = await request(app.getHttpServer())
+        .post('/api/admin/front-cms')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ key, value: 'public-probe', group: 'landing' })
+        .expect(201);
+      const id = created.body.data.id;
+
+      const pub = await request(app.getHttpServer())
+        .get('/api/cms/landing')
+        .expect(200);
+      expect((pub.body.data ?? []).some((entry: any) => entry.id === id && entry.value === 'public-probe')).toBe(true);
+
+      await request(app.getHttpServer())
+        .delete(`/api/admin/front-cms/${id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
     });
 
     it('lists and toggles Coming Soon modules via Admin', async () => {

@@ -45,6 +45,10 @@ export class User {
   @Column({ name: 'theme_mode', default: 'light' })
   themeMode!: string
 
+  /** Customer notification channel preferences (JSON object of booleans). */
+  @Column({ name: 'notification_prefs', type: 'jsonb', default: () => "'{}'::jsonb" })
+  notificationPrefs!: Record<string, boolean>
+
   // ── MCOM Solutions Central Hub SSO/billing linkage ──
   // Nullable when the account was created through local email/password auth.
   @Column({ name: 'mcom_user_id', type: 'varchar', nullable: true })
