@@ -20,7 +20,7 @@ before the run.
 | 1 | `pnpm build` | Pass (API `tsc` + Web `tsc && vite build`) |
 | 2 | `pnpm check:demo` | Pass (`No demo data in customer-facing views.`) |
 | 3 | `pnpm --filter api test` | Pass — **33 suites / 378 tests** |
-| 4 | `pnpm --filter api test:e2e` | Pass — **5 suites / 65 tests** |
+| 4 | `pnpm --filter api test:e2e` | Pass — **5 suites / 67 tests** |
 | 5 | `pnpm test:print` | Pass — 2/2 |
 | 6 | `pnpm test:a11y` | Pass — 6/6 |
 | 7 | `npx playwright test e2e/blueprint-flows.spec.ts` | Pass — 4/4 |
@@ -82,6 +82,25 @@ Additional checks performed in this continuation:
    - Fixed the Gate 2 subcard-limit race test to model the DB row lock, and
      added media upload validation tests.
 
+### Second audit pass (after the first completion report)
+
+The first status report was too optimistic. A second pass found and fixed:
+
+- **Consumer notification preferences were still `localStorage`.** Added
+  migration `1712000000065-AddUserNotificationPreferences`, the
+  `users.notification_prefs` column, DTO/service support, and rewired
+  `ConsumerSettingsPage` to persist through `PATCH /users/me/settings`.
+- **`ProfileService.getUsageStats` counted every consumer card globally** and
+  hardcoded `familyAllocations`/`friendAllocations` to `0`. Counts are now
+  owner-scoped and derived from `relationship_type`.
+- **The user VCard editor sent a UUID template id through `Number()`.**
+  `VCard.template_id` is now a string and the editor stores the id unchanged.
+- **Admin landing slides/embeds were persisted to the CMS but never read by
+  public pages.** Added a public `GET /api/cms/landing` endpoint and a
+  `services/landingCms.ts` loader used by `LandingSlider` and
+  `ContentEmbeds`, so Admin edits render for real visitors.
+- Added an e2e test for public CMS access and settings/usage-stat persistence.
+
 ---
 
 ## 3. Blueprint findings (`BG-01`–`BG-08`, Coming Soon, Integration Ready)
@@ -137,8 +156,12 @@ Additional checks performed in this continuation:
 - **No live MCOM Central Hub** was available in this environment. Integration
   routes, crypto, webhook transactions and Admin visibility were verified by
   code review and unit/e2e coverage, not against a live Central server.
+- The audit's general suggestion to convert every clickable `<div>` into a
+  native control was not exhaustively swept. The committed Axe checks (`pnpm
+  test:a11y`, 6 routes) pass with 0 serious/critical violations, and the
+  specific toggle/switch/wizard controls named in the audit were corrected.
 - `pnpm --filter api test:e2e` runs against the separate local Postgres at
   `:5432` (`apps/api/.env`), while the live API used for browser/smoke checks
-  runs against `:55432`.
+  runs against `:55432`. Both databases have migration `065` applied.
 - The broad route sweep is an exploratory audit, not a committed test; the
   committed browser gate remains `e2e/blueprint-flows.spec.ts`.
