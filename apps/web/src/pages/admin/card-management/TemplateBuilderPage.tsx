@@ -3703,8 +3703,17 @@ export function VCardPhoneContent({ sections, centres, interactive, selected, on
         <div className="relative">
           {interactive && onSelect && (
             <div
+              role="button"
+              tabIndex={0}
+              aria-label="Select countdown section"
               className={`absolute inset-0 z-20 cursor-pointer rounded-lg transition-colors ${selected === countdown.uid ? 'ring-2 ring-orange-500' : 'hover:ring-1 hover:ring-orange-400/70'}`}
               onClick={() => onSelect(selected === countdown.uid ? null : countdown.uid)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  onSelect(selected === countdown.uid ? null : countdown.uid)
+                }
+              }}
               title="Click to adjust this section's font size"
             />
           )}
@@ -3742,8 +3751,17 @@ export function VCardPhoneContent({ sections, centres, interactive, selected, on
         <div className={`relative ${banner ? '-mt-9' : 'pt-3'}`}>
           {interactive && onSelect && (
             <div
+              role="button"
+              tabIndex={0}
+              aria-label="Select profile section"
               className={`absolute inset-0 z-20 cursor-pointer rounded-lg transition-colors ${selected === profile.uid ? 'ring-2 ring-orange-500' : 'hover:ring-1 hover:ring-orange-400/70'}`}
               onClick={() => onSelect(selected === profile.uid ? null : profile.uid)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  onSelect(selected === profile.uid ? null : profile.uid)
+                }
+              }}
               title="Click to adjust this section's font size"
             />
           )}
@@ -3824,8 +3842,17 @@ export function VCardPhoneContent({ sections, centres, interactive, selected, on
                   <div key={section.uid} className="relative">
                     {interactive && onSelect && (
                       <div
+                        role="button"
+                        tabIndex={0}
+                        aria-label="Select section"
                         className={`absolute inset-0 z-20 cursor-pointer rounded-lg transition-colors ${selected === section.uid ? 'ring-2 ring-orange-500' : 'hover:ring-1 hover:ring-orange-400/70'}`}
                         onClick={() => onSelect(selected === section.uid ? null : section.uid)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            onSelect(selected === section.uid ? null : section.uid)
+                          }
+                        }}
                         title="Click to adjust this section's font size"
                       />
                     )}

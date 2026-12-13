@@ -118,8 +118,20 @@ export default function CardsPage() {
         {filtered.length ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 pb-20">
             {filtered.map((c) => (
-              <div key={c.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden group hover:shadow-xl transition-all duration-300 cursor-pointer"
-                onClick={() => openPreview(c)}>
+              <div
+                key={c.id}
+                role="button"
+                tabIndex={0}
+                aria-label={`Preview ${c.name}`}
+                className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden group hover:shadow-xl transition-all duration-300 cursor-pointer focus:outline-none focus:ring-2 focus:ring-orange-500"
+                onClick={() => openPreview(c)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    openPreview(c)
+                  }
+                }}
+              >
                 {/* Card Preview */}
                 <div className="relative p-6" style={{ background: `linear-gradient(135deg, ${c.primaryColor}, ${c.secondaryColor})` }}>
                   <div className="flex items-center justify-between mb-10">

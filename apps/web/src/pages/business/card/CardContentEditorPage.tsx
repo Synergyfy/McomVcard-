@@ -344,9 +344,18 @@ function BizCardFlipPreview({ sections }: { sections: BizCardSectionState[] }) {
   return (
     <div style={{ perspective: '1200px' }}>
       <div
-        className="relative w-[340px] max-w-full aspect-[85/55] cursor-pointer transition-transform duration-700 select-none mx-auto"
+        role="button"
+        tabIndex={0}
+        aria-label={flipped ? 'Show front of card' : 'Flip card to back'}
+        className="relative w-[340px] max-w-full aspect-[85/55] cursor-pointer transition-transform duration-700 select-none mx-auto focus:outline-none focus:ring-2 focus:ring-orange-500"
         style={{ transformStyle: 'preserve-3d', transform: flipped ? 'rotateY(180deg)' : 'rotateY(0deg)' }}
         onClick={() => setFlipped(!flipped)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            setFlipped(!flipped)
+          }
+        }}
         title="Click to flip"
       >
         <div className="absolute inset-0 rounded-[10px] overflow-hidden shadow-lg" style={{ backfaceVisibility: 'hidden' }}>

@@ -49,7 +49,11 @@ const CONSUMER_DATA = [
 
 function BusinessCard({ data, card, onPreview }: { data: typeof CARD_DATA[0]; card: CardDesign; onPreview: (c: PreviewCardData) => void }) {
   return (
-    <div className="w-[320px] h-[190px] rounded-xl overflow-hidden shadow-md hover:shadow-xl transition-shadow duration-300 flex-shrink-0 relative group cursor-pointer"
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label={`Preview ${card.name} card`}
+      className="w-[320px] h-[190px] rounded-xl overflow-hidden shadow-md hover:shadow-xl transition-shadow duration-300 flex-shrink-0 relative group cursor-pointer focus:outline-none focus:ring-2 focus:ring-orange-500"
       style={{ background: `linear-gradient(135deg, ${card.primaryColor}, ${card.secondaryColor})` }}
       onClick={() => onPreview({
         id: card.id, name: card.name, type: card.type as 'Business' | 'Consumer',
@@ -57,7 +61,20 @@ function BusinessCard({ data, card, onPreview }: { data: typeof CARD_DATA[0]; ca
         secondaryColor: card.secondaryColor, accentColor: card.accentColor,
         businessName: data.name, owner: data.owner, title: data.title,
         phone: data.phone, email: data.email, website: data.website, logo: data.logo,
-      })}>
+      })}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          onPreview({
+            id: card.id, name: card.name, type: card.type as 'Business' | 'Consumer',
+            style: card.style, layout: card.layout, primaryColor: card.primaryColor,
+            secondaryColor: card.secondaryColor, accentColor: card.accentColor,
+            businessName: data.name, owner: data.owner, title: data.title,
+            phone: data.phone, email: data.email, website: data.website, logo: data.logo,
+          })
+        }
+      }}
+    >
 
       {/* Decorative pattern */}
       <div className="absolute inset-0 opacity-[0.07]" style={{

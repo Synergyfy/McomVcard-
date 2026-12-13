@@ -223,7 +223,7 @@ export default function CardListPage() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {filtered.map((d) => (
-          <div key={d.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden hover:shadow-xl transition-all group" onClick={() => setPreviewDesign(d)}>
+          <div key={d.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden hover:shadow-xl transition-all group">
             <div className="aspect-[1.75/1] bg-gray-50 dark:bg-gray-700/50 p-3 cursor-pointer">
               <MiniCardPreview d={d} className="shadow-md group-hover:shadow-xl transition-shadow" />
             </div>

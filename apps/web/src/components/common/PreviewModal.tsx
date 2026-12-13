@@ -64,7 +64,19 @@ export default function PreviewModal({ card, onClose }: Props) {
         <p className="text-center text-xs text-white/60 mb-3">Click card to flip</p>
 
         {/* Card container with perspective */}
-        <div className="perspective-[1200px] cursor-pointer" onClick={() => setFlipped(!flipped)}>
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label={flipped ? 'Show front of card' : 'Flip card to back'}
+          className="perspective-[1200px] cursor-pointer focus:outline-none focus:ring-2 focus:ring-orange-500"
+          onClick={() => setFlipped(!flipped)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              setFlipped(!flipped)
+            }
+          }}
+        >
           <div className={`relative w-full transition-transform duration-700 ease-in-out ${flipped ? '[transform:rotateY(180deg)]' : ''}`} style={{ transformStyle: 'preserve-3d' }}>
 
             {/* ── FRONT ── */}

@@ -76,8 +76,20 @@ export default function TemplateShowcase() {
         {/* Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-14">
           {templates.map((template) => (
-            <div key={template.id} className="flex flex-col items-center group cursor-pointer"
-              onClick={() => openPreview(template, activeTab)}>
+            <div
+              key={template.id}
+              role="button"
+              tabIndex={0}
+              aria-label={`Preview ${template.name} template`}
+              className="flex flex-col items-center group cursor-pointer focus:outline-none focus:ring-2 focus:ring-orange-500"
+              onClick={() => openPreview(template, activeTab)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  openPreview(template, activeTab)
+                }
+              }}
+            >
               <div className="transition-transform duration-300 group-hover:scale-[1.03]">
                 <ScrollingVCard
                   sections={sectionsFor(template, activeTab)}

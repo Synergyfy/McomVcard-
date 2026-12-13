@@ -105,7 +105,20 @@ export default function ConsumerCardDesignsPage() {
             return (
               <div key={card.id} className="group bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden hover:shadow-lg transition-all" style={{ perspective: 1200 }}>
                 {/* Flip Card */}
-                <div className="relative aspect-[1.7/1] cursor-pointer" onClick={() => setFlipCardId(isFlipped ? null : card.id)} style={{ transformStyle: 'preserve-3d', transition: 'transform 0.6s ease', transform: isFlipped ? 'rotateY(180deg)' : 'rotateY(0deg)' }}>
+                <div
+                    role="button"
+                    tabIndex={0}
+                    aria-label={isFlipped ? 'Show front of card' : 'Flip card to back'}
+                    className="relative aspect-[1.7/1] cursor-pointer focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    onClick={() => setFlipCardId(isFlipped ? null : card.id)}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            setFlipCardId(isFlipped ? null : card.id)
+                        }
+                    }}
+                    style={{ transformStyle: 'preserve-3d', transition: 'transform 0.6s ease', transform: isFlipped ? 'rotateY(180deg)' : 'rotateY(0deg)' }}
+                >
                   {/* Front */}
                   <div className="absolute inset-0" style={{ backfaceVisibility: 'hidden' }}>
                     <div className="w-full h-full p-4 flex flex-col justify-between relative" style={{ background: `linear-gradient(135deg, ${card.primaryColor}, ${card.secondaryColor})` }}>

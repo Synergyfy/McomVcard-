@@ -242,8 +242,15 @@ export default function BusinessCardsPage() {
                         <div
                             key={t.id}
                             role="button"
+                            tabIndex={0}
                             onClick={() => selectTemplate(t)}
-                            className={`rounded-2xl overflow-hidden border-2 text-left transition-all cursor-pointer ${
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault()
+                                    selectTemplate(t)
+                                }
+                            }}
+                            className={`rounded-2xl overflow-hidden border-2 text-left transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-orange-500 ${
                                 activeCard?.template_id === t.id ? 'border-orange-500 ring-2 ring-orange-200 dark:ring-orange-500/30' : 'border-gray-200 dark:border-gray-700 hover:border-orange-300'
                             }`}
                         >
@@ -313,9 +320,19 @@ function FlipCard({ faces, widthClass = 'w-[300px] sm:w-[340px]', flipHint = tru
     return (
         <div style={{ perspective: '1200px' }}>
             <div
-                className={`relative ${widthClass} max-w-full aspect-[85/55] cursor-pointer transition-transform duration-700 select-none mx-auto`}
+                role="button"
+                tabIndex={0}
+                aria-label={flipped ? 'Show front of card' : 'Flip card to back'}
+                data-card-preview
+                className={`relative ${widthClass} max-w-full aspect-[85/55] cursor-pointer transition-transform duration-700 select-none mx-auto focus:outline-none focus:ring-2 focus:ring-orange-500`}
                 style={{ transformStyle: 'preserve-3d', transform: flipped ? 'rotateY(180deg)' : 'rotateY(0deg)' }}
                 onClick={() => setFlipped(!flipped)}
+                onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        setFlipped(!flipped)
+                    }
+                }}
                 title="Click to flip"
             >
                 <div className="absolute inset-0 rounded-[10px] overflow-hidden shadow-lg" style={{ backfaceVisibility: 'hidden' }}>

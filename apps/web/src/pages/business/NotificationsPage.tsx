@@ -241,6 +241,15 @@ export default function NotificationsPage() {
                                             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                                         </Link>
                                     )}
+                                    {!n.read && (
+                                        <button
+                                            type="button"
+                                            onClick={(e) => { e.stopPropagation(); markRead(n.id) }}
+                                            className="ml-auto text-xs font-semibold text-orange-600 hover:text-orange-700 dark:text-orange-400"
+                                        >
+                                            Mark read
+                                        </button>
+                                    )}
                                 </div>
                             </div>
                         </div>

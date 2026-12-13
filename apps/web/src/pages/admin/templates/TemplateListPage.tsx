@@ -129,7 +129,7 @@ export default function TemplateListPage() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {filtered.map((t) => (
-          <div key={t.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden hover:shadow-2xl transition-all duration-500 group cursor-pointer" onClick={() => openPreview(t)}>
+          <div key={t.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden hover:shadow-2xl transition-all duration-500 group">
             <div className="relative aspect-[3/4] overflow-hidden bg-gray-50">
               <img src={t.template_url} alt={t.name} className="w-full transition-transform duration-[8000ms] ease-linear group-hover:translate-y-[-52%]" onError={(e) => { const target = e.target as HTMLImageElement; target.style.display = 'none' }} />
               <span className="absolute top-3 right-3 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-white/80 dark:bg-gray-800/80 text-gray-600 dark:text-gray-300 backdrop-blur-sm">

@@ -590,6 +590,7 @@ export function LayoutFaceContent({ face, sections, interactive, selectable, sel
 
   return (
     <div
+      data-card-preview
       className={`relative w-full h-full overflow-hidden ${isBack ? 'bg-gradient-to-br from-slate-100 to-slate-200 text-gray-800' : 'text-white'}`}
       style={isBack ? undefined : bgColor ? { backgroundColor: bgColor } : { backgroundImage: `linear-gradient(135deg, ${from}, ${to})` }}
     >
@@ -688,7 +689,7 @@ function CardFrame({ face, sections, useLayout, ff }: { face: Face; sections: Ca
 export function CardPreview({ faces, useLayout, ff }: { faces: CardFaces; useLayout?: boolean; ff?: FriendsFamilyConfig }) {
   const [view, setView] = useState<'front' | 'back' | 'print'>('front')
   return (
-    <div>
+    <div data-card-preview>
       <div className="flex gap-1.5 mb-4">
         {(['front', 'back', 'print'] as const).map(v => (
           <button key={v} onClick={() => setView(v)} className={`px-2.5 py-1 rounded-lg text-[10px] font-medium transition-colors capitalize ${view === v ? 'bg-orange-500 text-white' : 'bg-gray-50 dark:bg-gray-700/30 text-gray-600 dark:text-gray-300 hover:bg-gray-100'}`}>
@@ -808,7 +809,7 @@ export function EditableCardPreview({ faces, onLayoutChange }: {
   )
 
   return (
-    <div>
+    <div data-card-preview>
       <div className="flex justify-center gap-6 items-start overflow-x-auto pb-2">
         {frame('front')}
         {frame('back')}
@@ -861,7 +862,7 @@ export function DesignCardPreview({ faces, selected, onSelect, onFontSizeChange,
   )
 
   return (
-    <div>
+    <div data-card-preview>
       {sel ? (
         <div className="mb-3 rounded-xl border border-orange-200 dark:border-orange-500/30 bg-orange-50/60 dark:bg-orange-500/5 px-3 py-2.5 flex items-center justify-between gap-3">
           <div className="min-w-0">

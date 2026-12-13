@@ -16,7 +16,7 @@ export function MiniCardPreview({ d, className }: { d: CardDesignData; className
   const { primaryColor, secondaryColor, accentColor } = d
 
   return (
-    <div className={`w-full h-full rounded-xl overflow-hidden relative ${className || ''}`}>
+    <div data-card-preview className={`w-full h-full rounded-xl overflow-hidden relative ${className || ''}`}>
       {d.layout === 'split' && (
         <div className="flex h-full">
           <div className="w-1/3 h-full flex items-center justify-center" style={{ backgroundColor: primaryColor }}>
@@ -224,9 +224,18 @@ export function CardFlip({ d, className }: { d: CardDesignData; className?: stri
   return (
     <div className={className || ''} style={{ perspective: '1200px' }}>
       <div
-        className="relative w-full aspect-[1.75/1] cursor-pointer transition-transform duration-700"
+        role="button"
+        tabIndex={0}
+        aria-label={flipped ? 'Show front of card' : 'Flip card to back'}
+        className="relative w-full aspect-[1.75/1] cursor-pointer transition-transform duration-700 focus:outline-none focus:ring-2 focus:ring-orange-500"
         style={{ transformStyle: 'preserve-3d', transform: flipped ? 'rotateY(180deg)' : 'rotateY(0deg)' }}
         onClick={() => setFlipped(!flipped)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            setFlipped(!flipped)
+          }
+        }}
       >
         <div className="absolute inset-0 rounded-2xl shadow-xl overflow-hidden" style={{ backfaceVisibility: 'hidden' }}>
           <CardFront d={d} />

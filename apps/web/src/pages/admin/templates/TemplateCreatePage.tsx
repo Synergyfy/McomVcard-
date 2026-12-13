@@ -222,7 +222,20 @@ export default function TemplateCreatePage() {
                     return (
                       <label key={s} className="flex items-center justify-between p-3.5 rounded-xl border border-gray-100 dark:border-gray-700 hover:border-orange-200 dark:hover:border-orange-500/30 cursor-pointer transition-all">
                         <span className="text-sm font-medium text-gray-700 dark:text-gray-300">{s}</span>
-                        <div onClick={() => toggleSection(key)} className={`relative w-10 h-5 rounded-full transition-colors cursor-pointer ${form.sections[key] ? 'bg-orange-500' : 'bg-gray-200 dark:bg-gray-600'}`}>
+                        <div
+                          role="switch"
+                          tabIndex={0}
+                          aria-checked={Boolean(form.sections[key])}
+                          aria-label={`${s} section`}
+                          onClick={() => toggleSection(key)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault()
+                              toggleSection(key)
+                            }
+                          }}
+                          className={`relative w-10 h-5 rounded-full transition-colors cursor-pointer ${form.sections[key] ? 'bg-orange-500' : 'bg-gray-200 dark:bg-gray-600'}`}
+                        >
                           <div className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow-sm transition-transform ${form.sections[key] ? 'translate-x-5' : 'translate-x-0.5'}`} />
                         </div>
                       </label>

@@ -1584,7 +1584,9 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
               </div>
             </div>
             <div className="p-6 bg-gradient-to-b from-gray-50 to-gray-100 dark:from-gray-800 dark:to-gray-900 overflow-x-auto">
-              <CardPreview faces={faces} useLayout ff={ff} />
+              <div data-card-preview>
+                <CardPreview faces={faces} useLayout ff={ff} />
+              </div>
             </div>
           </div>
           <div className="space-y-4">
