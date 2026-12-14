@@ -56,7 +56,7 @@ const BUSINESS_PLANS: Array<{
     isDefault: true,
     monthly: 49,
     features: ['10 Business VCards', 'Standard QR codes', 'Email support'],
-    quotas: { maxVCards: 10, maxBusinessCards: 10, maxCards: 10, maxFriendsFamily: 5, maxTeamMembers: 1, maxConsumerCardsIssued: 25 },
+    quotas: { maxVCards: 10, maxBusinessCards: 10, maxCards: 10, maxFriendsFamily: 5, maxTeamMembers: 1, maxConsumerCardsIssued: 25, maxECardsIssued: 0, maxECardValue: 0 },
     featureFlags: { allowNfc: false, customDomains: false, share: true, exchange: true, redeem: true, dynamicQr: true, eCards: false },
   },
   {
@@ -67,7 +67,7 @@ const BUSINESS_PLANS: Array<{
     isDefault: false,
     monthly: 149,
     features: ['50 Business VCards', 'Custom QR codes', 'Priority support'],
-    quotas: { maxVCards: 50, maxBusinessCards: 50, maxCards: 50, maxFriendsFamily: 15, maxTeamMembers: 5, maxConsumerCardsIssued: 100 },
+    quotas: { maxVCards: 50, maxBusinessCards: 50, maxCards: 50, maxFriendsFamily: 15, maxTeamMembers: 5, maxConsumerCardsIssued: 100, maxECardsIssued: 100, maxECardValue: 500 },
     featureFlags: { allowNfc: true, customDomains: false, share: true, exchange: true, redeem: true, dynamicQr: true, eCards: true },
   },
   {
@@ -78,7 +78,7 @@ const BUSINESS_PLANS: Array<{
     isDefault: false,
     monthly: 449,
     features: ['Unlimited Business VCards', 'Analytics dashboard', 'Custom domains'],
-    quotas: { maxVCards: 999, maxBusinessCards: 999, maxCards: 999, maxFriendsFamily: 50, maxTeamMembers: 20, maxConsumerCardsIssued: 500 },
+    quotas: { maxVCards: 999, maxBusinessCards: 999, maxCards: 999, maxFriendsFamily: 50, maxTeamMembers: 20, maxConsumerCardsIssued: 500, maxECardsIssued: -1, maxECardValue: -1 },
     featureFlags: { allowNfc: true, customDomains: true, share: true, exchange: true, redeem: true, dynamicQr: true, eCards: true },
   },
 ]

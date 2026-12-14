@@ -3,6 +3,16 @@ import { Voucher } from '../entities/voucher.entity'
 import { VoucherTransaction } from '../entities/voucher-transaction.entity'
 import { VoucherVendor } from '../entities/voucher-vendor.entity'
 
+export function ecardClaimUrl(token: string | null | undefined): string | null {
+  if (!token) return null
+  const base = String(
+    process.env.WEB_PUBLIC_URL || process.env.API_PUBLIC_URL || 'http://localhost:9023',
+  )
+    .replace(/\/+$/, '')
+    .replace(/\/api$/, '')
+  return `${base}/c/ecards?claim=${encodeURIComponent(token)}`
+}
+
 export class VoucherVendorResponseDto {
   @ApiProperty({ description: 'Vendor ID', example: 'b9e0e8d4-6f1a-4c4e-9b1d-2c3d4e5f6a7b' })
   id!: string
@@ -169,6 +179,15 @@ export class VoucherResponseDto {
   @ApiPropertyOptional({ description: 'When the voucher was assigned', example: '2026-08-20T09:00:00.000Z', nullable: true })
   assigned_at!: string | null
 
+  @ApiPropertyOptional({ description: 'Intended recipient email before claim', nullable: true })
+  recipient_email!: string | null
+
+  @ApiPropertyOptional({ description: 'Claim link for email/open-claim eCards', nullable: true })
+  claim_url!: string | null
+
+  @ApiPropertyOptional({ description: 'When the recipient claimed the eCard', nullable: true })
+  claimed_at!: string | null
+
   @ApiPropertyOptional({ description: 'When the voucher was redeemed', example: '2026-08-21T09:00:00.000Z', nullable: true })
   redeemed_at!: string | null
 
@@ -207,6 +226,9 @@ export class VoucherResponseDto {
     dto.allow_friend_subcard = voucher.allowFriendSubcard !== false
     dto.assigned_to_user_id = voucher.assignedToUserId
     dto.assigned_at = voucher.assignedAt instanceof Date ? voucher.assignedAt.toISOString() : voucher.assignedAt
+    dto.recipient_email = voucher.recipientEmail ?? null
+    dto.claim_url = ecardClaimUrl(voucher.claimToken)
+    dto.claimed_at = voucher.claimedAt instanceof Date ? voucher.claimedAt.toISOString() : voucher.claimedAt
     dto.redeemed_at = voucher.redeemedAt instanceof Date ? voucher.redeemedAt.toISOString() : voucher.redeemedAt
     dto.created_at = voucher.createdAt instanceof Date ? voucher.createdAt.toISOString() : voucher.createdAt
     dto.updated_at = voucher.updatedAt instanceof Date ? voucher.updatedAt.toISOString() : voucher.updatedAt

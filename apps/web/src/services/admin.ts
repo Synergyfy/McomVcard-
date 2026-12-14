@@ -24,6 +24,8 @@ export interface AdminCreateVoucherPayload {
   business_id?: string
   assigned_to_user_id?: string
   assigned_child_card_id?: string
+  recipient_email?: string
+  open_claim?: boolean
   code?: string
   title: string
   description?: string
@@ -912,11 +914,27 @@ export const adminService = {
   },
   async getECards(params?: { status?: string; business_id?: string }): Promise<ECardItem[]> {
     const res = await api.get('/ecards', { params })
-    return res.data
+    return res.data?.data ?? res.data
   },
   async createECard(data: AdminCreateVoucherPayload): Promise<ECardItem> {
     const res = await api.post('/ecards', data)
-    return res.data
+    return res.data?.data ?? res.data
+  },
+  async getECardClaimLink(id: string): Promise<{ claim_url: string | null; recipient_email: string | null; status: string } | null> {
+    try {
+      const res = await api.get(`/ecards/${id}/claim-link`)
+      return res.data?.data ?? res.data
+    } catch {
+      return null
+    }
+  },
+  async resendECardClaim(id: string): Promise<{ claim_url: string | null; recipient_email: string } | null> {
+    try {
+      const res = await api.post(`/ecards/${id}/resend-claim`)
+      return res.data?.data ?? res.data
+    } catch {
+      return null
+    }
   },
 
   // ── Cards / VCards Admin helpers ──

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import toast from 'react-hot-toast'
 import { consumerService } from '../../services/consumer'
@@ -10,6 +10,7 @@ import BottomSheet from '../../components/business/primitives/BottomSheet'
 import ErrorState from '../../components/common/ErrorState'
 
 export default function ConsumerECardsPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
   const [ecards, setEcards] = useState<ECardItem[]>([])
   const [members, setMembers] = useState<FamilyCardMember[]>([])
   const [filter, setFilter] = useState<'ALL' | 'active' | 'assigned' | 'redeemed' | 'expired'>('ALL')
@@ -20,6 +21,10 @@ export default function ConsumerECardsPage() {
   const [redeemTarget, setRedeemTarget] = useState<ECardItem | null>(null)
   const [redeemAmount, setRedeemAmount] = useState('')
   const [orderAmount, setOrderAmount] = useState('')
+  const [claimCode, setClaimCode] = useState('')
+  const [claiming, setClaiming] = useState(false)
+  const claimToken = searchParams.get('claim')
+  const autoClaimStarted = useRef(false)
 
   const loadData = () => {
     setLoading(true)
@@ -39,6 +44,48 @@ export default function ConsumerECardsPage() {
   useEffect(() => {
     loadData()
   }, [])
+
+  useEffect(() => {
+    if (!claimToken || autoClaimStarted.current) return
+    autoClaimStarted.current = true
+    setClaiming(true)
+    consumerService
+      .claimECardByCode({ token: claimToken, idempotency_key: newIdempotencyKey() })
+      .then(() => {
+        toast.success('eCard claimed')
+        const next = new URLSearchParams(searchParams)
+        next.delete('claim')
+        setSearchParams(next, { replace: true })
+        loadData()
+      })
+      .catch((err: any) => {
+        toast.error(err?.response?.data?.message || 'Could not claim this eCard')
+      })
+      .finally(() => setClaiming(false))
+  }, [claimToken])
+
+  const handleClaimByCode = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const code = claimCode.trim()
+    if (!code) {
+      toast.error('Enter an eCard claim code')
+      return
+    }
+    setClaiming(true)
+    try {
+      await consumerService.claimECardByCode({
+        code,
+        idempotency_key: newIdempotencyKey(),
+      })
+      toast.success('eCard claimed')
+      setClaimCode('')
+      loadData()
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Could not claim this eCard')
+    } finally {
+      setClaiming(false)
+    }
+  }
 
   const memberBySubcardId = useMemo(() => {
     const map = new Map<string, FamilyCardMember>()
@@ -170,6 +217,30 @@ export default function ConsumerECardsPage() {
           </Link>
         </div>
       </div>
+
+      <section className="rounded-2xl border border-accent-100 dark:border-accent-500/20 bg-white dark:bg-gray-900 p-4">
+        <h2 className="text-sm font-bold text-gray-900 dark:text-white">Claim an eCard</h2>
+        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+          Enter the claim code shared by a participating business.
+        </p>
+        <form onSubmit={handleClaimByCode} className="mt-3 flex flex-col sm:flex-row gap-2">
+          <input
+            type="text"
+            value={claimCode}
+            onChange={(e) => setClaimCode(e.target.value)}
+            placeholder="e.g. ECARD-AB12CD34EF"
+            aria-label="eCard claim code"
+            className="flex-1 px-3 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white uppercase"
+          />
+          <button
+            type="submit"
+            disabled={claiming || !claimCode.trim()}
+            className="px-4 py-2.5 rounded-xl bg-accent-600 text-white text-xs font-bold hover:bg-accent-700 disabled:opacity-50"
+          >
+            {claiming ? 'Claiming…' : 'Claim eCard'}
+          </button>
+        </form>
+      </section>
 
       <div className="flex flex-wrap gap-2">
         {(['ALL', 'active', 'assigned', 'redeemed', 'expired'] as const).map((tab) => (

@@ -708,6 +708,8 @@ export interface CreateECardPayload {
   business_id?: string
   assigned_to_user_id?: string
   assigned_child_card_id?: string
+  recipient_email?: string
+  open_claim?: boolean
   code?: string
   title: string
   description?: string
@@ -721,6 +723,48 @@ export interface CreateECardPayload {
   allowed_location_ids?: string[]
   allow_family_subcard?: boolean
   allow_friend_subcard?: boolean
+}
+
+export interface VerifyECardPayload {
+  code: string
+  business_id: string
+  order_amount?: number
+  product_id?: string
+  location_id?: string
+}
+
+export interface RedeemECardPayload extends VerifyECardPayload {
+  amount?: number
+  idempotency_key?: string
+}
+
+export interface ECardVerification {
+  eligible: boolean
+  reason: string | null
+  eCard: {
+    id: string
+    code: string
+    title: string
+    description: string | null
+    currency: string
+    value: number
+    remaining_balance: number
+    minimum_spend: number
+    status: string
+    expires_at: string | null
+  }
+  holder: { id: string; name: string; email: string } | null
+}
+
+export interface ECardRedemptionItem {
+  id: string
+  voucher_id: string
+  code: string | null
+  title: string | null
+  type: string
+  order_amount: number | null
+  note: string | null
+  created_at: string | null
 }
 
 export interface IssueGiftCardECardPayload {
@@ -1598,6 +1642,45 @@ export const businessService = {
     try {
       const res = await api.get(`/ecards/${id}/transactions`)
       return unwrap<unknown[]>(res)
+    } catch {
+      return []
+    }
+  },
+
+  async getECardClaimLink(id: string): Promise<{ claim_url: string | null; recipient_email: string | null; status: string } | null> {
+    try {
+      const res = await api.get(`/ecards/${id}/claim-link`)
+      return unwrap(res)
+    } catch {
+      return null
+    }
+  },
+
+  async resendECardClaim(id: string): Promise<{ claim_url: string | null; recipient_email: string } | null> {
+    try {
+      const res = await api.post(`/ecards/${id}/resend-claim`)
+      return unwrap(res)
+    } catch {
+      return null
+    }
+  },
+
+  async verifyECard(payload: VerifyECardPayload): Promise<ECardVerification> {
+    const res = await api.post('/ecards/redeem/verify', payload)
+    return unwrap<ECardVerification>(res)
+  },
+
+  async redeemECardByCode(payload: RedeemECardPayload): Promise<unknown> {
+    const res = await api.post('/ecards/redeem/confirm', payload, {
+      headers: payload.idempotency_key ? { 'idempotency-key': payload.idempotency_key } : undefined,
+    })
+    return unwrap(res)
+  },
+
+  async getECardRedemptions(businessId: string): Promise<ECardRedemptionItem[]> {
+    try {
+      const res = await api.get('/ecards/redemptions', { params: { business_id: businessId } })
+      return unwrap<ECardRedemptionItem[]>(res)
     } catch {
       return []
     }

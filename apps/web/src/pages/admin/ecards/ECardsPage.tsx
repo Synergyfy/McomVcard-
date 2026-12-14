@@ -28,6 +28,8 @@ export default function ECardsPage() {
     minimum_spend: '0',
     business_id: '',
     assigned_to_user_id: '',
+    recipient_email: '',
+    open_claim: false,
     vendor_id: '',
     valid_from: '',
     expires_at: '',
@@ -47,17 +49,12 @@ export default function ECardsPage() {
     setLoading(true)
     setError(null)
     try {
-      const [vouchersRes, vendorsRes, bizRes] = await Promise.all([
-        adminService.getVouchers({
-          page: 1,
-          limit: 100,
-          search: search.trim() || undefined,
-          status: statusFilter || undefined,
-        }),
+      const [voucherList, vendorsRes, bizRes] = await Promise.all([
+        adminService.getECards(),
         adminService.getVoucherVendors(),
         adminService.getBusinesses({ page: 1, limit: 100 }),
       ])
-      setEcards(Array.isArray(vouchersRes?.data) ? vouchersRes.data : [])
+      setEcards(Array.isArray(voucherList) ? voucherList : [])
       setVendors(Array.isArray(vendorsRes) ? vendorsRes : [])
       setBusinesses(Array.isArray(bizRes?.data) ? bizRes.data : [])
     } catch (err: unknown) {
@@ -88,7 +85,7 @@ export default function ECardsPage() {
     }
     setSaving(true)
     try {
-      await adminService.createVoucher({
+      await adminService.createECard({
         title: form.title.trim(),
         description: form.description.trim() || undefined,
         code: form.code.trim() || undefined,
@@ -97,6 +94,8 @@ export default function ECardsPage() {
         minimum_spend: Number(form.minimum_spend) || 0,
         business_id: form.business_id || undefined,
         assigned_to_user_id: form.assigned_to_user_id.trim() || undefined,
+        recipient_email: form.recipient_email.trim() || undefined,
+        open_claim: form.open_claim || undefined,
         vendor_id: form.vendor_id || undefined,
         valid_from: form.valid_from || undefined,
         expires_at: form.expires_at || undefined,
@@ -117,6 +116,8 @@ export default function ECardsPage() {
         minimum_spend: '0',
         business_id: '',
         assigned_to_user_id: '',
+        recipient_email: '',
+        open_claim: false,
         vendor_id: '',
         valid_from: '',
         expires_at: '',
@@ -142,6 +143,20 @@ export default function ECardsPage() {
       await loadData()
     } catch {
       toast.error('Failed to delete eCard')
+    }
+  }
+
+  const copyClaimLink = async (card: ECardItem) => {
+    const link = card.claim_url || (await adminService.getECardClaimLink(card.id))?.claim_url
+    if (!link) {
+      toast.error('No claim link is available for this eCard')
+      return
+    }
+    try {
+      await navigator.clipboard.writeText(link)
+      toast.success('Claim link copied')
+    } catch {
+      toast.error('Could not copy claim link')
     }
   }
 
@@ -171,12 +186,19 @@ export default function ECardsPage() {
   }
 
   const visibleECards = ecards.filter((item) => {
+    const status = String(item.status || '').toUpperCase()
+    if (statusFilter === 'active' && !['AVAILABLE', 'ASSIGNED', 'PARTIALLY_REDEEMED'].includes(status)) return false
+    if (statusFilter === 'used' && status !== 'REDEEMED') return false
+    if (statusFilter === 'expired' && status !== 'EXPIRED') return false
+    if (statusFilter === 'cancelled' && status !== 'CANCELLED') return false
+
     const q = search.trim().toLowerCase()
     if (!q) return true
     return (
       item.title.toLowerCase().includes(q) ||
       item.code.toLowerCase().includes(q) ||
-      businessName(item.business_id).toLowerCase().includes(q)
+      businessName(item.business_id).toLowerCase().includes(q) ||
+      String(item.recipient_email || '').toLowerCase().includes(q)
     )
   })
 
@@ -305,6 +327,9 @@ export default function ECardsPage() {
                       <td className="py-2.5 px-2">
                         <p className="font-semibold text-gray-900 dark:text-white">{card.title}</p>
                         <p className="text-xs font-mono text-gray-400">{card.code}</p>
+                        {card.recipient_email && (
+                          <p className="text-xs text-gray-500 truncate max-w-[180px]">{card.recipient_email}</p>
+                        )}
                       </td>
                       <td className="py-2.5 px-2 text-gray-700 dark:text-gray-300">
                         {businessName(card.business_id)}
@@ -329,7 +354,7 @@ export default function ECardsPage() {
                       </td>
                       <td className="py-2.5 px-2">
                         <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                          card.status === 'active'
+                          ['AVAILABLE', 'ASSIGNED', 'PARTIALLY_REDEEMED'].includes(String(card.status || '').toUpperCase())
                             ? 'bg-green-50 dark:bg-green-500/10 text-green-600'
                             : 'bg-gray-100 dark:bg-gray-700 text-gray-500'
                         }`}>
@@ -337,12 +362,22 @@ export default function ECardsPage() {
                         </span>
                       </td>
                       <td className="py-2.5 px-2">
-                        <button
-                          onClick={() => void handleDeleteECard(card.id)}
-                          className="px-2 py-1 rounded bg-red-50 dark:bg-red-500/10 text-red-600 hover:bg-red-100 text-xs font-medium"
-                        >
-                          Delete
-                        </button>
+                        <div className="flex flex-wrap gap-1">
+                          {(card.status === 'AVAILABLE' || Boolean(card.recipient_email)) && (
+                            <button
+                              onClick={() => void copyClaimLink(card)}
+                              className="px-2 py-1 rounded bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-100 text-xs font-medium"
+                            >
+                              Claim link
+                            </button>
+                          )}
+                          <button
+                            onClick={() => void handleDeleteECard(card.id)}
+                            className="px-2 py-1 rounded bg-red-50 dark:bg-red-500/10 text-red-600 hover:bg-red-100 text-xs font-medium"
+                          >
+                            Delete
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -394,8 +429,12 @@ export default function ECardsPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs text-gray-500 mb-1">Recipient User ID (optional)</label>
-                <input value={form.assigned_to_user_id} onChange={(e) => setForm({ ...form, assigned_to_user_id: e.target.value })} className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-1.5 bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+                <label className="block text-xs text-gray-500 mb-1">Recipient Email (optional)</label>
+                <input type="email" value={form.recipient_email} onChange={(e) => setForm({ ...form, recipient_email: e.target.value })} placeholder="customer@email.com" className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-1.5 bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-500 mb-1">Recipient User ID (advanced)</label>
+                <input value={form.assigned_to_user_id} onChange={(e) => setForm({ ...form, assigned_to_user_id: e.target.value })} placeholder="Optional UUID" className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-1.5 bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
               </div>
               <div>
                 <label className="block text-xs text-gray-500 mb-1">Valid From</label>
@@ -416,6 +455,10 @@ export default function ECardsPage() {
             </div>
 
             <div className="flex flex-wrap gap-4 text-xs pt-1">
+              <label className="flex items-center gap-2 text-gray-700 dark:text-gray-300">
+                <input type="checkbox" checked={form.open_claim} onChange={(e) => setForm({ ...form, open_claim: e.target.checked })} />
+                Open claim link
+              </label>
               <label className="flex items-center gap-2 text-gray-700 dark:text-gray-300">
                 <input type="checkbox" checked={form.allow_family_subcard} onChange={(e) => setForm({ ...form, allow_family_subcard: e.target.checked })} />
                 Usable by Family Subcards

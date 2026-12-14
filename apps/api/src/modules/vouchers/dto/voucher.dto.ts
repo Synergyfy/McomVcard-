@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
 import {
   IsArray,
   IsBoolean,
+  IsEmail,
   IsIn,
   IsISO8601,
   IsNumber,
@@ -81,6 +82,17 @@ export class CreateVoucherDto {
   @IsUUID('4', { message: 'assigned_child_card_id must be a valid UUID' })
   assigned_child_card_id?: string
 
+  @ApiPropertyOptional({ description: 'Recipient email; the eCard becomes claimable by this email' })
+  @IsOptional()
+  @IsEmail({}, { message: 'recipient_email must be a valid email address' })
+  @MaxLength(255)
+  recipient_email?: string
+
+  @ApiPropertyOptional({ description: 'Create an open-claim eCard that the first authenticated consumer can claim' })
+  @IsOptional()
+  @IsBoolean()
+  open_claim?: boolean
+
   @ApiPropertyOptional({ description: 'Unique voucher/eCard code (auto-generated if omitted)', example: 'TESCO-GIFT-100' })
   @IsOptional()
   @IsString()
@@ -159,6 +171,70 @@ export class CreateVoucherDto {
 
 export class ClaimVoucherDto {
   @ApiPropertyOptional({ description: 'Idempotency key to prevent duplicate claims' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  idempotency_key?: string
+}
+
+export class ClaimECardDto {
+  @ApiPropertyOptional({ description: 'eCard code printed/shared by the business' })
+  @IsOptional()
+  @IsString()
+  @MinLength(3)
+  @MaxLength(50)
+  code?: string
+
+  @ApiPropertyOptional({ description: 'High-entropy claim token from a claim link/email' })
+  @IsOptional()
+  @IsString()
+  @MinLength(8)
+  @MaxLength(64)
+  token?: string
+
+  @ApiPropertyOptional({ description: 'Idempotency key to prevent duplicate claims' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  idempotency_key?: string
+}
+
+export class VerifyECardDto {
+  @ApiProperty({ description: 'eCard code presented by the consumer' })
+  @IsString()
+  @MinLength(3)
+  @MaxLength(50)
+  code!: string
+
+  @ApiProperty({ description: 'Business performing the verification' })
+  @IsUUID('4')
+  business_id!: string
+
+  @ApiPropertyOptional({ description: 'Order total for minimum-spend validation' })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  order_amount?: number
+
+  @ApiPropertyOptional({ description: 'Product being purchased' })
+  @IsOptional()
+  @IsUUID('4')
+  product_id?: string
+
+  @ApiPropertyOptional({ description: 'Business location where redemption occurs' })
+  @IsOptional()
+  @IsUUID('4')
+  location_id?: string
+}
+
+export class RedeemECardByCodeDto extends VerifyECardDto {
+  @ApiPropertyOptional({ description: 'Amount to redeem (defaults to full remaining balance)' })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  amount?: number
+
+  @ApiPropertyOptional({ description: 'Idempotency key to prevent double-spend' })
   @IsOptional()
   @IsString()
   @MaxLength(128)

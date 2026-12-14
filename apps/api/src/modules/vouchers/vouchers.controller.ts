@@ -16,6 +16,8 @@ import {
 } from '@nestjs/swagger'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
 import { CurrentUser } from '../auth/current-user.decorator'
+import { CapabilityGuard } from '../capabilities/capability.guard'
+import { RequireCapability } from '../capabilities/require-capability.decorator'
 import { ApiResponse } from '../../lib/utils/api-response'
 import { VouchersService, type VoucherActor } from './vouchers.service'
 import { ClaimVoucherDto, CreateVoucherDto, RedeemVoucherDto } from './dto/voucher.dto'
@@ -30,6 +32,8 @@ export class VouchersController {
   constructor(private readonly vouchersService: VouchersService) {}
 
   @Post()
+  @UseGuards(CapabilityGuard)
+  @RequireCapability('eCards')
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Create a voucher / eCard',

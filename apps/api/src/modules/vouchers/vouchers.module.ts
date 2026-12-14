@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common'
 import { TypeOrmModule } from '@nestjs/typeorm'
 import { AuthModule } from '../auth/auth.module'
+import { MailModule } from '../mail/mail.module'
 import { VoucherVendorsController } from './voucher-vendors.controller'
 import { VouchersController } from './vouchers.controller'
 import { EcardsController } from './ecards.controller'
@@ -16,6 +17,7 @@ import { Card } from '../cards/entities/card.entity'
 @Module({
   imports: [
     AuthModule,
+    MailModule,
     TypeOrmModule.forFeature([
       VoucherVendor,
       Voucher,

@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   OneToMany,
@@ -23,6 +24,8 @@ export type VoucherStatus =
   | 'CANCELLED'
 
 @Entity({ name: 'vouchers' })
+@Index('uq_vouchers_claim_token', ['claimToken'], { unique: true, where: '"claim_token" IS NOT NULL' })
+@Index('idx_vouchers_recipient_email', ['recipientEmail'])
 export class Voucher {
   @PrimaryGeneratedColumn('uuid')
   id!: string
@@ -124,6 +127,17 @@ export class Voucher {
 
   @Column({ name: 'assigned_at', type: 'timestamptz', nullable: true })
   assignedAt!: Date | null
+
+  /** Intended recipient when the eCard was issued by email but not yet claimed. */
+  @Column({ name: 'recipient_email', type: 'varchar', length: 255, nullable: true })
+  recipientEmail!: string | null
+
+  /** High-entropy token used by claim links / open-claim eCards. */
+  @Column({ name: 'claim_token', type: 'varchar', length: 64, nullable: true })
+  claimToken!: string | null
+
+  @Column({ name: 'claimed_at', type: 'timestamptz', nullable: true })
+  claimedAt!: Date | null
 
   @Column({ name: 'redeemed_at', type: 'timestamptz', nullable: true })
   redeemedAt!: Date | null

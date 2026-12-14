@@ -11,6 +11,8 @@ import { ChildCard } from '../child-cards/entities/child-card.entity'
 import { Membership } from '../memberships/entities/membership.entity'
 import { MembershipTier } from '../memberships/entities/membership-tier.entity'
 import { User } from '../users/entities/user.entity'
+import { CapabilitiesService } from '../capabilities/capabilities.service'
+import { MailService } from '../mail/mail.service'
 
 function makeVoucher(overrides: Partial<Voucher> = {}): Voucher {
   return {
@@ -62,6 +64,8 @@ describe('VouchersService (SEC-03 & eCard rules)', () => {
     create: jest.Mock
   }
   let dataSource: { transaction: jest.Mock; getRepository: jest.Mock }
+  let capabilities: { resolveForUser: jest.Mock }
+  let mail: { sendMail: jest.Mock }
 
   beforeEach(async () => {
     vendorsRepo = {
@@ -111,6 +115,17 @@ describe('VouchersService (SEC-03 & eCard rules)', () => {
         return { findOne: jest.fn().mockResolvedValue(null) }
       }),
     }
+    capabilities = {
+      resolveForUser: jest.fn().mockResolvedValue({
+        allowed: true,
+        capabilities: {
+          eCards: { key: 'eCards', mode: 'unlimited', enabled: true, limit: null },
+          maxECardsIssued: { key: 'maxECardsIssued', mode: 'unlimited', enabled: true, limit: null },
+          maxECardValue: { key: 'maxECardValue', mode: 'unlimited', enabled: true, limit: null },
+        },
+      }),
+    }
+    mail = { sendMail: jest.fn().mockResolvedValue(undefined) }
 
     const module = await Test.createTestingModule({
       providers: [
@@ -121,6 +136,8 @@ describe('VouchersService (SEC-03 & eCard rules)', () => {
         { provide: getRepositoryToken(Business), useValue: businessesRepo },
         { provide: getRepositoryToken(ChildCard), useValue: childCardsRepo },
         { provide: DataSource, useValue: dataSource },
+        { provide: CapabilitiesService, useValue: capabilities },
+        { provide: MailService, useValue: mail },
       ],
     }).compile()
 
@@ -215,6 +232,35 @@ describe('VouchersService (SEC-03 & eCard rules)', () => {
     expect(replay.data?.remaining_balance).toBe(70)
   })
 
+  it('allows a partner business in allowed_business_ids to redeem an assigned eCard', async () => {
+    const v = makeVoucher({
+      value: 100,
+      remainingBalance: 100,
+      minimumSpend: 20,
+      businessId: 'biz-1',
+      assignedToUserId: 'cust-1',
+      allowedBusinessIds: ['biz-2'],
+    })
+    businessesRepo.find.mockResolvedValue([{ id: 'biz-2' }])
+    manager.findOne.mockResolvedValueOnce(v).mockResolvedValueOnce(null)
+    vouchersRepo.findOne.mockResolvedValue(
+      makeVoucher({ remainingBalance: 90, status: 'partially_redeemed' }),
+    )
+
+    const res = await service.redeemVoucher(
+      { id: 'owner-2', roles: ['BUSINESS_OWNER'] } as any,
+      'v-1',
+      { amount: 10, order_amount: 30, business_id: 'biz-2', idempotency_key: 'idem-partner' },
+    )
+
+    expect(res.data?.remaining_balance).toBe(90)
+    expect(manager.update).toHaveBeenCalledWith(
+      Voucher,
+      { id: 'v-1' },
+      expect.objectContaining({ remainingBalance: 90, status: 'partially_redeemed' }),
+    )
+  })
+
   it('requires assigned_to_user_id matching subcard owner when assigned_child_card_id is provided', async () => {
     businessesRepo.findOne.mockResolvedValue({ id: 'biz-1', ownerId: 'owner-1' })
 
@@ -265,6 +311,82 @@ describe('VouchersService (SEC-03 & eCard rules)', () => {
       .mockResolvedValueOnce({ id: 'tx-1', voucherId: 'v-1', userId: 'cust-1', idempotencyKey: 'claim-key-1' })
 
     await expect(service.claimVoucher('cust-2', 'v-1', 'claim-key-1')).rejects.toBeInstanceOf(ForbiddenException)
+  })
+
+  describe('business plan eCard entitlements', () => {
+    const actor = { id: 'owner-1', roles: ['BUSINESS_OWNER'] } as any
+
+    beforeEach(() => {
+      businessesRepo.findOne.mockResolvedValue({ id: 'biz-1', ownerId: 'owner-1' })
+    })
+
+    it('rejects issuance when the business plan does not include eCards', async () => {
+      capabilities.resolveForUser.mockResolvedValue({
+        allowed: true,
+        capabilities: {
+          eCards: { key: 'eCards', mode: 'disabled', enabled: false, limit: null },
+        },
+      })
+
+      await expect(
+        service.createVoucher(
+          { title: 'Plan eCard', value: 10, business_id: 'biz-1' },
+          actor,
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenException)
+    })
+
+    it('rejects a face value above the plan maximum', async () => {
+      capabilities.resolveForUser.mockResolvedValue({
+        allowed: true,
+        capabilities: {
+          eCards: { key: 'eCards', mode: 'unlimited', enabled: true, limit: null },
+          maxECardValue: { key: 'maxECardValue', mode: 'limited', enabled: true, limit: 25 },
+        },
+      })
+
+      await expect(
+        service.createVoucher(
+          { title: 'Plan eCard', value: 50, business_id: 'biz-1' },
+          actor,
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException)
+    })
+
+    it('rejects when the plan quota is explicitly disabled with zero', async () => {
+      capabilities.resolveForUser.mockResolvedValue({
+        allowed: true,
+        capabilities: {
+          eCards: { key: 'eCards', mode: 'unlimited', enabled: true, limit: null },
+          maxECardsIssued: { key: 'maxECardsIssued', mode: 'disabled', enabled: false, limit: null },
+        },
+      })
+
+      await expect(
+        service.createVoucher(
+          { title: 'Plan eCard', value: 10, business_id: 'biz-1' },
+          actor,
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenException)
+    })
+
+    it('rejects when the live eCard count has reached the plan limit', async () => {
+      capabilities.resolveForUser.mockResolvedValue({
+        allowed: true,
+        capabilities: {
+          eCards: { key: 'eCards', mode: 'unlimited', enabled: true, limit: null },
+          maxECardsIssued: { key: 'maxECardsIssued', mode: 'limited', enabled: true, limit: 2 },
+        },
+      })
+      vouchersRepo.count.mockResolvedValue(2)
+
+      await expect(
+        service.createVoucher(
+          { title: 'Plan eCard', value: 10, business_id: 'biz-1' },
+          actor,
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenException)
+    })
   })
 
   describe('consumer level eCard allowance', () => {

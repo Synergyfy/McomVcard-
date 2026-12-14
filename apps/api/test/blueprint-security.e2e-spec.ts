@@ -11,6 +11,7 @@ describe('Blueprint Security & Domain Flows (e2e)', () => {
   let staffToken: string;
   let customer1Token: string;
   let customer1Id: string;
+  let customer1Email: string;
   let customer2Token: string;
   let customer2Id: string;
   let customer3Id: string;
@@ -74,6 +75,7 @@ describe('Blueprint Security & Domain Flows (e2e)', () => {
       .send({ email: `bp-c1-${Date.now()}@e2e.example.com`, password: 'Test1234!', firstName: 'Cust', lastName: 'One' });
     customer1Token = c1.body.data.token;
     customer1Id = c1.body.data.user.id;
+    customer1Email = c1.body.data.user.email;
 
     const c2 = await request(app.getHttpServer())
       .post('/api/register')
@@ -431,6 +433,206 @@ describe('Blueprint Security & Domain Flows (e2e)', () => {
       expect(finalRes.body.data.status).toBe('REDEEMED');
     });
   });
+
+  describe('eCard distribution: email-bound and open claim', () => {
+    it('lets an email-bound consumer claim by code and rejects another email', async () => {
+      const created = await request(app.getHttpServer())
+        .post('/api/ecards')
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({
+          business_id: businessId,
+          recipient_email: customer1Email,
+          title: `Email claim ${Date.now()}`,
+          value: 15,
+          allowed_business_ids: [businessId],
+        })
+        .expect(201)
+
+      const voucher = created.body.data
+      createdVoucherIds.push(voucher.id)
+      expect(voucher.recipient_email).toBe(customer1Email)
+      expect(voucher.assigned_to_user_id).toBe(customer1Id)
+      expect(voucher.status).toBe('ASSIGNED')
+      expect(voucher.claim_url).toContain('/c/ecards?claim=')
+
+      await request(app.getHttpServer())
+        .post('/api/ecards/claim')
+        .set('Authorization', `Bearer ${customer2Token}`)
+        .send({ code: voucher.code })
+        .expect(403)
+
+      const claimed = await request(app.getHttpServer())
+        .post('/api/ecards/claim')
+        .set('Authorization', `Bearer ${customer1Token}`)
+        .send({ code: voucher.code, idempotency_key: `claim-${voucher.id}` })
+        .expect(200)
+
+      expect(claimed.body.data.assigned_to_user_id).toBe(customer1Id)
+      expect(claimed.body.data.status).toBe('ASSIGNED')
+
+      // Release the consumer-level active-eCard slot for later SEC-03 cases.
+      await request(app.getHttpServer())
+        .post(`/api/ecards/${voucher.id}/cancel`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .expect(201)
+    })
+
+    it('verifies and redeems an eCard at the issuing business with idempotency', async () => {
+      const created = await request(app.getHttpServer())
+        .post('/api/ecards')
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({
+          business_id: businessId,
+          assigned_to_user_id: customer2Id,
+          title: `Counter redemption ${Date.now()}`,
+          value: 20,
+          minimum_spend: 10,
+          allowed_business_ids: [businessId],
+        })
+        .expect(201)
+
+      const voucher = created.body.data
+      createdVoucherIds.push(voucher.id)
+
+      const verify = await request(app.getHttpServer())
+        .post('/api/ecards/redeem/verify')
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({
+          code: voucher.code,
+          business_id: businessId,
+          order_amount: 15,
+        })
+        .expect(200)
+
+      expect(verify.body.data.eligible).toBe(true)
+      expect(verify.body.data.holder.id).toBe(customer2Id)
+      expect(verify.body.data.eCard.remaining_balance).toBe(20)
+
+      const belowMin = await request(app.getHttpServer())
+        .post('/api/ecards/redeem/verify')
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({
+          code: voucher.code,
+          business_id: businessId,
+          order_amount: 5,
+        })
+        .expect(200)
+      expect(belowMin.body.data.eligible).toBe(false)
+
+      const idempotencyKey = `counter-${voucher.id}`
+      const first = await request(app.getHttpServer())
+        .post('/api/ecards/redeem/confirm')
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .set('idempotency-key', idempotencyKey)
+        .send({
+          code: voucher.code,
+          business_id: businessId,
+          order_amount: 15,
+          amount: 5,
+          idempotency_key: idempotencyKey,
+        })
+        .expect(200)
+
+      expect(Number(first.body.data.remaining_balance)).toBe(15)
+
+      const replay = await request(app.getHttpServer())
+        .post('/api/ecards/redeem/confirm')
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .set('idempotency-key', idempotencyKey)
+        .send({
+          code: voucher.code,
+          business_id: businessId,
+          order_amount: 15,
+          amount: 5,
+          idempotency_key: idempotencyKey,
+        })
+        .expect(200)
+
+      expect(Number(replay.body.data.remaining_balance)).toBe(15)
+
+      const history = await request(app.getHttpServer())
+        .get('/api/ecards/redemptions')
+        .query({ business_id: businessId })
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .expect(200)
+      expect(Array.isArray(history.body.data)).toBe(true)
+      expect(history.body.data.some((row: any) => row.voucher_id === voucher.id)).toBe(true)
+
+      await request(app.getHttpServer())
+        .post(`/api/ecards/${voucher.id}/cancel`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .expect(201)
+    })
+
+    it('creates a pending claim link for an unregistered recipient email', async () => {
+      const created = await request(app.getHttpServer())
+        .post('/api/ecards')
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({
+          business_id: businessId,
+          recipient_email: `unregistered-${Date.now()}@e2e.example.com`,
+          title: `Pending email claim ${Date.now()}`,
+          value: 10,
+        })
+        .expect(201)
+
+      const voucher = created.body.data
+      createdVoucherIds.push(voucher.id)
+      expect(voucher.status).toBe('AVAILABLE')
+      expect(voucher.assigned_to_user_id).toBeNull()
+      expect(voucher.claim_url).toContain('/c/ecards?claim=')
+
+      await request(app.getHttpServer())
+        .post(`/api/ecards/${voucher.id}/cancel`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .expect(201)
+    })
+
+    it('allows exactly one consumer to claim an open-claim eCard', async () => {
+      const created = await request(app.getHttpServer())
+        .post('/api/ecards')
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({
+          business_id: businessId,
+          open_claim: true,
+          title: `Open claim ${Date.now()}`,
+          value: 5,
+        })
+        .expect(201)
+
+      const voucher = created.body.data
+      createdVoucherIds.push(voucher.id)
+      expect(voucher.claim_url).toContain('/c/ecards?claim=')
+      const claimToken = new URL(voucher.claim_url).searchParams.get('claim')
+      expect(claimToken).toBeTruthy()
+
+      const claimed = await request(app.getHttpServer())
+        .post('/api/ecards/claim')
+        .set('Authorization', `Bearer ${customer2Token}`)
+        .send({ token: claimToken })
+        .expect(200)
+
+      expect(claimed.body.data.assigned_to_user_id).toBe(customer2Id)
+
+      const repeat = await request(app.getHttpServer())
+        .post('/api/ecards/claim')
+        .set('Authorization', `Bearer ${customer2Token}`)
+        .send({ token: claimToken })
+        .expect(200)
+      expect(repeat.body.message).toBe('eCard already claimed')
+
+      await request(app.getHttpServer())
+        .post('/api/ecards/claim')
+        .set('Authorization', `Bearer ${customer1Token}`)
+        .send({ code: voucher.code })
+        .expect(400)
+
+      await request(app.getHttpServer())
+        .post(`/api/ecards/${voucher.id}/cancel`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .expect(201)
+    })
+  })
 
   describe('SEC-06: Subcards FAMILY vs FRIEND, limits, lock & Admin unlock decision', () => {
     it('enforces FRIEND wallet restriction, tier limits, lock immutability, and Admin unlock approval', async () => {

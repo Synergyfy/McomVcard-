@@ -2,10 +2,16 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import toast from 'react-hot-toast'
-import { businessService, type Business } from '../../services/businessApi'
+import {
+  businessService,
+  type Business,
+  type ECardVerification,
+} from '../../services/businessApi'
 import type { ECardItem } from '../../types'
+import { newIdempotencyKey } from '../../services/payments'
 import BottomSheet from '../../components/business/primitives/BottomSheet'
 import PageHeader from '../../components/business/primitives/PageHeader'
+import { useCapabilities } from '../../hooks/useCapabilities'
 
 interface ProductOption {
   id: string
@@ -14,6 +20,7 @@ interface ProductOption {
 }
 
 export default function BusinessECardsPage() {
+  const { can, limit } = useCapabilities()
   const [ecards, setEcards] = useState<ECardItem[]>([])
   const [business, setBusiness] = useState<Business | null>(null)
   const [products, setProducts] = useState<ProductOption[]>([])
@@ -33,11 +40,23 @@ export default function BusinessECardsPage() {
   const [validFrom, setValidFrom] = useState('')
   const [expiresAt, setExpiresAt] = useState('')
   const [assignedUserId, setAssignedUserId] = useState('')
+  const [recipientEmail, setRecipientEmail] = useState('')
+  const [openClaim, setOpenClaim] = useState(false)
   const [restrictToThisBusiness, setRestrictToThisBusiness] = useState(true)
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([])
   const [selectedLocationIds, setSelectedLocationIds] = useState<string[]>([])
   const [allowFamily, setAllowFamily] = useState(true)
   const [allowFriend, setAllowFriend] = useState(false)
+
+  // Counter redemption
+  const [redeemCode, setRedeemCode] = useState('')
+  const [redeemOrderAmount, setRedeemOrderAmount] = useState('')
+  const [redeemAmount, setRedeemAmount] = useState('')
+  const [redeemProductId, setRedeemProductId] = useState('')
+  const [redeemLocationId, setRedeemLocationId] = useState('')
+  const [redeemVerification, setRedeemVerification] = useState<ECardVerification | null>(null)
+  const [verifying, setVerifying] = useState(false)
+  const [confirmingRedeem, setConfirmingRedeem] = useState(false)
 
   const loadData = async () => {
     setLoading(true)
@@ -76,12 +95,18 @@ export default function BusinessECardsPage() {
       toast.error('Minimum spend cannot be negative')
       return
     }
+    if (recipientEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail.trim())) {
+      toast.error('Enter a valid recipient email')
+      return
+    }
 
     setSaving(true)
     try {
       const created = await businessService.createECard({
         business_id: business?.id,
         assigned_to_user_id: assignedUserId.trim() || undefined,
+        recipient_email: recipientEmail.trim() || undefined,
+        open_claim: openClaim || undefined,
         code: code.trim() || undefined,
         title: title.trim(),
         description: description.trim() || undefined,
@@ -110,11 +135,13 @@ export default function BusinessECardsPage() {
       setValidFrom('')
       setExpiresAt('')
       setAssignedUserId('')
+      setRecipientEmail('')
+      setOpenClaim(false)
       setSelectedProductIds([])
       setSelectedLocationIds([])
       loadData()
-    } catch {
-      toast.error('Failed to issue eCard — check recipient ID or field values')
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to issue eCard — check the recipient and field values')
     } finally {
       setSaving(false)
     }
@@ -142,6 +169,83 @@ export default function BusinessECardsPage() {
     setList(list.includes(id) ? list.filter((x) => x !== id) : [...list, id])
   }
 
+  const eCardsEnabled = can('eCards')
+  const maxIssued = limit('maxECardsIssued')
+  const maxValue = limit('maxECardValue')
+  const liveECards = ecards.filter((ec) => !['REDEEMED', 'EXPIRED', 'CANCELLED'].includes(String(ec.status || '').toUpperCase())).length
+
+  const copyClaimLink = async (ec: ECardItem) => {
+    const link = ec.claim_url || (await businessService.getECardClaimLink(ec.id))?.claim_url
+    if (!link) {
+      toast.error('No claim link is available for this eCard')
+      return
+    }
+    try {
+      await navigator.clipboard.writeText(link)
+      toast.success('Claim link copied')
+    } catch {
+      toast.error('Could not copy claim link')
+    }
+  }
+
+  const verifyRedemption = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!business?.id || !redeemCode.trim()) {
+      toast.error('Enter the eCard code')
+      return
+    }
+    setVerifying(true)
+    setRedeemVerification(null)
+    try {
+      const result = await businessService.verifyECard({
+        code: redeemCode.trim(),
+        business_id: business.id,
+        order_amount: redeemOrderAmount ? Number(redeemOrderAmount) : undefined,
+        product_id: redeemProductId || undefined,
+        location_id: redeemLocationId || undefined,
+      })
+      setRedeemVerification(result)
+      if (result.eligible) {
+        setRedeemAmount(result.eCard.remaining_balance.toFixed(2))
+      }
+      if (!result.eligible) {
+        toast.error(result.reason || 'This eCard is not eligible')
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Could not verify this eCard')
+    } finally {
+      setVerifying(false)
+    }
+  }
+
+  const confirmRedemption = async () => {
+    if (!business?.id || !redeemVerification?.eligible) return
+    setConfirmingRedeem(true)
+    try {
+      await businessService.redeemECardByCode({
+        code: redeemVerification.eCard.code,
+        business_id: business.id,
+        amount: redeemAmount ? Number(redeemAmount) : undefined,
+        order_amount: redeemOrderAmount ? Number(redeemOrderAmount) : undefined,
+        product_id: redeemProductId || undefined,
+        location_id: redeemLocationId || undefined,
+        idempotency_key: newIdempotencyKey(),
+      })
+      toast.success('eCard redeemed')
+      setRedeemCode('')
+      setRedeemAmount('')
+      setRedeemOrderAmount('')
+      setRedeemProductId('')
+      setRedeemLocationId('')
+      setRedeemVerification(null)
+      loadData()
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Redemption failed')
+    } finally {
+      setConfirmingRedeem(false)
+    }
+  }
+
   return (
     <div className="space-y-6">
       <Helmet><title>eCards &amp; Rules - Business - MCOMVCard</title></Helmet>
@@ -160,13 +264,149 @@ export default function BusinessECardsPage() {
             <button
               type="button"
               onClick={() => setCreateOpen(true)}
-              className="px-4 py-2 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600"
+              disabled={!eCardsEnabled}
+              className="px-4 py-2 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600 disabled:opacity-50"
             >
               + Issue eCard
             </button>
           </div>
         }
       />
+
+      {!eCardsEnabled && (
+        <div className="rounded-xl border border-amber-200 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20 p-4 text-xs text-amber-800 dark:text-amber-200">
+          eCards are not included in your current business plan. Upgrade your plan to issue value eCards.
+        </div>
+      )}
+
+      {(maxIssued !== null || maxValue !== null) && (
+        <div className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4 text-xs text-gray-600 dark:text-gray-300 flex flex-wrap gap-4">
+          {maxIssued !== null && <span>Live eCards: <strong>{liveECards} / {maxIssued}</strong></span>}
+          {maxValue !== null && <span>Max face value: <strong>{currency} {maxValue.toFixed(2)}</strong></span>}
+        </div>
+      )}
+
+      {business?.id && (
+        <section className="rounded-2xl border border-emerald-100 dark:border-emerald-500/20 bg-white dark:bg-gray-900 p-5 space-y-3">
+          <div>
+            <h2 className="text-sm font-bold text-gray-900 dark:text-white">Redeem an eCard at the counter</h2>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+              Verify the consumer&apos;s code and record the redemption against this business.
+            </p>
+          </div>
+          <form onSubmit={verifyRedemption} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">eCard code</label>
+              <input
+                value={redeemCode}
+                onChange={(e) => setRedeemCode(e.target.value)}
+                placeholder="ECARD-..."
+                className="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white uppercase"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Order total</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={redeemOrderAmount}
+                onChange={(e) => setRedeemOrderAmount(e.target.value)}
+                placeholder="0.00"
+                className="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+              />
+            </div>
+            {products.length > 0 && (
+              <div>
+                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Product (optional)</label>
+                <select
+                  value={redeemProductId}
+                  onChange={(e) => setRedeemProductId(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                >
+                  <option value="">Any product</option>
+                  {products.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name || p.title || p.id}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {business.locations && business.locations.length > 0 && (
+              <div>
+                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Location (optional)</label>
+                <select
+                  value={redeemLocationId}
+                  onChange={(e) => setRedeemLocationId(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                >
+                  <option value="">Any location</option>
+                  {business.locations.map((loc) => (
+                    <option key={loc.id} value={loc.id}>
+                      {[loc.address, loc.city].filter(Boolean).join(', ') || loc.id}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div className="flex items-end">
+              <button
+                type="submit"
+                disabled={verifying || !redeemCode.trim()}
+                className="w-full px-4 py-2.5 rounded-xl bg-emerald-700 text-white text-xs font-bold hover:bg-emerald-800 disabled:opacity-50"
+              >
+                {verifying ? 'Verifying…' : 'Verify eCard'}
+              </button>
+            </div>
+          </form>
+
+          {redeemVerification && (
+            <div className={`rounded-xl border p-4 text-xs ${
+              redeemVerification.eligible
+                ? 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10'
+                : 'border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10'
+            }`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="font-bold text-gray-900 dark:text-white">{redeemVerification.eCard.title}</p>
+                  <p className="font-mono text-gray-500">{redeemVerification.eCard.code}</p>
+                  {redeemVerification.holder && (
+                    <p className="text-gray-600 dark:text-gray-300">Holder: {redeemVerification.holder.name} ({redeemVerification.holder.email})</p>
+                  )}
+                </div>
+                <p className="text-lg font-extrabold text-gray-900 dark:text-white">
+                  {redeemVerification.eCard.currency} {redeemVerification.eCard.remaining_balance.toFixed(2)}
+                </p>
+              </div>
+              {redeemVerification.eligible ? (
+                <div className="mt-3 flex flex-col sm:flex-row sm:items-end gap-2">
+                  <div className="sm:w-40">
+                    <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Amount to redeem</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      max={redeemVerification.eCard.remaining_balance}
+                      value={redeemAmount}
+                      onChange={(e) => setRedeemAmount(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void confirmRedemption()}
+                    disabled={confirmingRedeem}
+                    className="px-4 py-2.5 rounded-xl bg-emerald-700 text-white text-xs font-bold hover:bg-emerald-800 disabled:opacity-50"
+                  >
+                    {confirmingRedeem ? 'Redeeming…' : 'Confirm redemption'}
+                  </button>
+                </div>
+              ) : (
+                <p className="mt-2 font-semibold text-red-700 dark:text-red-300">{redeemVerification.reason}</p>
+              )}
+            </div>
+          )}
+        </section>
+      )}
 
       {loading ? (
         <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-10 text-center text-sm text-gray-400">
@@ -205,6 +445,21 @@ export default function BusinessECardsPage() {
                 </div>
 
                 {ec.description && <p className="text-xs text-gray-600 dark:text-gray-300">{ec.description}</p>}
+                {ec.recipient_email && (
+                  <p className="text-xs text-gray-600 dark:text-gray-300">
+                    Recipient: <span className="font-semibold">{ec.recipient_email}</span>
+                  </p>
+                )}
+                {ec.status === 'AVAILABLE' && ec.claim_url && (
+                  <p className="text-xs text-amber-700 dark:text-amber-300">
+                    Waiting to be claimed — share the claim link with the recipient.
+                  </p>
+                )}
+                {ec.claimed_at && (
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    Claimed {new Date(ec.claimed_at).toLocaleDateString()}
+                  </p>
+                )}
 
                 <div className="grid grid-cols-3 gap-2 rounded-xl bg-gray-50 dark:bg-gray-700/40 p-2.5 text-center">
                   <div>
@@ -246,6 +501,15 @@ export default function BusinessECardsPage() {
                 >
                   Ledger
                 </button>
+                {(ec.status === 'AVAILABLE' || Boolean(ec.recipient_email)) && (
+                  <button
+                    type="button"
+                    onClick={() => void copyClaimLink(ec)}
+                    className="px-3 py-1.5 rounded-lg border border-amber-200 dark:border-amber-700 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-500/10"
+                  >
+                    Copy Claim Link
+                  </button>
+                )}
                 {ec.status !== 'cancelled' && ec.status !== 'redeemed' && (
                   <button
                     type="button"
@@ -363,17 +627,42 @@ export default function BusinessECardsPage() {
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Assign Directly to Consumer User ID (optional — leave empty to allow claiming)
+          <div className="rounded-xl border border-gray-100 dark:border-gray-700 p-3 space-y-3">
+            <p className="text-xs font-semibold text-gray-800 dark:text-gray-200">Recipient</p>
+            <div>
+              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Consumer email
+              </label>
+              <input
+                type="email"
+                value={recipientEmail}
+                onChange={(e) => setRecipientEmail(e.target.value)}
+                placeholder="customer@email.com"
+                className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+              />
+              <p className="text-xs text-gray-400 mt-1">
+                If the email belongs to a consumer, the eCard is assigned to their wallet. Otherwise they receive a claim link.
+              </p>
+            </div>
+            <label className="flex items-center gap-2 text-xs text-gray-700 dark:text-gray-300">
+              <input
+                type="checkbox"
+                checked={openClaim}
+                onChange={(e) => setOpenClaim(e.target.checked)}
+                className="rounded border-gray-300 text-orange-500"
+              />
+              Open claim — anyone with the claim link can claim this eCard
             </label>
-            <input
-              type="text"
-              value={assignedUserId}
-              onChange={(e) => setAssignedUserId(e.target.value)}
-              placeholder="UUID of consumer user"
-              className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
-            />
+            <details className="text-xs text-gray-500 dark:text-gray-400">
+              <summary className="cursor-pointer font-medium">Advanced: assign by user ID</summary>
+              <input
+                type="text"
+                value={assignedUserId}
+                onChange={(e) => setAssignedUserId(e.target.value)}
+                placeholder="Consumer user UUID"
+                className="mt-2 w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+              />
+            </details>
           </div>
 
           <div className="rounded-xl border border-gray-100 dark:border-gray-700 p-3 space-y-2">

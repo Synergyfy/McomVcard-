@@ -76,6 +76,24 @@ export const PLAN_CAPABILITY_SCHEMA: PlanCapabilitySchema = {
       audience: 'business',
       audiences: ['business'],
     },
+    {
+      key: 'maxECardsIssued',
+      label: 'eCards issued',
+      description: 'Live eCards this business can issue at once.',
+      placeholder: 25,
+      unlimited: true,
+      audience: 'business',
+      audiences: ['business'],
+    },
+    {
+      key: 'maxECardValue',
+      label: 'Max eCard face value',
+      description: 'Maximum face value permitted for one eCard.',
+      placeholder: 100,
+      unlimited: true,
+      audience: 'business',
+      audiences: ['business'],
+    },
   ],
   featureFlags: [
     {
@@ -117,6 +135,13 @@ export const PLAN_CAPABILITY_SCHEMA: PlanCapabilitySchema = {
       label: 'Cashback programmes',
       description: 'Run cashback and loyalty programmes for customers.',
       audience: 'both',
+    },
+    {
+      key: 'eCards',
+      label: 'eCards',
+      description: 'Issue value eCards with expiry and redemption rules.',
+      audience: 'business',
+      audiences: ['business'],
     },
     {
       key: 'giftCards',

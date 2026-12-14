@@ -870,6 +870,9 @@ export interface ECardItem {
   currency: string
   status: string
   assigned_at?: string | null
+  recipient_email?: string | null
+  claim_url?: string | null
+  claimed_at?: string | null
   redeemed_at?: string | null
   created_at?: string
   updated_at?: string

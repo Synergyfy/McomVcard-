@@ -37,6 +37,8 @@ export const PLAN_CAPABILITY_SCHEMA: PlanCapabilitySchema = {
     { key: 'maxFriendsFamily', label: 'Friends & Family', description: 'Friends & Family allocations each member can use.', placeholder: 10, unlimited: true, audience: 'business' },
     { key: 'maxAdditionalCards', label: 'Additional cards', description: 'Extra cards the business can issue on top of the plan.', placeholder: 2, unlimited: true, audience: 'business' },
     { key: 'maxConsumerCardsIssued', label: 'Consumer VCards issued', description: 'Consumer VCards this business can issue to customers.', placeholder: 50, unlimited: true, audience: 'business' },
+    { key: 'maxECardsIssued', label: 'eCards issued', description: 'Live eCards this business can issue at once.', placeholder: 25, unlimited: true, audience: 'business' },
+    { key: 'maxECardValue', label: 'Max eCard face value', description: 'Maximum face value permitted for one eCard.', placeholder: 100, unlimited: true, audience: 'business' },
   ],
   featureFlags: [
     { key: 'advancedAnalytics', label: 'Analytics', description: 'Access the business analytics dashboard.', audience: 'business' },
@@ -45,6 +47,7 @@ export const PLAN_CAPABILITY_SCHEMA: PlanCapabilitySchema = {
     { key: 'campaigns', label: 'Campaigns', description: 'Activate, pause and manage business campaigns.', audience: 'business' },
     { key: 'coupons', label: 'Coupons', description: 'Create and manage coupon offers for customers.', audience: 'business' },
     { key: 'cashbackPrograms', label: 'Cashback programmes', description: 'Run cashback and loyalty programmes for customers.', audience: 'both' },
+    { key: 'eCards', label: 'eCards', description: 'Issue value eCards with expiry and redemption rules.', audience: 'business' },
     { key: 'giftCards', label: 'Gift cards', description: 'Issue and manage gift cards for customers.', audience: 'both' },
     { key: 'friendsFamily', label: 'Friends & Family', description: 'Allocate additional cards to family and friends.', audience: 'both' },
     { key: 'appointments', label: 'Appointments & bookings', description: 'Accept customer bookings and manage availability.', audience: 'business' },

@@ -126,6 +126,8 @@ export class GiftCardsService {
     const value = dto.value ?? Number(giftCard.value)
     const code = dto.code?.trim().toUpperCase() || `ECARD-${crypto.randomBytes(5).toString('hex').toUpperCase()}`
 
+    await this.vouchersService.assertBusinessCanIssueECard(actor, giftCard.businessId, value)
+
     if (dto.assigned_to_user_id) {
       await this.vouchersService.assertConsumerECardAllowance(dto.assigned_to_user_id, value)
     }

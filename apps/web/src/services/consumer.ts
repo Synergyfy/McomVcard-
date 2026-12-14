@@ -677,6 +677,19 @@ export const consumerService = {
     return unwrap<ECardItem>(res)
   },
 
+  async claimECardByCode(payload: {
+    code?: string
+    token?: string
+    idempotency_key?: string
+  }): Promise<ECardItem> {
+    const res = await api.post(
+      '/ecards/claim',
+      payload,
+      payload.idempotency_key ? { headers: { 'idempotency-key': payload.idempotency_key } } : undefined,
+    )
+    return unwrap<ECardItem>(res)
+  },
+
   async redeemECard(
     id: string,
     payload?: { amount?: number; order_amount?: number; business_id?: string; product_id?: string; location_id?: string; idempotency_key?: string },
