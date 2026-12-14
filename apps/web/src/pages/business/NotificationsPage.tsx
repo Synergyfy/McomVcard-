@@ -20,6 +20,7 @@ type Tone = 'warning' | 'info' | 'success'
 type Category =
   | 'Membership' | 'Rewards' | 'Customers' | 'Appointments'
   | 'Campaigns' | 'Cards' | 'VCard' | 'Smart Money' | 'System'
+type NotificationView = 'All' | 'Unread' | 'Read'
 
 interface NotificationItem {
   id: string
@@ -32,11 +33,6 @@ interface NotificationItem {
   time: string
   read: boolean
 }
-
-const ALL_CATEGORIES: readonly Category[] = [
-  'Membership', 'Rewards', 'Customers', 'Appointments',
-  'Campaigns', 'Cards', 'VCard', 'Smart Money', 'System',
-]
 
 /* ── Relative time ─────────────────────────────────────────────────── */
 
@@ -113,7 +109,7 @@ export default function NotificationsPage() {
     const [notifications, setNotifications] = useState<NotificationItem[]>([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
-    const [category, setCategory] = useState<'All' | Category>('All')
+    const [view, setView] = useState<NotificationView>('All')
 
     const fetchNotifications = useCallback(async () => {
         try {
@@ -155,16 +151,20 @@ export default function NotificationsPage() {
         }
     }, [fetchNotifications])
 
-    const visible = notifications.filter(n => category === 'All' || n.category === category)
+    const visible = notifications.filter(n => {
+        if (view === 'Unread') return !n.read
+        if (view === 'Read') return n.read
+        return true
+    })
     const unread = notifications.filter(n => !n.read).length
 
     return (
         <div className="space-y-6 animate-fadeIn max-w-lg">
-            <Helmet><title>Notifications - Business Dashboard - MCOMVCard</title></Helmet>
+            <Helmet><title>Notices & Updates - Business Dashboard - MCOMVCard</title></Helmet>
 
             <div className="flex items-end justify-between gap-3">
                 <div>
-                    <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Notifications</h1>
+                    <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Notices &amp; Updates</h1>
                     <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
                         {unread > 0 ? `${unread} unread` : 'You are all caught up'}
                     </p>
@@ -179,30 +179,19 @@ export default function NotificationsPage() {
                 )}
             </div>
 
-            {/* Category filter */}
-            <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
-                <button
-                    key="All"
-                    onClick={() => setCategory('All')}
-                    className={`shrink-0 px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-bold transition-colors ${
-                        category === 'All'
-                            ? 'bg-orange-600 text-white shadow-sm'
-                            : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'
-                    }`}
-                >
-                    All
-                </button>
-                {ALL_CATEGORIES.map((c) => (
+            {/* All / Unread / Read — categories stay on each notice as a badge. */}
+            <div className="flex gap-2">
+                {(['All', 'Unread', 'Read'] as NotificationView[]).map((option) => (
                     <button
-                        key={c}
-                        onClick={() => setCategory(c)}
-                        className={`shrink-0 px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-bold transition-colors ${
-                            category === c
+                        key={option}
+                        onClick={() => setView(option)}
+                        className={`px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-bold transition-colors ${
+                            view === option
                                 ? 'bg-orange-600 text-white shadow-sm'
                                 : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'
                         }`}
                     >
-                        {c}
+                        {option}
                     </button>
                 ))}
             </div>
@@ -241,16 +230,25 @@ export default function NotificationsPage() {
                             <div className="min-w-0 flex-1">
                                 <div className="flex items-center justify-between gap-2">
                                     <p className="text-sm font-semibold text-gray-900 dark:text-white">{n.title}</p>
-                                    <span className="text-[10px] text-gray-400 shrink-0">{n.time}</span>
+                                    <span className="text-xs text-gray-400 shrink-0">{n.time}</span>
                                 </div>
                                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{n.description}</p>
                                 <div className="flex items-center gap-2 mt-2">
-                                    <span className="px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700 text-[9px] font-semibold text-gray-500 dark:text-gray-400">{n.category}</span>
+                                    <span className="px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700 text-xs font-semibold text-gray-500 dark:text-gray-400">{n.category}</span>
                                     {n.actionLabel && n.actionTo && (
                                         <Link to={n.actionTo} className="inline-flex items-center gap-1 text-xs font-semibold text-orange-600 dark:text-orange-400">
                                             {n.actionLabel}
                                             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                                         </Link>
+                                    )}
+                                    {!n.read && (
+                                        <button
+                                            type="button"
+                                            onClick={(e) => { e.stopPropagation(); markRead(n.id) }}
+                                            className="ml-auto text-xs font-semibold text-orange-600 hover:text-orange-700 dark:text-orange-400"
+                                        >
+                                            Mark read
+                                        </button>
                                     )}
                                 </div>
                             </div>
@@ -258,7 +256,11 @@ export default function NotificationsPage() {
                     ))}
                     {visible.length === 0 && (
                         <div className="px-4 py-8 text-center text-xs text-gray-400">
-                            {notifications.length === 0 ? 'No notifications yet.' : 'No notifications in this category.'}
+                            {notifications.length === 0
+                                ? 'No notifications yet.'
+                                : view === 'Unread'
+                                    ? 'You have read every notice.'
+                                    : 'No read notices yet.'}
                         </div>
                     )}
                 </div>

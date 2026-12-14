@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Helmet } from 'react-helmet-async'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import StatsCard from '../../../components/admin/StatsCard'
 import { MiniCardPreview, CardFlip } from '../../../components/admin/BusinessCardPreview'
@@ -22,17 +22,27 @@ type CardDesign = {
 }
 
 function mapVCardToDesign(v: any): CardDesign {
+  const audienceOrType = String(v.audience ?? v.type ?? '').toLowerCase()
+  const type: CardDesign['type'] = audienceOrType.includes('consumer') ? 'Consumer' : 'Business'
+  const rawStatus = String(v.status ?? '').toLowerCase()
+  const status: CardDesign['status'] =
+    rawStatus === 'active' || v.status === 1
+      ? 'active'
+      : rawStatus === 'deactivated' || rawStatus === 'archived'
+        ? 'archived'
+        : 'inactive'
+
   return {
     id: String(v.id),
-    name: v.name ?? 'Unnamed',
-    type: 'Business',
-    style: v.occupation ?? 'Classic',
+    name: v.name ?? v.slug ?? 'Unnamed',
+    type,
+    style: v.occupation ?? v.card_product ?? v.type ?? 'Classic',
     primaryColor: '#0F172A',
     secondaryColor: '#D4AF37',
     accentColor: '#FFFFFF',
     layout: 'split',
-    status: v.status === 1 ? 'active' : 'inactive',
-    usage: 0,
+    status,
+    usage: Number(v.views ?? 0) + Number(v.scans ?? 0),
     created: v.created_at ? new Date(v.created_at).toLocaleString('en-US', { month: 'short', year: 'numeric' }) : '—',
   }
 }
@@ -127,14 +137,21 @@ export default function CardListPage() {
   const navigate = useNavigate()
   const [data, setData] = useState<CardDesign[]>([])
   const [search, setSearch] = useState('')
-  const [tab, setTab] = useState<'Business' | 'Consumer'>('Business')
+  const location = useLocation()
+  const [tab, setTab] = useState<'Business' | 'Consumer'>(
+    location.pathname.endsWith('/consumer') ? 'Consumer' : 'Business',
+  )
   const [previewDesign, setPreviewDesign] = useState<CardDesign | null>(null)
   const [editDesign, setEditDesign] = useState<CardDesign | null>(null)
   const [confirmAction, setConfirmAction] = useState<{ design: CardDesign; action: 'suspend' | 'archive' } | null>(null)
 
   useEffect(() => {
+    setTab(location.pathname.endsWith('/consumer') ? 'Consumer' : 'Business')
+  }, [location.pathname])
+
+  useEffect(() => {
     let cancelled = false
-    adminService.getVcards()
+    adminService.getVcards({ page: 1, limit: 100 })
       .then((res) => {
         if (!cancelled) setData((res.data ?? []).map(mapVCardToDesign))
       })
@@ -143,6 +160,7 @@ export default function CardListPage() {
   }, [])
 
   const tabData = data.filter((d) => d.type === tab && d.status !== 'archived')
+  const archivedCount = data.filter((d) => d.type === tab && d.status === 'archived').length
   const filtered = tabData.filter((d) => {
     const q = search.toLowerCase()
     return d.name.toLowerCase().includes(q) || d.style.toLowerCase().includes(q)
@@ -154,7 +172,7 @@ export default function CardListPage() {
   }
 
   const cloneDesign = (d: CardDesign) => {
-    const newId = String(Math.max(...data.map((x) => Number(x.id))) + 1)
+    const newId = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `clone-${Date.now()}`
     const clone: CardDesign = { ...d, id: newId, name: `${d.name} (Clone)`, usage: 0, created: new Date().toLocaleString('en-US', { month: 'short', year: 'numeric' }) }
     setData((prev) => [...prev, clone])
     toast.success(`"${clone.name}" created`)
@@ -165,8 +183,10 @@ export default function CardListPage() {
       <Helmet><title>Card Designs - MCOM VCard Social Bio</title></Helmet>
 
       <div>
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Card Designs</h1>
-        <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">Business card design blueprints — {data.length} designs ({data.filter((d) => d.status === 'archived').length} archived)</p>
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{tab} Card Designs</h1>
+        <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
+          {tab} card design blueprints — {tabData.length} designs ({archivedCount} archived)
+        </p>
       </div>
 
       <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-1 inline-flex gap-1">
@@ -185,7 +205,10 @@ export default function CardListPage() {
           <svg className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
           <input type="text" placeholder={`Search ${tab.toLowerCase()} card designs...`} value={search} onChange={(e) => setSearch(e.target.value)} className="w-full pl-10 pr-4 py-2 rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/50 focus:border-orange-500" />
         </div>
-        <button onClick={() => toast.success(`Creating new ${tab.toLowerCase()} card design`)} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-white text-sm font-semibold shadow-lg shadow-orange-500/25 hover:shadow-orange-500/40 transition-all shrink-0">
+        <button
+          onClick={() => navigate(tab === 'Business' ? '/admin/card-management/card-template-builder' : '/admin/card-management/consumer-card-template-builder')}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-white text-sm font-semibold shadow-lg shadow-orange-500/25 hover:shadow-orange-500/40 transition-all shrink-0"
+        >
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
           Create {tab} Card
         </button>
@@ -195,12 +218,12 @@ export default function CardListPage() {
         <StatsCard title={`Total ${tab} Cards`} value={tabData.length} color="blue" subtitle={`${tabData.filter((d) => d.status === 'active').length} active`} icon={<svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1" /></svg>} />
         <StatsCard title="Styles" value={new Set(tabData.map((d) => d.style)).size} color="purple" icon={<svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" /></svg>} />
         <StatsCard title="Total Usage" value={tabData.reduce((s, d) => s + d.usage, 0).toLocaleString()} color="orange" subtitle="Across all cards" icon={<svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg>} />
-        <StatsCard title="Active" value={tabData.filter((d) => d.status === 'active').length} color="green" subtitle={`${Math.round((tabData.filter((d) => d.status === 'active').length / tabData.length) * 100)}% of total`} icon={<svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>} />
+        <StatsCard title="Active" value={tabData.filter((d) => d.status === 'active').length} color="green" subtitle={`${tabData.length > 0 ? Math.round((tabData.filter((d) => d.status === 'active').length / tabData.length) * 100) : 0}% of total`} icon={<svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>} />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {filtered.map((d) => (
-          <div key={d.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden hover:shadow-xl transition-all group" onClick={() => setPreviewDesign(d)}>
+          <div key={d.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden hover:shadow-xl transition-all group">
             <div className="aspect-[1.75/1] bg-gray-50 dark:bg-gray-700/50 p-3 cursor-pointer">
               <MiniCardPreview d={d} className="shadow-md group-hover:shadow-xl transition-shadow" />
             </div>
@@ -210,12 +233,12 @@ export default function CardListPage() {
                   <h3 className="text-sm font-semibold text-gray-900 dark:text-white truncate">{d.name}</h3>
                   <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{d.style}</p>
                 </div>
-                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium shrink-0 ml-2 ${
+                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium shrink-0 ml-2 ${
                   d.status === 'active' ? 'bg-green-100 dark:bg-green-500/20 text-green-700 dark:text-green-300' :
                   'bg-gray-100 dark:bg-gray-500/20 text-gray-600 dark:text-gray-300'
                 }`}>{d.status}</span>
               </div>
-              <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-1.5">{d.usage.toLocaleString()} used · Created {d.created}</p>
+              <p className="text-xs text-gray-400 dark:text-gray-500 mt-1.5">{d.usage.toLocaleString()} used · Created {d.created}</p>
               <div className="flex items-center gap-2 mt-2.5 pt-2.5 border-t border-gray-50 dark:border-gray-700">
                 <ActionDropdown actions={[
                   { label: 'View', icon: 'M15 12a3 3 0 11-6 0 3 3 0 016 0z M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z', onClick: () => setPreviewDesign(d) },
@@ -256,15 +279,27 @@ export default function CardListPage() {
           : `"${confirmAction?.design.name}" will be archived and hidden from selection. This can be reversed later.`}
         confirmLabel={confirmAction?.action === 'suspend' ? (confirmAction?.design.status === 'active' ? 'Suspend' : 'Activate') : 'Archive'}
         confirmColor={confirmAction?.action === 'suspend' ? (confirmAction?.design.status === 'active' ? '#D97706' : '#059669') : '#DC2626'}
-        onConfirm={() => {
+        onConfirm={async () => {
           if (!confirmAction) return
+          const target = confirmAction.design
           if (confirmAction.action === 'suspend') {
-            const updated = { ...confirmAction.design, status: confirmAction.design.status === 'active' ? 'inactive' as const : 'active' as const }
-            setData((prev) => prev.map((x) => x.id === updated.id ? updated : x))
-            toast.success(`"${updated.name}" ${updated.status === 'active' ? 'activated' : 'suspended'}`)
+            const nextApiStatus = target.status === 'active' ? 'suspended' : 'active'
+            try {
+              await adminService.updateCardStatus(target.id, nextApiStatus)
+              const updated: CardDesign = { ...target, status: nextApiStatus === 'active' ? 'active' : 'inactive' }
+              setData((prev) => prev.map((x) => x.id === updated.id ? updated : x))
+              toast.success(`"${updated.name}" ${updated.status === 'active' ? 'activated' : 'suspended'}`)
+            } catch {
+              toast.error('Failed to update card status')
+            }
           } else {
-            setData((prev) => prev.map((x) => x.id === confirmAction.design.id ? { ...x, status: 'archived' as const } : x))
-            toast.success(`"${confirmAction.design.name}" archived`)
+            try {
+              await adminService.updateCardStatus(target.id, 'deactivated')
+              setData((prev) => prev.map((x) => x.id === target.id ? { ...x, status: 'archived' as const } : x))
+              toast.success(`"${target.name}" archived`)
+            } catch {
+              toast.error('Failed to archive card')
+            }
           }
         }}
         onCancel={() => setConfirmAction(null)}

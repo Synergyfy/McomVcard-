@@ -2,9 +2,9 @@ import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import { MembershipLimitCard } from '../../../components/membership/MembershipLimitCard'
-import { loadMembershipPricing } from '../../../services/membershipPricingStore'
+import { usePublicBusinessPlans } from '../../../components/public/PricingCards'
 import { getRuleValue, parseLimit, getPlanLevelFromName } from '../../../services/membershipEnforcement'
-import { mockBusinessProfile } from '../../../services/businessStore'
+import { useAuth } from '../../../contexts/AuthContext'
 import { userService } from '../../../services/user'
 import { CardPreviewModal, buildMockFaces } from '../../../components/admin/CardPreview'
 import { toRow, type CardRow } from '../../admin/card-management/BusinessCardTemplatesPage'
@@ -13,6 +13,7 @@ import { loadCardTemplatesByType } from '../../../services/cardTemplateStore'
 const BUSINESS_ID = '1'
 
 export default function BusinessCardsPage() {
+  const { user } = useAuth()
   const [tab, setTab] = useState<'claimed' | 'available'>('claimed')
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
@@ -31,8 +32,8 @@ export default function BusinessCardsPage() {
       .catch(console.error)
   }, [])
 
-  const pricingState = loadMembershipPricing()
-  const planLevel = getPlanLevelFromName(mockBusinessProfile.membership)
+  const { state: pricingState } = usePublicBusinessPlans()
+  const planLevel = getPlanLevelFromName(user?.membership_level ?? 'Bronze')
 
   /* Business card templates come from Admin's Business Card Templates —
      platform rows + user-created stored rows, exactly as the admin page
@@ -152,11 +153,11 @@ export default function BusinessCardsPage() {
                   <div className="w-full h-full p-4 flex flex-col justify-between relative bg-gradient-to-br from-orange-500 to-orange-600">
                     <div className="absolute top-3 right-3 opacity-20 text-white text-3xl font-black">MCOM</div>
                     <div className="z-10">
-                      <p className="text-[9px] text-white/60 uppercase tracking-wider mb-1">{allRows.find((r) => r.id === String(c.card_design_id))?.category ?? 'Business Card'}</p>
+                      <p className="text-xs text-white/60 uppercase tracking-wider mb-1">{allRows.find((r) => r.id === String(c.card_design_id))?.category ?? 'Business Card'}</p>
                       <p className="text-sm font-bold text-white">{cardName(String(c.card_design_id))}</p>
                     </div>
                     <div className="z-10 flex items-end justify-between">
-                      <span className="text-[10px] text-white/70">Claimed {new Date(c.claimed_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                      <span className="text-xs text-white/70">Claimed {new Date(c.claimed_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
                       <div className="w-8 h-8 rounded bg-white/20 flex items-center justify-center">
                         <div className="w-6 h-6 grid grid-cols-3 gap-[1px]">{Array.from({ length: 9 }).map((_, i) => <div key={i} className="bg-white/80 rounded-[1px]" />)}</div>
                       </div>
@@ -168,8 +169,8 @@ export default function BusinessCardsPage() {
                     <span className="text-xs font-medium text-gray-900 dark:text-white">{cardName(String(c.card_design_id))}</span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${c.active ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'}`}>{c.active ? 'Active' : 'Inactive'}</span>
-                    <span className="text-[10px] text-gray-400">{c.scans.toLocaleString()} scans</span>
+                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${c.active ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'}`}>{c.active ? 'Active' : 'Inactive'}</span>
+                    <span className="text-xs text-gray-400">{c.scans.toLocaleString()} scans</span>
                   </div>
                 </div>
               </div>
@@ -188,7 +189,7 @@ export default function BusinessCardsPage() {
               <div key={row.id} className="group bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden hover:shadow-lg transition-all">
                 <div className="relative aspect-[1.7/1] overflow-hidden bg-gradient-to-br from-slate-800 to-slate-900 flex items-center justify-center">
                   <div className="w-4/5 aspect-[85/55] rounded-lg bg-gradient-to-br from-slate-200 to-slate-300 dark:from-slate-600 dark:to-slate-700 border border-white/20 shadow-lg flex flex-col justify-between p-2.5">
-                    <p className="text-[8px] font-bold text-slate-700 dark:text-slate-200 truncate">{row.name}</p>
+                    <p className="text-xs font-bold text-slate-700 dark:text-slate-200 truncate">{row.name}</p>
                     <div className="flex items-center justify-between">
                       <div className="flex gap-0.5">
                         <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
@@ -201,7 +202,7 @@ export default function BusinessCardsPage() {
                     </div>
                   </div>
                   <div className="absolute top-2 left-2">
-                    <span className="px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-white/90 text-gray-700">{row.category}</span>
+                    <span className="px-1.5 py-0.5 rounded-full text-xs font-semibold bg-white/90 text-gray-700">{row.category}</span>
                   </div>
                 </div>
                 <div className="p-3">
@@ -211,8 +212,8 @@ export default function BusinessCardsPage() {
                       <svg className="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
                     </button>
                   </div>
-                  <p className="text-[10px] text-gray-400 mb-2">{row.templateId} · v{row.version} · {row.businessesUsing.toLocaleString()} businesses</p>
-                  <Link to="/b/cards" className="block text-center py-1.5 text-[10px] font-medium text-orange-600 bg-orange-50 dark:bg-orange-900/20 rounded-lg hover:bg-orange-100 dark:hover:bg-orange-900/30 transition-colors">
+                  <p className="text-xs text-gray-400 mb-2">{row.templateId} · v{row.version} · {row.businessesUsing.toLocaleString()} businesses</p>
+                  <Link to="/b/cards" className="block text-center py-1.5 text-xs font-medium text-orange-600 bg-orange-50 dark:bg-orange-900/20 rounded-lg hover:bg-orange-100 dark:hover:bg-orange-900/30 transition-colors">
                     Use This Card
                   </Link>
                 </div>

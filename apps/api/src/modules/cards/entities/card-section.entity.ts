@@ -24,6 +24,9 @@ export class CardSection {
   @Column({ name: 'schema_id', type: 'varchar', length: 80 })
   schemaId!: string
 
+  @Column({ type: 'varchar', length: 10, default: 'front' })
+  face!: string
+
   @Column({ type: 'varchar', length: 150 })
   name!: string
 

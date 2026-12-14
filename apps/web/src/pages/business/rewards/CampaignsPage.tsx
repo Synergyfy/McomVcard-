@@ -51,10 +51,10 @@ export default function CampaignsPage() {
         <div className="space-y-6 animate-fadeIn">
             <Helmet><title>Campaigns - Rewards - MCOMVCard</title></Helmet>
 
-            <button onClick={() => window.history.back()} className="inline-flex items-center gap-1 text-sm font-semibold text-orange-600 dark:text-orange-400">
+            <Link to="/b/rewards" className="inline-flex items-center gap-1 text-sm font-semibold text-orange-600 dark:text-orange-400">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
                 Back to Rewards
-            </button>
+            </Link>
 
             <div className="flex items-end justify-between gap-3">
                 <div>
@@ -83,19 +83,19 @@ export default function CampaignsPage() {
 
                             <div className="grid grid-cols-2 gap-2 mt-3">
                                 <div className="rounded-xl bg-gray-50 dark:bg-gray-700/40 p-3">
-                                    <p className="text-[11px] font-semibold text-gray-400">Budget</p>
+                                    <p className="text-xs font-semibold text-gray-400">Budget</p>
                                     <p className="text-sm font-bold text-gray-900 dark:text-white mt-0.5">{c.budget ? `£${c.budget}` : 'Not set'}</p>
                                 </div>
                                 <div className="rounded-xl bg-gray-50 dark:bg-gray-700/40 p-3">
-                                    <p className="text-[11px] font-semibold text-gray-400">Duration</p>
+                                    <p className="text-xs font-semibold text-gray-400">Duration</p>
                                     <p className="text-sm font-bold text-gray-900 dark:text-white mt-0.5">{fmtDate(c.starts_at)} – {fmtDate(c.ends_at)}</p>
                                 </div>
                             </div>
 
                             <div className="flex gap-2 mt-3">
-                                {c.status === 'paused' && <button onClick={() => handleToggleStatus(c)} className="flex-1 py-2.5 min-h-[44px] rounded-xl bg-emerald-500 text-white text-xs font-bold">Resume</button>}
+                                {c.status === 'paused' && <button onClick={() => handleToggleStatus(c)} className="flex-1 py-2.5 min-h-[44px] rounded-xl bg-emerald-700 text-white text-xs font-bold">Resume</button>}
                                 {c.status === 'active' && <button onClick={() => handleToggleStatus(c)} className="flex-1 py-2.5 min-h-[44px] rounded-xl bg-amber-500 text-white text-xs font-bold">Pause</button>}
-                                {(c.status === 'draft' || c.status === 'ended') && <button onClick={() => handleToggleStatus(c)} className="flex-1 py-2.5 min-h-[44px] rounded-xl bg-emerald-500 text-white text-xs font-bold">Activate</button>}
+                                {(c.status === 'draft' || c.status === 'ended') && <button onClick={() => handleToggleStatus(c)} className="flex-1 py-2.5 min-h-[44px] rounded-xl bg-emerald-700 text-white text-xs font-bold">Activate</button>}
                             </div>
                         </div>
                     ))}
@@ -120,7 +120,7 @@ export default function CampaignsPage() {
                                         <span className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-semibold ${t.type === 'Seasonal' ? 'bg-rose-50 dark:bg-rose-900/20 text-rose-600' : 'bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600'}`}>{t.type}</span>
                                     </div>
                                     {t.description && <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{t.description}</p>}
-                                    {t.suggested_reward && <p className="text-[11px] text-orange-500 mt-1">Reward: {t.suggested_reward}</p>}
+                                    {t.suggested_reward && <p className="text-xs text-orange-500 mt-1">Reward: {t.suggested_reward}</p>}
                                     <button
                                         onClick={async () => {
                                             if (isActive || activating) return
@@ -160,7 +160,7 @@ export default function CampaignsPage() {
                     <p className="text-sm font-bold text-gray-900 dark:text-white">MCOM Campaigns</p>
                     <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Campaign creation and promotion run on the MCOM platform.</p>
                 </div>
-                <span className="shrink-0 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-amber-50 dark:bg-amber-900/20 text-amber-600">
+                <span className="shrink-0 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 dark:bg-amber-900/20 text-amber-600">
                     Coming soon
                 </span>
             </button>

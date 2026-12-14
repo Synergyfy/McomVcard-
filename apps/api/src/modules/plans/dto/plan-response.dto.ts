@@ -46,12 +46,6 @@ export class PlanVariantResponseDto {
   @ApiProperty({ example: 49 })
   price!: number
 
-  @ApiProperty({ example: 0 })
-  setupFee!: number
-
-  @ApiProperty({ example: 14 })
-  trialDays!: number
-
   @ApiProperty({ example: '90 days of access' })
   description!: string
 
@@ -120,6 +114,15 @@ export class PlanResponseDto {
   @ApiProperty({ example: false })
   isDefault!: boolean
 
+  @ApiPropertyOptional({ example: false })
+  isPurchasableByConsumer?: boolean
+
+  @ApiPropertyOptional({ example: 0 })
+  displayOrder?: number
+
+  @ApiPropertyOptional({ example: {} })
+  audienceRules?: Record<string, unknown>
+
   @ApiProperty({ type: [PlanVariantResponseDto], description: 'Standard (90d), Pro (180d), Pro+ (365d)' })
   variants!: PlanVariantResponseDto[]
 
@@ -157,13 +160,14 @@ export class PlanResponseDto {
     dto.type = entity.type
     dto.seasonId = entity.seasonId
     dto.isDefault = entity.isDefault
+    dto.isPurchasableByConsumer = Boolean(entity.isPurchasableByConsumer)
+    dto.displayOrder = entity.displayOrder ?? 0
+    dto.audienceRules = entity.audienceRules ?? {}
     dto.variants = [variants.standard, variants.pro, variants.pro_plus].map((variant: PlanVariant) => ({
       key: variant.key,
       name: variant.name,
       durationDays: variant.durationDays,
       price: variant.price,
-      setupFee: variant.setupFee,
-      trialDays: variant.trialDays,
       description: variant.description,
       features: variant.features ?? null,
       rules: variant.rules ?? null,

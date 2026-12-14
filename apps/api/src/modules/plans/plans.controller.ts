@@ -1,6 +1,7 @@
-import { Controller, Get, Post, Patch, Delete, Param, Body, Query, UseGuards } from '@nestjs/common'
+import { Controller, Get, Post, Patch, Delete, Param, Body, Query, UseGuards, ParseUUIDPipe } from '@nestjs/common'
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery, ApiBody, ApiParam } from '@nestjs/swagger'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
+import { Public } from '../auth/public.decorator'
 import { RolesGuard } from '../roles/guards/roles.guard'
 import { Roles } from '../roles/decorators/roles.decorator'
 import { PlansService } from './plans.service'
@@ -35,9 +36,9 @@ export class PlansController {
           { label: 'Business VCards', values: { Normal: '50', Pro: '100', 'Pro+': '200' }, description: 'Business vCards the business can create and publish.', scope: 'All' },
         ],
         tiers: {
-          Normal: { monthly: 0, quarterly: 0, semiannual: 0, annual: 0, setupFee: 0, trialDays: 14, description: '', scope: 'All' },
-          Pro: { monthly: 449, quarterly: 1212, semiannual: 2425, annual: 4490, setupFee: 0, trialDays: 14, description: '', scope: 'All' },
-          'Pro+': { monthly: 674, quarterly: 1818, semiannual: 3637, annual: 6735, setupFee: 0, trialDays: 7, description: '', scope: 'All' },
+          Normal: { monthly: 0, quarterly: 0, semiannual: 0, annual: 0, description: '', scope: 'All' },
+          Pro: { monthly: 449, quarterly: 1212, semiannual: 2425, annual: 4490, description: '', scope: 'All' },
+          'Pro+': { monthly: 674, quarterly: 1818, semiannual: 3637, annual: 6735, description: '', scope: 'All' },
         },
         sections: {
           price: { description: 'Prices for the selected tier...' },
@@ -65,9 +66,9 @@ export class PlansController {
           { label: 'Store Cards collectable', values: { Normal: '40', Pro: '80', 'Pro+': '160' }, description: 'Number of business store cards you can collect.', scope: 'All' },
         ],
         tiers: {
-          Normal: { monthly: 0, quarterly: 0, semiannual: 0, annual: 0, setupFee: 0, trialDays: 14, description: '', scope: 'All' },
-          Pro: { monthly: 29, quarterly: 78, semiannual: 157, annual: 290, setupFee: 0, trialDays: 14, description: '', scope: 'All' },
-          'Pro+': { monthly: 44, quarterly: 117, semiannual: 235, annual: 435, setupFee: 0, trialDays: 7, description: '', scope: 'All' },
+          Normal: { monthly: 0, quarterly: 0, semiannual: 0, annual: 0, description: '', scope: 'All' },
+          Pro: { monthly: 29, quarterly: 78, semiannual: 157, annual: 290, description: '', scope: 'All' },
+          'Pro+': { monthly: 44, quarterly: 117, semiannual: 235, annual: 435, description: '', scope: 'All' },
         },
         sections: {
           price: { description: 'Consumer access prices...' },
@@ -102,6 +103,16 @@ export class PlansController {
     return { success: true, message: 'Plans retrieved', data: plans, statusCode: 200 }
   }
 
+  @Public()
+  @Get('public')
+  @ApiOperation({ summary: 'List active business plans (public)' })
+  @ApiResponse({ status: 200, description: 'List of active business plans', type: [PlanResponseDto] })
+  async findPublicBusinessPlans(): Promise<{ success: boolean; message: string; data: PlanResponseDto[]; statusCode: number }> {
+    const plans = await this.plansService.findAll('business')
+    const active = plans.filter((plan) => plan.status === 'active')
+    return { success: true, message: 'Public business plans retrieved', data: active, statusCode: 200 }
+  }
+
   @Get('seed')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
@@ -113,21 +124,6 @@ export class PlansController {
   async seedDefaults(): Promise<{ success: boolean; message: string; data: PlanResponseDto[]; statusCode: number }> {
     const plans = await this.plansService.seedDefaults()
     return { success: true, message: 'Default plans seeded', data: plans, statusCode: 200 }
-  }
-
-  @Get(':id')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
-  @ApiOperation({ summary: 'Get a plan by ID' })
-  @ApiParam({ name: 'id', format: 'uuid' })
-  @ApiResponse({ status: 200, description: 'Plan found', type: PlanResponseDto })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
-  @ApiResponse({ status: 404, description: 'Plan not found' })
-  async findOne(
-    @Param('id') id: string,
-  ): Promise<{ success: boolean; message: string; data: PlanResponseDto; statusCode: number }> {
-    const plan = await this.plansService.findOne(id)
-    return { success: true, message: 'Plan retrieved', data: plan, statusCode: 200 }
   }
 
   @Get('level/:level/audience/:audience')
@@ -147,6 +143,21 @@ export class PlansController {
     return { success: true, message: 'Plan retrieved', data: plan, statusCode: 200 }
   }
 
+  @Get(':id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get a plan by ID' })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiResponse({ status: 200, description: 'Plan found', type: PlanResponseDto })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 404, description: 'Plan not found' })
+  async findOne(
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<{ success: boolean; message: string; data: PlanResponseDto; statusCode: number }> {
+    const plan = await this.plansService.findOne(id)
+    return { success: true, message: 'Plan retrieved', data: plan, statusCode: 200 }
+  }
+
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
@@ -159,7 +170,7 @@ export class PlansController {
   @ApiResponse({ status: 403, description: 'Forbidden - Admin role required' })
   @ApiResponse({ status: 404, description: 'Plan not found' })
   async update(
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: UpdatePlanDto,
   ): Promise<{ success: boolean; message: string; data: PlanResponseDto; statusCode: number }> {
     const plan = await this.plansService.update(id, dto)
@@ -177,7 +188,7 @@ export class PlansController {
   @ApiResponse({ status: 403, description: 'Forbidden - Admin role required' })
   @ApiResponse({ status: 404, description: 'Plan not found' })
   async remove(
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<{ success: boolean; message: string; data: null; statusCode: number }> {
     await this.plansService.remove(id)
     return { success: true, message: 'Plan deleted', data: null, statusCode: 200 }

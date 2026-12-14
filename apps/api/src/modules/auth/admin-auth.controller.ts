@@ -1,4 +1,5 @@
 import { Body, Controller, Get, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common'
+import { Throttle } from '@nestjs/throttler'
 import {
   ApiBearerAuth,
   ApiBody,
@@ -38,6 +39,7 @@ export class AdminAuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('login')
+  @Throttle(10, 60)
   @HttpCode(200)
   @ApiOperation({
     summary: 'Sign in to the admin dashboard',

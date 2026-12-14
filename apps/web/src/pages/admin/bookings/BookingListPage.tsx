@@ -155,7 +155,7 @@ export default function BookingListPage() {
                       <div className="w-8 h-8 rounded-full bg-gradient-to-br from-orange-400 to-orange-600 flex items-center justify-center text-white text-xs font-bold shrink-0">{b.customer_name.charAt(0)}</div>
                       <div>
                         <p className="text-sm font-medium text-gray-900 dark:text-white">{b.customer_name}</p>
-                        <p className="text-[10px] text-gray-400 dark:text-gray-500">{b.customer_email}</p>
+                        <p className="text-xs text-gray-400 dark:text-gray-500">{b.customer_email}</p>
                       </div>
                     </div>
                   </td>

@@ -1,6 +1,6 @@
-import { Injectable, BadRequestException, UnauthorizedException, Logger, Inject, forwardRef } from '@nestjs/common'
+import { Injectable, BadRequestException, ForbiddenException, UnauthorizedException, Logger, Inject, forwardRef } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { QueryFailedError, Repository } from 'typeorm'
+import { IsNull, QueryFailedError, Repository } from 'typeorm'
 import { ConfigService } from '@nestjs/config'
 import * as bcrypt from 'bcryptjs'
 import * as crypto from 'crypto'
@@ -16,8 +16,13 @@ import { encryptMcomToken } from '../../lib/utils/mcom-crypto.util'
 import { User } from '../users/entities/user.entity'
 import { RefreshToken } from './entities/refresh-token.entity'
 import { SubscribedPlan } from '../subscriptions/entities/subscribed-plan.entity'
+import { AccessPassPurchase } from '../access-passes/entities/access-pass-purchase.entity'
+import { VerificationCode } from '../email-verification/entities/verification-code.entity'
+import { ActivityLog } from '../activity/entities/activity-log.entity'
+import { Business } from '../businesses/entities/business.entity'
 import { EmailVerificationService } from '../email-verification/email-verification.service'
 import { type McomEntitlement, type McomUserInfo, hasVcardAccess } from '../mcom/mcom.service'
+import { decideAccess, isDecisionExpired, type McomAccessDecision } from '../mcom/access-decision'
 
 const DUMMY_PASSWORD_HASH = '$2a$10$RF/CnYUA.cgdY7yxwC5m3ejBtM4Oqnj1Ka.LUGy7j29woMBj4B2HW'
 
@@ -31,6 +36,7 @@ interface TokenMeta {
 interface PasswordResetJwt {
   sub: string
   type: 'password_reset'
+  jti?: string
 }
 
 // Re-exported for existing imports (controllers/tests) that read it from here.
@@ -54,6 +60,10 @@ export class AuthService {
     private jwtService: JwtService,
     @InjectRepository(RefreshToken) private refreshTokensRepo: Repository<RefreshToken>,
     @InjectRepository(SubscribedPlan) private subscribedPlansRepo: Repository<SubscribedPlan>,
+    @InjectRepository(AccessPassPurchase)
+    private accessPassPurchasesRepo: Repository<AccessPassPurchase>,
+    @InjectRepository(VerificationCode)
+    private verificationCodesRepo: Repository<VerificationCode>,
     private config: ConfigService,
     private emailVerificationService: EmailVerificationService,
     private rolesService: RolesService,
@@ -94,7 +104,7 @@ export class AuthService {
       await this.emailVerificationService.sendVerificationLink(saved)
 
       return ApiResponse.success(
-        { token: auth.accessToken, refresh_token: auth.refreshToken, user: UserResponseDto.fromEntity(saved) },
+        { token: auth.accessToken, refresh_token: auth.refreshToken, user: UserResponseDto.fromEntity(saved, auth.roles) },
         'Registration successful',
         201,
       )
@@ -129,7 +139,7 @@ export class AuthService {
     const auth = await this.issueTokens(user.id, meta)
 
     return ApiResponse.success(
-      { token: auth.accessToken, refresh_token: auth.refreshToken, user: UserResponseDto.fromEntity(user) },
+      { token: auth.accessToken, refresh_token: auth.refreshToken, user: UserResponseDto.fromEntity(user, auth.roles) },
       'Login successful',
       200,
     )
@@ -171,7 +181,7 @@ export class AuthService {
       {
         token: auth.accessToken,
         refresh_token: auth.refreshToken,
-        user: UserResponseDto.fromEntity(user),
+        user: UserResponseDto.fromEntity(user, roles),
         roles,
       },
       'Admin login successful',
@@ -180,7 +190,7 @@ export class AuthService {
   }
 
 
-  async impersonate(userId: string, meta?: TokenMeta) {
+  async impersonate(userId: string, meta?: TokenMeta & { impersonatedBy?: string }) {
     const user = await this.usersService.findById(userId)
     if (!user) throw new UnauthorizedException('User not found')
 
@@ -188,13 +198,45 @@ export class AuthService {
       throw new UnauthorizedException('Account is deactivated')
     }
 
-    const auth = await this.issueTokens(user.id, meta)
+    const targetRoles = await this.rolesService.getRoleNamesForUser(user.id)
+    if (targetRoles.includes('ADMIN')) {
+      throw new ForbiddenException('Admin accounts cannot be impersonated')
+    }
+
+    const impersonatedBy = meta?.impersonatedBy ?? 'admin'
+    const auth = await this.issueTokens(user.id, meta, { impersonated_by: impersonatedBy })
+
+    await this.recordImpersonationActivity(
+      user.id,
+      'ADMIN_IMPERSONATION',
+      'Admin impersonation started',
+      `User impersonated by ${impersonatedBy}`,
+      { target_user_id: user.id, impersonated_by: impersonatedBy },
+    )
+    this.logger.log(`Admin impersonation started for user ${user.id} by ${impersonatedBy}`)
 
     return ApiResponse.success(
-      { token: auth.accessToken, refresh_token: auth.refreshToken, user: UserResponseDto.fromEntity(user) },
+      { token: auth.accessToken, refresh_token: auth.refreshToken, user: UserResponseDto.fromEntity(user, targetRoles) },
       'Impersonation successful',
       200,
     )
+  }
+
+  async stopImpersonating(refreshToken?: string, meta?: { actorUserId?: string; impersonatedBy?: string }) {
+    await this.logout(refreshToken)
+
+    if (meta?.actorUserId) {
+      await this.recordImpersonationActivity(
+        meta.actorUserId,
+        'ADMIN_IMPERSONATION_STOP',
+        'Admin impersonation stopped',
+        `Impersonation session ended by ${meta.impersonatedBy ?? 'admin'}`,
+        { actor_user_id: meta.actorUserId, impersonated_by: meta.impersonatedBy ?? 'admin' },
+      )
+    }
+    this.logger.log(`Admin impersonation stopped (actor=${meta?.actorUserId ?? 'unknown'})`)
+
+    return ApiResponse.message('Impersonation stopped', 200)
   }
 
 
@@ -242,7 +284,7 @@ export class AuthService {
     const currentUser = await this.reconcileLocalPlanAccess(user)
 
     return ApiResponse.success(
-      { token: accessToken, refresh_token: newRefreshToken, user: UserResponseDto.fromEntity(currentUser), roles },
+      { token: accessToken, refresh_token: newRefreshToken, user: UserResponseDto.fromEntity(currentUser, roles), roles },
       'Token refreshed',
       200,
     )
@@ -271,9 +313,20 @@ export class AuthService {
     const user = await this.usersService.findByEmail(email)
 
     if (user) {
-      const token = this.jwtService.sign({ sub: user.id, type: 'password_reset' } satisfies PasswordResetJwt, {
-        expiresIn: PASSWORD_RESET_TTL,
-      })
+      const jti = crypto.randomUUID()
+      const token = this.jwtService.sign(
+        { sub: user.id, type: 'password_reset', jti } satisfies PasswordResetJwt,
+        { expiresIn: PASSWORD_RESET_TTL },
+      )
+
+      await this.verificationCodesRepo.save(
+        this.verificationCodesRepo.create({
+          userId: user.id,
+          codeHash: this.hashToken(token),
+          type: 'password_reset',
+          expiresAt: new Date(Date.now() + 30 * 60 * 1000),
+        }),
+      )
 
       const webUrl = this.config.get('WEB_PUBLIC_URL') || 'http://localhost:3000'
       const link = `${webUrl}/reset-password?token=${token}&email=${encodeURIComponent(user.email)}`
@@ -313,6 +366,28 @@ export class AuthService {
     if (!user || user.email !== email) {
       throw new BadRequestException('Invalid or expired password reset link')
     }
+
+    const tokenHash = this.hashToken(token)
+    const record = await this.verificationCodesRepo.findOne({
+      where: { userId: user.id, type: 'password_reset', codeHash: tokenHash, consumedAt: IsNull() },
+    })
+    if (!record || record.expiresAt.getTime() < Date.now()) {
+      throw new BadRequestException('Invalid or expired password reset link')
+    }
+
+    const consumeResult = await this.verificationCodesRepo.update(
+      { id: record.id, consumedAt: IsNull() },
+      { consumedAt: new Date() },
+    )
+    if (!consumeResult.affected) {
+      throw new BadRequestException('Invalid or expired password reset link')
+    }
+
+    // Invalidate any other outstanding reset links for this user.
+    await this.verificationCodesRepo.update(
+      { userId: user.id, type: 'password_reset', consumedAt: IsNull() },
+      { consumedAt: new Date() },
+    )
 
     const hashed = await bcrypt.hash(password, 10)
 
@@ -406,7 +481,7 @@ async mcomProvisionAndIssue(
     return {
       accessToken: auth.accessToken,
       refreshToken: auth.refreshToken,
-      user: UserResponseDto.fromEntity(user),
+      user: UserResponseDto.fromEntity(user, auth.roles),
     }
   }
 
@@ -442,17 +517,26 @@ async syncMcomSession(
       await this.rolesService.syncCanonicalRole(userId, profileType)
     }
 
-    return UserResponseDto.fromEntity(updated)
+    const roles = await this.rolesService.getRoleNamesForUser(userId)
+    return UserResponseDto.fromEntity(updated, roles)
   }
 
-  /** True when the user has a locally paid, unexpired VCard plan. */
+  /** True when the user has a locally paid, unexpired plan or access pass. */
   private async hasActiveLocalPlan(userId: string): Promise<boolean> {
-    const active = await this.subscribedPlansRepo.findOne({
-      where: { userId, status: 'active' },
-      order: { expiresAt: 'DESC' },
-    })
-    if (!active) return false
-    return !active.expiresAt || active.expiresAt.getTime() > Date.now()
+    const [active, activePass] = await Promise.all([
+      this.subscribedPlansRepo.findOne({
+        where: { userId, status: 'active' },
+        order: { expiresAt: 'DESC' },
+      }),
+      this.accessPassPurchasesRepo.findOne({
+        where: { userId, status: 'active' },
+        order: { expiresAt: 'DESC' },
+      }),
+    ])
+
+    const planActive = active ? !active.expiresAt || active.expiresAt.getTime() > Date.now() : false
+    const passActive = activePass ? activePass.expiresAt.getTime() > Date.now() : false
+    return planActive || passActive
   }
 
   /**
@@ -477,7 +561,11 @@ async syncMcomSession(
     }
 
     const entitlement = (user.mcomEntitlement ?? null) as McomEntitlement | null
-    if (entitlement?.access?.hasAccess === false && user.mcomCanAccessVcard === true) {
+    const decision =
+      (user.mcomAccess ?? null) ??
+      (entitlement ? decideAccess(entitlement) : null)
+    const expired = decision ? isDecisionExpired(decision) : false
+    if ((decision?.allowed === false || expired) && user.mcomCanAccessVcard === true) {
       return (
         (await this.usersService.update(user.id, {
           mcomCanAccessVcard: false,
@@ -524,14 +612,28 @@ async syncMcomSession(
     // Central's unified entitlement wins over the legacy permission map. If
     // neither is present (e.g. a transient lookup failure) keep the existing
     // local value rather than revoking access accidentally.
+    const decision = entitlement ? decideAccess(entitlement) : null
     const accessGranted =
-      entitlement?.access?.hasAccess === true ||
+      decision?.allowed === true ||
       (entitlement?.access?.hasAccess !== false &&
         (hasVcardAccess(userInfo.permissions) ||
           (entitlement?.whitelabel?.enabled === true && entitlement.whitelabel?.granted === true))) ||
       (entitlement == null &&
         userInfo.permissions === undefined &&
         current?.mcomCanAccessVcard === true)
+
+    // A locally paid plan survives a Central sync that reports no platform
+    // package; the caller applies that fallback after this patch is built.
+    const membershipLevel =
+      userInfo.membershipLevel ??
+      businessField('membershipLevel') ??
+      decision?.membershipLevel ??
+      null
+    const membershipStatus =
+      userInfo.membershipStatus ??
+      businessField('membershipStatus') ??
+      decision?.membershipStatus ??
+      null
 
     return {
       firstName: keep(userInfo.firstName, current?.firstName ?? null) ?? firstFromFullName,
@@ -545,7 +647,7 @@ async syncMcomSession(
       status: 'active',
       mcomUserId: userInfo.id ?? userInfo.sub,
       mcomRole: keep(userInfo.role, current?.mcomRole ?? null),
-      mcomProfileType: keep(userInfo.profileType, current?.mcomProfileType ?? null),
+      mcomProfileType: keep(userInfo.profileType ?? userInfo.role, current?.mcomProfileType ?? null),
       isAffiliate: userInfo.isAffiliate ?? current?.isAffiliate ?? false,
       companyName: keep(userInfo.businessName ?? businessField('businessName'), current?.companyName ?? null),
       companyType: keep(businessField('businessType'), current?.companyType ?? null),
@@ -553,23 +655,20 @@ async syncMcomSession(
       companyWebsite: keep(businessField('website'), current?.companyWebsite ?? null),
       companyLogo: keep(userInfo.avatarUrl ?? businessField('logoUrl'), current?.companyLogo ?? null),
       mcomBusinessId: keep(userInfo.businessId, current?.mcomBusinessId ?? null),
-      mcomMembershipLevel: keep(
-        userInfo.membershipLevel ?? businessField('membershipLevel'),
-        current?.mcomMembershipLevel ?? null,
-      ),
+      mcomMembershipLevel: keep(membershipLevel, current?.mcomMembershipLevel ?? null),
       mcomMembershipTier: keep(
         userInfo.membershipTier ?? businessField('membershipTier'),
         current?.mcomMembershipTier ?? null,
       ),
-      mcomMembershipStatus: keep(
-        userInfo.membershipStatus ?? businessField('membershipStatus'),
-        current?.mcomMembershipStatus ?? null,
-      ),
+      mcomMembershipStatus: keep(membershipStatus, current?.mcomMembershipStatus ?? null),
       mcomCanAccessVcard: accessGranted,
       mcomProfile: keep(roleProfile as Record<string, unknown> | null, current?.mcomProfile ?? null),
       mcomEntitlement: entitlement
         ? (entitlement as Record<string, unknown>)
         : current?.mcomEntitlement ?? null,
+      mcomAccess: entitlement
+        ? (decision as McomAccessDecision)
+        : current?.mcomAccess ?? null,
       mcomLastSyncAt: new Date(),
     }
   }
@@ -625,16 +724,44 @@ async syncMcomSession(
     return {
       accessToken: auth.accessToken,
       refreshToken: auth.refreshToken,
-      user: UserResponseDto.fromEntity(user),
+      user: UserResponseDto.fromEntity(user, auth.roles),
     }
   }
 
-  async issueTokens(userId: string, meta?: TokenMeta) {
+  async issueTokens(userId: string, meta?: TokenMeta, extraClaims?: Record<string, unknown>) {
     const roles = await this.rolesService.getRoleNamesForUser(userId)
-    const accessToken = this.jwtService.sign({ user_id: userId, roles })
+    const accessToken = this.jwtService.sign({ user_id: userId, roles, ...(extraClaims ?? {}) })
     const { token } = await this.createRefreshToken(userId, meta)
 
-    return { accessToken, refreshToken: token }
+    return { accessToken, refreshToken: token, roles }
+  }
+
+  private async recordImpersonationActivity(
+    userId: string,
+    type: string,
+    title: string,
+    description: string,
+    metadata: Record<string, unknown>,
+  ): Promise<void> {
+    try {
+      const manager = this.refreshTokensRepo.manager
+      if (!manager || typeof manager.getRepository !== 'function') return
+      const business = await manager.getRepository(Business).findOne({ where: { ownerId: userId } })
+      if (!business) return
+      const activityRepo = manager.getRepository(ActivityLog)
+      await activityRepo.save(
+        activityRepo.create({
+          businessId: business.id,
+          userId,
+          type,
+          title,
+          description,
+          metadata,
+        }),
+      )
+    } catch {
+      // ActivityLog recording must not block impersonation when no business context exists.
+    }
   }
 
 

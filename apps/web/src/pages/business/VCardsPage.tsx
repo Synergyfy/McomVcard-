@@ -1,38 +1,28 @@
 import { useMemo, useRef, useState, useEffect } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import toast from 'react-hot-toast'
 import Badge from '../../components/business/primitives/Badge'
 import EmptyState from '../../components/business/states/EmptyState'
 import ActionDropdown from '../../components/common/ActionDropdown'
 import ScrollingVCard, { type ScrollingVCardHandle } from '../../components/common/ScrollingVCard'
-import { buildBusinessCentres, BIZ_SECTION_CENTRES, type BizSectionState } from '../../services/businessVCardEditorStore'
+import { buildBusinessCentres } from '../../services/businessVCardEditorStore'
 import ClaimTemplateModal from './vcard/ClaimTemplateModal'
 import { businessService, type VCard as ApiVCard, type Template as ApiTemplate, type BusinessPermissions } from '../../services/businessApi'
+import { useCapabilities } from '../../hooks/useCapabilities'
 import type { AssignedVCard } from '../../types/business'
-
-/* Map API card sections onto the BizSectionState shape used by the phone preview */
-function apiSectionsToBizStates(sections: ApiVCard['sections']): BizSectionState[] {
-    return sections.map(s => {
-        const raw = (s.content ?? {}) as Record<string, unknown>
-        const values = (((raw.values ?? raw) as Record<string, string>) || {})
-        const items = (((raw.items ?? {}) as Record<string, Record<string, string>[]>) || {})
-        return {
-            uid: s.id,
-            schemaId: s.schema_id,
-            name: s.name,
-            enabled: s.enabled,
-            values,
-            items,
-            blocks: [],
-            locked: s.locked,
-            blocksAllowed: false,
-            centre: BIZ_SECTION_CENTRES[s.schema_id] ?? 'other',
-        }
-    })
-}
+import { apiCentreControlsToConfigs, apiSectionsToBizStates } from '../../services/vcardSectionMapping'
+import { publicCardUrl } from '../../services/publicUrls'
 
 /* Map API template to the BizVCardTemplate shape used by the template cards */
+const TIER_RANK: Record<string, number> = { bronze: 0, silver: 1, gold: 2, platinum: 3 }
+
+function tierRank(value: string): number {
+    const key = value.trim().toLowerCase().replace(/\s+(pro\+?|pro)$/i, '')
+    if (!key) return -1
+    return TIER_RANK[key] ?? -1
+}
+
 function apiTemplateToBiz(t: ApiTemplate): BizVCardTemplate {
     return {
         id: t.id,
@@ -41,7 +31,10 @@ function apiTemplateToBiz(t: ApiTemplate): BizVCardTemplate {
         description: t.category ?? t.name,
         category: t.category ?? 'General',
         status: t.status === 'published' ? 'Published' : 'Draft',
-        membershipSupport: ['Gold', 'Silver', 'Bronze', 'Platinum'],
+        requiresMembership: Boolean(t.required_membership_level),
+        membershipSupport: t.required_membership_level
+            ? [t.required_membership_level]
+            : ['Gold', 'Silver', 'Bronze', 'Platinum'],
         features: (t.sections ? Object.keys(t.sections) : []).slice(0, 5),
         version: 1,
         businessesUsing: t.usage ?? 0,
@@ -56,19 +49,12 @@ type BizVCardTemplate = {
     description: string
     category: string
     status: string
+    requiresMembership: boolean
     membershipSupport: string[]
     features: string[]
     version: number
     businessesUsing: number
     customization: { logo: boolean; banner: boolean; colors: boolean; font: boolean; layout: boolean }
-}
-
-function templateSeason(_t: BizVCardTemplate): string {
-    const m = new Date().getMonth() + 1
-    if (m >= 3 && m <= 5) return 'Spring'
-    if (m >= 6 && m <= 8) return 'Summer'
-    if (m >= 9 && m <= 11) return 'Autumn'
-    return 'Winter'
 }
 
 function templateSectors(t: BizVCardTemplate): string[] {
@@ -106,11 +92,20 @@ export default function VCardsPage() {
     const navigate = useNavigate()
     const [searchParams, setSearchParams] = useSearchParams()
     const [perms, setPerms] = useState<BusinessPermissions | null>(null)
+    const { can, capabilities } = useCapabilities()
 
     useEffect(() => {
         businessService.getBusinessPermissions().then(setPerms).catch(() => {})
     }, [])
-    const limit = perms?.limits.vcards ?? null
+    const vcardCapability = capabilities?.capabilities['maxVCards']
+    const limit = vcardCapability
+        ? vcardCapability.mode === 'unlimited'
+            ? Infinity
+            : vcardCapability.mode === 'disabled'
+                ? 0
+                : vcardCapability.limit
+        : null
+    const limitLabel = limit === null || limit === Infinity ? 'Unlimited' : String(limit)
 
     const [mainTab, setMainTab] = useState<'vcards' | 'templates'>('vcards')
     const [search, setSearch] = useState('')
@@ -149,7 +144,7 @@ export default function VCardsPage() {
 
     /* Map API cards to AssignedVCard format */
     const all = useMemo(() => {
-        return apiCards.map(c => ({
+        return apiCards.filter(c => c.type === 'BUSINESS_VCARD').map(c => ({
             id: parseInt(c.id.slice(0, 8), 16) || 0,
             name: c.name || c.slug || 'Untitled',
             type: c.type === 'BUSINESS' ? 'Business VCard' : c.type === 'PERSONAL' ? 'Personal VCard' : c.type,
@@ -179,7 +174,7 @@ export default function VCardsPage() {
     }, [apiCards, navigate, searchParams, setSearchParams])
 
     const used = all.length
-    const remaining = limit === null ? 'Unlimited' : Math.max(0, limit - used)
+    const remaining = limit === null || limit === Infinity ? 'Unlimited' : String(Math.max(0, limit - used))
 
     const filtered = useMemo(() => {
         return all.filter(v => {
@@ -199,12 +194,20 @@ export default function VCardsPage() {
         })
     }, [all, search, statusFilter, typeFilter])
 
-    /* ── Fetch business membership for template eligibility ── */
-    const [membershipTier, setMembershipTier] = useState('Gold')
+    /* ── Fetch business membership & active season ── */
+    const [membershipTier, setMembershipTier] = useState('')
+    const [activeSeasonName, setActiveSeasonName] = useState('—')
     useEffect(() => {
         businessService.getMyMemberships().then(m => {
-            if (m.length > 0 && m[0].tier) {
-                setMembershipTier(m[0].tier.name)
+            const active = m.find(x => x.status === 'active') ?? m[0]
+            if (active?.tier?.name) {
+                setMembershipTier(active.tier.name)
+            }
+        }).catch(() => {})
+        businessService.getSeasons().then(seasons => {
+            const active = seasons.find(s => s.status === 'active') ?? seasons[0]
+            if (active?.name) {
+                setActiveSeasonName(active.name)
             }
         }).catch(() => {})
     }, [])
@@ -213,17 +216,27 @@ export default function VCardsPage() {
     const [apiTemplates, setApiTemplates] = useState<BizVCardTemplate[]>([])
     useEffect(() => {
         businessService.listTemplates().then(t => {
-            setApiTemplates(t.filter(t => t.is_business).map(apiTemplateToBiz))
+            setApiTemplates(t.filter(t => t.is_business && (t.kind ?? 'vcard') === 'vcard').map(apiTemplateToBiz))
         }).catch(() => {})
     }, [])
 
     /* ── Templates available to claim from Admin ── */
     const allTemplates = apiTemplates
-    const businessPlanNames = [membershipTier]
-    const isEligible = (t: BizVCardTemplate) =>
-        t.membershipSupport.some(m => businessPlanNames.some(b => m.toLowerCase().startsWith(b.toLowerCase())))
+    const effectiveMembershipTier = membershipTier || capabilities?.planName || (perms?.has_membership ? perms.plan_level : '')
+    const isEligible = (t: BizVCardTemplate) => {
+        if (!t.requiresMembership) return true
+        if (!effectiveMembershipTier) return false
+        return t.membershipSupport.some((minimumTier) => tierRank(minimumTier) <= tierRank(effectiveMembershipTier))
+    }
     const publishedTemplates = useMemo(() => allTemplates.filter(t => t.status === 'Published'), [allTemplates])
-    const availableTemplates = useMemo(() => publishedTemplates.filter(isEligible), [publishedTemplates])
+    const availableTemplates = useMemo(
+        () => publishedTemplates.filter((t) => {
+            if (!t.requiresMembership) return true
+            if (!effectiveMembershipTier) return false
+            return t.membershipSupport.some((minimumTier) => tierRank(minimumTier) <= tierRank(effectiveMembershipTier))
+        }),
+        [publishedTemplates, effectiveMembershipTier, membershipTier],
+    )
 
     const categories = [...new Set(publishedTemplates.map((t) => t.category))]
 
@@ -257,7 +270,12 @@ export default function VCardsPage() {
     const previewBizSections = useMemo(() => {
         if (!previewVCard) return []
         const raw = apiCards.find(c => c.id === (previewVCard as { _apiId?: string })._apiId)
-        return apiSectionsToBizStates(raw?.sections ?? [])
+        return apiSectionsToBizStates(raw?.sections ?? [], { publicUrl: publicCardUrl(previewVCard.urlSlug || '') })
+    }, [previewVCard, apiCards])
+    const previewCentres = useMemo(() => {
+        if (!previewVCard) return {}
+        const raw = apiCards.find(c => c.id === (previewVCard as { _apiId?: string })._apiId)
+        return apiCentreControlsToConfigs(raw?.centre_controls ?? [])
     }, [previewVCard, apiCards])
     const atLimit = limit !== null && limit !== Infinity && used >= limit
 
@@ -270,13 +288,13 @@ export default function VCardsPage() {
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                     <div>
                         <div className="flex items-center gap-2 mb-1">
-                            <span className="text-[10px] text-orange-600">Business Dashboard</span>
+                            <span className="text-xs text-orange-600">Business Dashboard</span>
                             <svg className="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
                             <h1 className="text-sm font-bold text-gray-900 dark:text-white">My Business VCards</h1>
                         </div>
                         <p className="text-xs text-gray-500 dark:text-gray-400">Long-scrolling digital profiles assigned to your business by Admin — or claim one from the template library. Structure is fixed; you can edit approved content.</p>
-                        <div className="flex items-center gap-3 text-[10px] text-gray-400 mt-1">
-                            <span>{used} assigned · {remaining} remaining</span>
+                        <div className="flex items-center gap-3 text-xs text-gray-400 mt-1">
+                            <span>{used} of {limitLabel} created · {remaining} remaining</span>
                             {perms && (
                                 <>
                                     <span>·</span>
@@ -285,12 +303,28 @@ export default function VCardsPage() {
                             )}
                         </div>
                     </div>
-                    <button
-                        onClick={() => setMainTab('templates')}
-                        className="px-3 py-1.5 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600 shrink-0"
-                    >
-                        Claim a Template
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {can('customQrCodes') && (
+                            <Link
+                                to="/b/qr"
+                                className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700"
+                            >
+                                Dynamic QR
+                            </Link>
+                        )}
+                        <Link
+                            to="/b/catalog"
+                            className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700"
+                        >
+                            Catalog &amp; Stories
+                        </Link>
+                        <button
+                            onClick={() => setMainTab('templates')}
+                            className="px-3 py-1.5 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600 shrink-0"
+                        >
+                            Claim a Template
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -298,36 +332,36 @@ export default function VCardsPage() {
             <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
                 <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
                     <div className="p-2.5">
-                        <p className="text-[10px] text-gray-400">Total VCards</p>
+                        <p className="text-xs text-gray-400">Total VCards</p>
                         <p className="text-lg font-bold text-gray-900 dark:text-white">{all.length}</p>
                     </div>
                     <div className="p-2.5">
-                        <p className="text-[10px] text-gray-400">Active</p>
+                        <p className="text-xs text-gray-400">Active</p>
                         <p className="text-lg font-bold text-green-600">{all.filter(v => v.status === 'active').length}</p>
                     </div>
                     <div className="p-2.5">
-                        <p className="text-[10px] text-gray-400">Needs Update</p>
+                        <p className="text-xs text-gray-400">Needs Update</p>
                         <p className="text-lg font-bold text-amber-600">{all.filter(v => v.status === 'needs_update').length}</p>
                     </div>
                     <div className="p-2.5">
-                        <p className="text-[10px] text-gray-400">Locked</p>
+                        <p className="text-xs text-gray-400">Locked</p>
                         <p className="text-lg font-bold text-gray-400">{all.filter(v => v.status === 'locked').length}</p>
                     </div>
                     <div className="p-2.5">
-                        <p className="text-[10px] text-gray-400">Total Views</p>
+                        <p className="text-xs text-gray-400">Total Views</p>
                         <p className="text-lg font-bold text-blue-600">{totals.views.toLocaleString()}</p>
                     </div>
                     <div className="p-2.5">
-                        <p className="text-[10px] text-gray-400">Total Scans</p>
+                        <p className="text-xs text-gray-400">Total Scans</p>
                         <p className="text-lg font-bold text-indigo-600">{totals.scans.toLocaleString()}</p>
                     </div>
                     <div className="p-2.5">
-                        <p className="text-[10px] text-gray-400">Total Shares</p>
+                        <p className="text-xs text-gray-400">Total Shares</p>
                         <p className="text-lg font-bold text-purple-600">{totals.shares.toLocaleString()}</p>
                     </div>
                     <div className="p-2.5">
-                        <p className="text-[10px] text-gray-400">Allocation</p>
-                        <p className="text-lg font-bold text-orange-600">{used} / {limit === null ? '∞' : limit}</p>
+                        <p className="text-xs text-gray-400">Allocation</p>
+                        <p className="text-lg font-bold text-orange-600">{used} / {limit === null || limit === Infinity ? '∞' : limit}</p>
                     </div>
                 </div>
             </div>
@@ -353,18 +387,18 @@ export default function VCardsPage() {
                             <svg className="w-4 h-4 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6z" /></svg>
                         </div>
                         <div className="min-w-0">
-                            <p className="text-[11px] text-orange-700 dark:text-orange-300">
+                            <p className="text-xs text-orange-700 dark:text-orange-300">
                                 <span className="font-semibold">Templates published by your Admin.</span> Claim one to add it to your VCards — you'll be able to edit only the fields your Admin allows before it's added.
                             </p>
                         </div>
                         {atLimit && (
-                            <span className="ml-auto shrink-0 px-2.5 py-1 rounded-full bg-red-50 dark:bg-red-500/10 text-red-600 text-[9px] font-semibold">Allocation full</span>
+                            <span className="ml-auto shrink-0 px-2.5 py-1 rounded-full bg-red-50 dark:bg-red-500/10 text-red-600 text-xs font-semibold">Allocation full</span>
                         )}
                     </div>
 
                     {/* How the template system works */}
                     <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
-                        <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-3">How the template system works</p>
+                        <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">How the template system works</p>
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             {[
                                 { step: '1', who: 'Admin creates', items: ['Template', 'Components', 'Membership rules', 'Season', 'Available customization', 'Available actions'] },
@@ -373,12 +407,12 @@ export default function VCardsPage() {
                             ].map((s) => (
                                 <div key={s.step} className="rounded-xl bg-gray-50 dark:bg-gray-700/40 p-3">
                                     <div className="flex items-center gap-2 mb-2">
-                                        <span className="w-5 h-5 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center">{s.step}</span>
+                                        <span className="w-5 h-5 rounded-full bg-orange-500 text-white text-xs font-bold flex items-center justify-center">{s.step}</span>
                                         <p className="text-xs font-bold text-gray-900 dark:text-white">{s.who}</p>
                                     </div>
                                     <ul className="space-y-1">
                                         {s.items.map((i) => (
-                                            <li key={i} className="text-[10px] text-gray-500 dark:text-gray-400 flex items-center gap-1.5">
+                                            <li key={i} className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1.5">
                                                 <span className="w-1 h-1 rounded-full bg-gray-300 dark:bg-gray-500" />
                                                 {i}
                                             </li>
@@ -411,7 +445,7 @@ export default function VCardsPage() {
                                         <ScrollingVCard sections={sectionsFor(t)} centres={buildBusinessCentres(sectionsFor(t) as never)} heightClass="h-[300px]" widthClass="w-[170px]" />
                                         <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
                                         <div className="absolute top-3 left-3">
-                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/90 text-gray-700">{t.category}</span>
+                                            <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-white/90 text-gray-700">{t.category}</span>
                                         </div>
                                         <div className="absolute bottom-3 left-0 right-0 flex justify-center gap-2 px-3 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
                                             <button onClick={() => setClaimTemplate(t)} disabled={atLimit}
@@ -422,37 +456,37 @@ export default function VCardsPage() {
                                     </div>
                                     <div className="p-4">
                                         <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-1">{t.name}</h3>
-                                        <p className="text-[10px] text-gray-400 line-clamp-2 mb-2">{t.description}</p>
+                                        <p className="text-xs text-gray-400 line-clamp-2 mb-2">{t.description}</p>
                                         <div className="flex items-center gap-1.5 mb-2">
                                             {isEligible(t) ? (
-                                                <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 text-[9px] font-semibold">Available to you</span>
+                                                <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 text-xs font-semibold">Available to you</span>
                                             ) : (
-                                                <span className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400 text-[9px] font-semibold">Upgrade required</span>
+                                                <span className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400 text-xs font-semibold">Upgrade required</span>
                                             )}
-                                            <span className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 text-[9px] font-medium">Customization · {templateCustomization(t)}</span>
+                                            <span className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 text-xs font-medium">Customization · {templateCustomization(t)}</span>
                                         </div>
                                         <div className="flex flex-wrap gap-1.5">
                                             {t.features.slice(0, 3).map((f) => (
-                                                <span key={f} className="px-1.5 py-0.5 rounded bg-orange-50 dark:bg-orange-900/20 text-orange-600 dark:text-orange-400 text-[9px] font-medium">{f}</span>
+                                                <span key={f} className="px-1.5 py-0.5 rounded bg-orange-50 dark:bg-orange-900/20 text-orange-600 dark:text-orange-400 text-xs font-medium">{f}</span>
                                             ))}
-                                            {t.features.length > 3 && <span className="text-[9px] text-gray-400">+{t.features.length - 3}</span>}
+                                            {t.features.length > 3 && <span className="text-xs text-gray-400">+{t.features.length - 3}</span>}
                                         </div>
                                         <div className="mt-3">
-                                            <p className="text-[9px] uppercase tracking-wide text-gray-400 font-bold mb-1">Suitable sectors</p>
+                                            <p className="text-xs uppercase tracking-wide text-gray-400 font-bold mb-1">Suitable sectors</p>
                                             <div className="flex flex-wrap gap-1">
                                                 {templateSectors(t).slice(0, 3).map((s) => (
-                                                    <span key={s} className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 text-[9px] font-medium">{s}</span>
+                                                    <span key={s} className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 text-xs font-medium">{s}</span>
                                                 ))}
-                                                {templateSectors(t).length > 3 && <span className="text-[9px] text-gray-400">+{templateSectors(t).length - 3}</span>}
+                                                {templateSectors(t).length > 3 && <span className="text-xs text-gray-400">+{templateSectors(t).length - 3}</span>}
                                             </div>
                                         </div>
-                                        <div className="flex items-center justify-between mt-3 text-[10px] text-gray-400">
+                                        <div className="flex items-center justify-between mt-3 text-xs text-gray-400">
                                             <span>{t.businessesUsing.toLocaleString()} businesses using</span>
                                             <span>v{t.version}</span>
                                         </div>
                                         <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                                            <span className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 text-[9px] font-medium">Season · {templateSeason(t)}</span>
-                                            <span className="px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-900/20 text-purple-600 dark:text-purple-400 text-[9px] font-medium">{t.membershipSupport.slice(0, 2).join(', ')}{t.membershipSupport.length > 2 ? ' +' : ''} plans</span>
+                                            <span className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 text-xs font-medium">Season · {activeSeasonName}</span>
+                                            <span className="px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-900/20 text-purple-600 dark:text-purple-400 text-xs font-medium">{t.membershipSupport.slice(0, 2).join(', ')}{t.membershipSupport.length > 2 ? ' +' : ''} plans</span>
                                         </div>
                                         <button
                                             onClick={() => isEligible(t) ? setClaimTemplate(t) : navigate('/b/membership/plans')}
@@ -501,7 +535,7 @@ export default function VCardsPage() {
                         <div className="flex flex-wrap gap-1.5 mb-3">
                             {STATUSES.map(f => (
                                 <button key={f} onClick={() => setStatusFilter(f)}
-                                    className={`px-2.5 py-1 rounded-lg text-[10px] font-medium transition-colors ${
+                                    className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
                                         statusFilter === f ? 'bg-orange-500 text-white' : 'bg-gray-50 dark:bg-gray-700/30 text-gray-600 dark:text-gray-300 hover:bg-gray-100'
                                     }`}>
                                     {f === 'all' ? 'All Statuses' : f.charAt(0).toUpperCase() + f.slice(1).replace('_', ' ')}
@@ -511,10 +545,11 @@ export default function VCardsPage() {
 
                         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2">
                             <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)}
-                                className="border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-[10px] bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
+                                aria-label="Filter by card type"
+                                className="border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
                                 {TYPES.map(t => <option key={t} value={t}>{t === 'All' ? 'All Types' : t}</option>)}
                             </select>
-                            <div className="text-[10px] text-gray-400 flex items-center px-2">
+                            <div className="text-xs text-gray-400 flex items-center px-2">
                                 {filtered.length} VCard{filtered.length !== 1 ? 's' : ''} found
                             </div>
                         </div>
@@ -527,7 +562,7 @@ export default function VCardsPage() {
                             <div className="flex gap-1.5 flex-wrap">
                                 {['Export', 'Request Update', 'Report'].map(action => (
                                     <button key={action} onClick={() => handleBulkAction(action.toLowerCase())}
-                                        className="px-2 py-1 rounded-lg text-[10px] font-medium bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-50">
+                                        className="px-2 py-1 rounded-lg text-xs font-medium bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-50">
                                         {action}
                                     </button>
                                 ))}
@@ -538,11 +573,12 @@ export default function VCardsPage() {
                     {/* Table */}
                     <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 overflow-hidden">
                         <div className="overflow-x-auto">
-                            <table className="w-full text-[10px]">
+                            <table className="w-full text-xs">
                                 <thead>
                                     <tr className="text-gray-400 border-b border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50">
                                         <th className="px-2 py-1.5 w-8">
                                             <input type="checkbox" checked={allSelected} onChange={toggleAll}
+                                                aria-label="Select all VCards"
                                                 className="rounded border-gray-300 dark:border-gray-600 accent-orange-500" />
                                         </th>
                                         <th className="text-left px-2 py-1.5 font-medium">Preview</th>
@@ -564,23 +600,24 @@ export default function VCardsPage() {
                                             className="border-b border-gray-50 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30 cursor-pointer">
                                             <td className="px-2 py-1.5" onClick={e => e.stopPropagation()}>
                                                 <input type="checkbox" checked={selectedIds.includes(v.id)} onChange={() => toggleOne(v.id)}
+                                                    aria-label={`Select ${v.name}`}
                                                     className="rounded border-gray-300 dark:border-gray-600 accent-orange-500" />
                                             </td>
                                             <td className="px-2 py-1.5">
                                                 <VCardThumb gradient={v.previewGradient} />
                                             </td>
                                             <td className="px-2 py-1.5">
-                                                <span className="font-medium text-gray-700 dark:text-gray-300 text-[11px]">{v.name}</span>
-                                                <div className="text-[9px] text-gray-400 mt-0.5">{v.category}</div>
+                                                <span className="font-medium text-gray-700 dark:text-gray-300 text-xs">{v.name}</span>
+                                                <div className="text-xs text-gray-400 mt-0.5">{v.category}</div>
                                             </td>
                                             <td className="px-2 py-1.5 text-gray-500">{v.type}</td>
                                             <td className="px-2 py-1.5"><Badge status={v.status} /></td>
                                             <td className="px-2 py-1.5">
                                                 <div className="flex gap-0.5 flex-wrap max-w-[180px]">
                                                     {v.sections.slice(0, 3).map(s => (
-                                                        <span key={s} className="px-1 py-0.5 rounded bg-gray-50 dark:bg-gray-700/30 text-gray-400 text-[8px]">{s}</span>
+                                                        <span key={s} className="px-1 py-0.5 rounded bg-gray-50 dark:bg-gray-700/30 text-gray-400 text-xs">{s}</span>
                                                     ))}
-                                                    {v.sections.length > 3 && <span className="text-[8px] text-gray-400">+{v.sections.length - 3}</span>}
+                                                    {v.sections.length > 3 && <span className="text-xs text-gray-400">+{v.sections.length - 3}</span>}
                                                 </div>
                                             </td>
                                             <td className="px-2 py-1.5 text-right text-gray-700 dark:text-gray-300 font-medium">{v.views.toLocaleString()}</td>
@@ -629,10 +666,10 @@ export default function VCardsPage() {
                         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700">
                             <div>
                                 <h4 className="text-sm font-bold text-gray-900 dark:text-white">{previewVCard.name} — Live Preview</h4>
-                                <p className="text-[10px] text-gray-400">Exactly how the long scrolling VCard renders on your business profile.</p>
+                                <p className="text-xs text-gray-400">Exactly how the long scrolling VCard renders on your business profile.</p>
                             </div>
                             <div className="flex items-center gap-1.5">
-                                <button onClick={() => scrollRef.current?.toggle()} className="px-2.5 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-[10px] font-medium hover:bg-gray-200">
+                                <button onClick={() => scrollRef.current?.toggle()} className="px-2.5 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-xs font-medium hover:bg-gray-200">
                                     {scrollActive ? 'Pause' : 'Resume'}
                                 </button>
                                 <button onClick={() => setPreviewId(null)} className="w-7 h-7 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700">
@@ -641,11 +678,11 @@ export default function VCardsPage() {
                             </div>
                         </div>
                         <div className="flex items-start justify-center bg-gradient-to-b from-gray-100 to-gray-200 dark:from-gray-800 dark:to-gray-900 py-8">
-                            <ScrollingVCard ref={scrollRef} sections={previewBizSections} centres={buildBusinessCentres(previewBizSections)} heightClass="h-[62vh]" widthClass="w-[280px] sm:w-[300px]" onStateChange={setScrollActive} />
+                            <ScrollingVCard ref={scrollRef} sections={previewBizSections} centres={previewCentres} heightClass="h-[62vh]" widthClass="w-[280px] sm:w-[300px]" onStateChange={setScrollActive} />
                         </div>
                         <div className="flex items-center justify-between px-5 py-4 border-t border-gray-100 dark:border-gray-700">
-                            <span className="text-[10px] text-gray-400">{previewVCard.sections.length} sections · {previewVCard.views.toLocaleString()} views</span>
-                            <button onClick={() => navigate(`/b/vcards/${(previewVCard as AssignedVCard & { _apiId?: string })._apiId ?? previewVCard.id}/edit`)} className="px-3 py-1.5 rounded-lg bg-orange-500 text-white text-[10px] font-semibold hover:bg-orange-600">Edit Content</button>
+                            <span className="text-xs text-gray-400">{previewVCard.sections.length} sections · {previewVCard.views.toLocaleString()} views</span>
+                            <button onClick={() => navigate(`/b/vcards/${(previewVCard as AssignedVCard & { _apiId?: string })._apiId ?? previewVCard.id}/edit`)} className="px-3 py-1.5 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600">Edit Content</button>
                         </div>
                     </div>
                 </div>

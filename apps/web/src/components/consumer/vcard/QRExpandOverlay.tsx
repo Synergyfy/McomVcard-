@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import type { ConsumerProfile } from '../../../services/consumer'
+import { publicCardUrl } from '../../../services/publicUrls'
 
 interface QRExpandOverlayProps {
     open: boolean
@@ -12,7 +13,7 @@ export default function QRExpandOverlay({ open, onClose, profile }: QRExpandOver
     const canvasRef = useRef<HTMLCanvasElement>(null)
     const [copied, setCopied] = useState(false)
 
-    const qrValue = profile.cardId ? `${window.location.origin}/c/${profile.cardId}` : window.location.origin
+    const qrValue = profile.cardId ? publicCardUrl(profile.cardId) : window.location.origin
 
     useEffect(() => {
         if (!open || !canvasRef.current) return

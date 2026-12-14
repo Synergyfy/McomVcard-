@@ -17,32 +17,6 @@ export const SECTION_STYLES: Record<string, { icon: string; color: string }> = {
     offers: { icon: 'M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0zM15 11a3 3 0 11-6 0 3 3 0 016 0z', color: 'text-rose-600 bg-rose-50 dark:bg-rose-900/20 dark:text-rose-400' },
 }
 
-export const SERVICES = [
-    { name: 'Business Consultancy', desc: 'Strategy & growth planning', price: 'From £75' },
-    { name: 'Brand Design', desc: 'Logos, identity, guidelines', price: 'From £120' },
-    { name: 'Digital Marketing', desc: 'Social & SEO campaigns', price: 'From £90' },
-]
-
-export const APPOINTMENTS = [
-    { title: 'Strategy Session', when: 'Tomorrow · 10:30', business: 'GreenLeaf Coffee' },
-    { title: 'Brand Review', when: 'Fri · 14:00', business: 'GreenLeaf Coffee' },
-]
-
-export const EXCHANGES = [
-    { title: 'Coffee Voucher', detail: '2 vouchers available', value: '2 for 1' },
-    { title: 'Salon Treat', detail: '1 voucher available', value: 'Free cut' },
-]
-
-export const REDEEMS = [
-    { title: 'Free Coffee', detail: 'Bronze reward', value: 'Redeem' },
-    { title: '10% Off Lunch', detail: 'Weekly offer', value: 'Redeem' },
-]
-
-export const OFFERS = [
-    { title: 'GreenLeaf Coffee', detail: 'Free pastry with any drink', value: '2km' },
-    { title: 'Bloom Beauty Salon', detail: '20% off first visit', value: '1.2km' },
-]
-
 export function SectionCard({ title, icon, color, children, locked }: { title: string; icon: string; color: string; children: ReactNode; locked: boolean }) {
     return (
         <section className="rounded-3xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm p-5">
@@ -54,7 +28,7 @@ export function SectionCard({ title, icon, color, children, locked }: { title: s
                 </span>
                 <h2 className="text-base font-bold text-gray-900 dark:text-white flex-1">{title}</h2>
                 {locked && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[10px] font-bold uppercase tracking-wide">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400 text-xs font-bold uppercase tracking-wide">
                         <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
                         </svg>
@@ -67,9 +41,25 @@ export function SectionCard({ title, icon, color, children, locked }: { title: s
     )
 }
 
-export function Row({ title, desc, value, icon, image }: { title: string; desc?: string; value?: string; icon?: keyof typeof CONTACT_ICONS; image?: string }) {
-    return (
-        <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-gray-50 dark:bg-gray-800/60">
+export function Row({
+    title,
+    desc,
+    value,
+    icon,
+    image,
+    href,
+    onClick,
+}: {
+    title: string
+    desc?: string
+    value?: string
+    icon?: keyof typeof CONTACT_ICONS
+    image?: string
+    href?: string
+    onClick?: () => void
+}) {
+    const inner = (
+        <>
             <div className="flex items-center gap-3 min-w-0">
                 {image && (
                     <img src={image} alt={title} className="w-9 h-9 rounded-xl object-cover shrink-0" />
@@ -81,14 +71,40 @@ export function Row({ title, desc, value, icon, image }: { title: string; desc?:
                         </svg>
                     </span>
                 )}
-                <div className="min-w-0">
-                    <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">{title}</p>
-                    {desc && <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{desc}</p>}
+                <div className="min-w-0 text-left">
+                    <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">{title || 'Not provided'}</p>
+                    {desc && <p className="text-xs text-gray-600 dark:text-gray-300 truncate">{desc}</p>}
                 </div>
             </div>
-            {value && <span className="text-xs font-bold text-accent-500 shrink-0">{value}</span>}
-        </div>
+            {value && <span className="text-xs font-bold text-accent-600 dark:text-accent-400 shrink-0">{value}</span>}
+        </>
     )
+
+    const baseClass =
+        'w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-gray-50 dark:bg-gray-800/60 transition-colors'
+
+    if (href) {
+        return (
+            <a
+                href={href}
+                target={href.startsWith('http') ? '_blank' : undefined}
+                rel={href.startsWith('http') ? 'noopener noreferrer' : undefined}
+                className={`${baseClass} hover:bg-gray-100 dark:hover:bg-gray-800`}
+            >
+                {inner}
+            </a>
+        )
+    }
+
+    if (onClick) {
+        return (
+            <button type="button" onClick={onClick} className={`${baseClass} hover:bg-gray-100 dark:hover:bg-gray-800`}>
+                {inner}
+            </button>
+        )
+    }
+
+    return <div className={baseClass}>{inner}</div>
 }
 
 export function ProtectedDivider() {
@@ -98,7 +114,7 @@ export function ProtectedDivider() {
                 <div className="w-full border-t-2 border-dashed border-gray-200 dark:border-gray-700" />
             </div>
             <div className="relative flex justify-center">
-                <span className="bg-gray-50 dark:bg-gray-950 px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500 flex items-center gap-1">
+                <span className="bg-gray-50 dark:bg-gray-950 px-3 py-1 text-xs font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500 flex items-center gap-1">
                     <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
                     </svg>

@@ -18,6 +18,14 @@
   --color-accent-900: #7c2d12;
 }
 
+@layer base {
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+}
+
 /* Hide scrollbars on horizontal tab scrollers while keeping scroll */
 @utility scrollbar-hide {
   -ms-overflow-style: none;
@@ -26,6 +34,75 @@
   &::-webkit-scrollbar {
     display: none;
   }
+}
+
+/* ================================================================ */
+/*  WCAG AA contrast corrections                                     */
+/*  Tailwind's 300/400/500 shades fall below 4.5:1 on white/light    */
+/*  surfaces. Keep the brand hue but darken the text and button      */
+/*  backgrounds when the light theme is active.                      */
+/* ================================================================ */
+:root:not(.dark) .text-gray-400 {
+  color: #4b5563; /* gray-600: >= 4.5:1 on white, gray-50, and gray-100 */
+}
+
+/* Dark surfaces inside light mode keep lighter muted text. */
+:root:not(.dark) .site-footer .text-gray-400,
+:root:not(.dark) .site-footer .text-gray-500,
+:root:not(.dark) .bg-gray-900 .text-gray-400,
+:root:not(.dark) .bg-gray-950 .text-gray-400,
+:root:not(.dark) .bg-slate-900 .text-gray-400 {
+  color: #d1d5db; /* gray-300 */
+}
+
+:root:not(.dark) .text-orange-500,
+:root:not(.dark) .text-orange-600,
+:root:not(.dark) .text-accent-500,
+:root:not(.dark) .text-accent-600 {
+  color: #c2410c; /* orange-700 */
+}
+
+:root:not(.dark) .text-red-400,
+:root:not(.dark) .text-red-500 {
+  color: #b91c1c; /* red-700 */
+}
+
+:root:not(.dark) .text-amber-500,
+:root:not(.dark) .text-amber-600 {
+  color: #92400e; /* amber-800 */
+}
+
+:root:not(.dark) .text-yellow-500,
+:root:not(.dark) .text-yellow-600 {
+  color: #854d0e; /* yellow-800 */
+}
+
+:root:not(.dark) .text-green-500,
+:root:not(.dark) .text-green-600 {
+  color: #15803d; /* green-700 */
+}
+
+:root:not(.dark) .text-emerald-500,
+:root:not(.dark) .text-emerald-600 {
+  color: #047857; /* emerald-700 */
+}
+
+:root:not(.dark) .bg-red-500 {
+  background-color: #dc2626; /* red-600, white text passes */
+}
+
+:root:not(.dark) .bg-orange-500,
+:root:not(.dark) .bg-accent-500 {
+  background-color: #c2410c; /* orange-700, white text passes */
+}
+
+:root:not(.dark) .bg-orange-600,
+:root:not(.dark) .bg-accent-600 {
+  background-color: #9a3412; /* orange-800 */
+}
+
+:root.dark .text-gray-500 {
+  color: #9ca3af; /* gray-400 on dark surfaces */
 }
 
 /* Safe-area bottom padding for iOS home indicator (bottom nav) */
@@ -347,4 +424,160 @@
 
 .admin-app .text-xl {
   font-size: 21px;
+}
+/* ================================================================ */
+/*  Printable cards                                                 */
+/*  #print-root is created outside #app by PrintArea.               */
+/* ================================================================ */
+#print-root {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: auto;
+    margin: 8mm;
+  }
+
+  body {
+    background: #fff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  #app {
+    display: none !important;
+  }
+
+  #print-root {
+    display: block !important;
+    color: #111827;
+  }
+
+  .vcard-print-sheet {
+    max-width: 100%;
+  }
+
+  .vcard-print-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    border-bottom: 1px solid #e5e7eb;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+  }
+
+  .vcard-print-header h1 {
+    font-size: 18px;
+    font-weight: 800;
+    margin: 0;
+  }
+
+  .vcard-print-header p {
+    margin: 2px 0 0;
+    font-size: 11px;
+    color: #6b7280;
+  }
+
+  .vcard-print-qr {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    font-size: 8px;
+    color: #6b7280;
+  }
+
+  .vcard-print-body .sticky {
+    position: static !important;
+  }
+
+  /* Keep each section (and the header) on one page where it fits, so a long
+     VCard paginates between sections instead of cutting one in half. */
+  .vcard-print-header,
+  .vcard-print-body > * {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .vcard-print-body [class*="overflow"] {
+    overflow: visible !important;
+  }
+
+  .vcard-print-body [class*="h-["] {
+    height: auto !important;
+  }
+
+  .vcard-print-footer {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 14px;
+    padding-top: 10px;
+    border-top: 1px solid #e5e7eb;
+    break-inside: avoid;
+  }
+
+  .vcard-print-footer strong {
+    font-size: 10px;
+  }
+
+  .vcard-print-footer p {
+    margin: 1px 0 0;
+    font-size: 7px;
+    color: #6b7280;
+    word-break: break-all;
+  }
+
+  .card-print-sheet {
+    display: block;
+  }
+
+  .card-print-page {
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .card-print-page:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+
+  .card-print-face {
+    width: 85mm;
+    height: 55mm;
+    overflow: hidden;
+    border-radius: 3mm;
+    break-inside: avoid;
+  }
+
+  .card-print-caption {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 85mm;
+    margin-top: 4mm;
+    padding-top: 3mm;
+    border-top: 1px solid #e5e7eb;
+  }
+
+  .card-print-caption strong {
+    display: block;
+    font-size: 10px;
+  }
+
+  .card-print-caption span {
+    display: block;
+    font-size: 8px;
+    color: #6b7280;
+  }
+
+  .card-print-caption p {
+    margin: 1px 0 0;
+    font-size: 6px;
+    color: #9ca3af;
+    word-break: break-all;
+  }
 }

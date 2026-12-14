@@ -101,18 +101,6 @@ export class PlanVariantDto {
   @Min(0)
   price!: number
 
-  @ApiPropertyOptional({ example: 0 })
-  @IsOptional()
-  @IsNumber()
-  @Min(0)
-  setupFee?: number
-
-  @ApiPropertyOptional({ example: 14 })
-  @IsOptional()
-  @IsInt()
-  @Min(0)
-  trialDays?: number
-
   @ApiPropertyOptional({ example: '90 days of access' })
   @IsOptional()
   @IsString()
@@ -178,16 +166,6 @@ export class PlanTierPricingDto {
   @IsNumber()
   @Min(0)
   annual!: number
-
-  @ApiProperty({ example: 0 })
-  @IsNumber()
-  @Min(0)
-  setupFee!: number
-
-  @ApiProperty({ example: 14 })
-  @IsInt()
-  @Min(0)
-  trialDays!: number
 
   @ApiPropertyOptional({ example: '' })
   @IsOptional()
@@ -355,6 +333,22 @@ export class CreatePlanDto {
   @IsBoolean()
   isDefault?: boolean
 
+  @ApiPropertyOptional({ example: false, description: 'Whether consumers can directly purchase this plan (must be false for consumer audience)' })
+  @IsOptional()
+  @IsBoolean()
+  isPurchasableByConsumer?: boolean
+
+  @ApiPropertyOptional({ example: 0 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  displayOrder?: number
+
+  @ApiPropertyOptional({ example: {} })
+  @IsOptional()
+  @IsObject()
+  audienceRules?: Record<string, unknown>
+
   @ApiPropertyOptional({ example: 'active' })
   @IsOptional()
   @IsString()
@@ -490,6 +484,22 @@ export class UpdatePlanDto {
   @IsOptional()
   @IsBoolean()
   isDefault?: boolean
+
+  @ApiPropertyOptional({ example: false })
+  @IsOptional()
+  @IsBoolean()
+  isPurchasableByConsumer?: boolean
+
+  @ApiPropertyOptional({ example: 0 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  displayOrder?: number
+
+  @ApiPropertyOptional({ example: {} })
+  @IsOptional()
+  @IsObject()
+  audienceRules?: Record<string, unknown>
 
   @ApiPropertyOptional({ example: 'active' })
   @IsOptional()

@@ -3,6 +3,15 @@ import { Affiliate } from '../entities/affiliate.entity'
 import { Referral } from '../entities/referral.entity'
 import { AffiliateTransaction } from '../entities/affiliate-transaction.entity'
 
+/* Public referral links follow the same configured base as cards and QR
+   codes; the marketing domain is not assumed. */
+export function affiliateReferralUrl(code: string): string {
+  const base = String(process.env.WEB_PUBLIC_URL || process.env.API_PUBLIC_URL || 'http://localhost:9023')
+    .replace(/\/+$/, '')
+    .replace(/\/api$/, '')
+  return `${base}/ref/${code}`
+}
+
 export class AffiliateResponseDto {
   @ApiProperty({ description: 'Affiliate ID', example: 'a1b2c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d' })
   id!: string
@@ -45,7 +54,7 @@ export class AffiliateResponseDto {
     dto.affiliate_code = affiliate.affiliateCode
     dto.status = affiliate.status
     dto.joined_at = affiliate.joinedAt instanceof Date ? affiliate.joinedAt.toISOString() : affiliate.joinedAt
-    dto.referral_link = `https://mcomvcard.link/ref/${affiliate.affiliateCode}`
+    dto.referral_link = affiliateReferralUrl(affiliate.affiliateCode)
     dto.referred_count = referredCount
     dto.total_earned = totalEarned
     dto.pending_earned = pendingEarned

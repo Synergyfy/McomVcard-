@@ -28,7 +28,7 @@ export default function NearbyOffers({ offers }: NearbyOffersProps) {
                     {offers.map((offer) => (
                         <Link
                             key={offer.id}
-                            to="/c/rewards"
+                            to="/c/vcard"
                             className="flex items-center gap-3.5 p-3 rounded-2xl hover:bg-gray-50 dark:hover:bg-gray-800/60 transition-colors active:scale-[0.99]"
                         >
                             <div className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${offer.gradient} flex items-center justify-center text-white shrink-0 shadow-md`}>
@@ -42,7 +42,7 @@ export default function NearbyOffers({ offers }: NearbyOffersProps) {
                             </div>
                             <div className="text-right shrink-0">
                                 <p className="text-xs font-bold text-accent-500">{offer.discount}</p>
-                                <p className="text-[11px] text-gray-400">{offer.distance}</p>
+                                <p className="text-xs text-gray-400">{offer.distance}</p>
                             </div>
                         </Link>
                     ))}

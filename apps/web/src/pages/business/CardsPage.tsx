@@ -6,37 +6,12 @@ import BottomSheet from '../../components/business/primitives/BottomSheet'
 import QRCodeBlock from '../../components/business/primitives/QRCodeBlock'
 import { LayoutFaceContent } from '../../components/admin/CardPreview'
 import type { CardFaces } from '../../services/cardTemplateStore'
-import type { CardSectionState } from '../../services/cardTemplateStore'
-import { BIZ_CARD_SECTIONS } from '../../services/businessCardEditorStore'
-import { businessService, type Business, type VCard, type VCardSection, type Template, type BusinessPermissions } from '../../services/businessApi'
-
-/* ── Map API card sections onto the preview renderer's state shape ── */
-
-function faceOf(schemaId: string): 'front' | 'back' {
-    return BIZ_CARD_SECTIONS.find(d => d.id === schemaId)?.face ?? 'front'
-}
-
-export function apiSectionsToFaces(sections: VCardSection[]): CardFaces {
-    const toState = (s: VCardSection): CardSectionState => {
-        const raw = (s.content ?? {}) as Record<string, unknown>
-        const values = ((raw.values ?? raw) as Record<string, string>) || {}
-        const items = ((raw.items ?? {}) as Record<string, Record<string, string>[]>) || {}
-        return {
-            uid: s.id,
-            face: faceOf(s.schema_id),
-            schemaId: s.schema_id,
-            name: s.name,
-            enabled: s.enabled,
-            values,
-            items,
-            blocks: [],
-        }
-    }
-    return {
-        front: sections.filter(s => faceOf(s.schema_id) === 'front').map(toState),
-        back: sections.filter(s => faceOf(s.schema_id) === 'back').map(toState),
-    }
-}
+import { businessService, type Business, type VCard, type Template, type BusinessPermissions } from '../../services/businessApi'
+import { useCapabilities } from '../../hooks/useCapabilities'
+import { apiSectionsToFaces } from '../../services/vcardSectionMapping'
+import { publicCardUrl } from '../../services/publicUrls'
+import PrintArea from '../../components/print/PrintArea'
+import CardPrintSheet from '../../components/print/CardPrintSheet'
 
 function formatDate(value: string | null): string {
     if (!value) return '—'
@@ -44,6 +19,7 @@ function formatDate(value: string | null): string {
 }
 
 export default function BusinessCardsPage() {
+    const { capabilities, can } = useCapabilities()
     const [showTemplates, setShowTemplates] = useState(false)
     const [showQR, setShowQR] = useState(false)
     const [loading, setLoading] = useState(true)
@@ -70,9 +46,16 @@ export default function BusinessCardsPage() {
                     businessService.getBusinessPermissions(),
                 ])
                 if (cancelled) return
-                const bizCards = biz ? myCards : myCards.filter(c => c.type === 'BUSINESS')
+                const bizCards = myCards.filter(c => c.type === 'BUSINESS_CARD')
                 setCards(bizCards)
-                setTemplates(tpl)
+                const tierRank: Record<string, number> = { bronze: 0, silver: 1, gold: 2, platinum: 3 }
+                const rank = (value?: string | null) => tierRank[String(value || '').toLowerCase().replace(/\s+(pro\+?|pro)$/i, '')] ?? 0
+                const businessRank = rank(perms?.plan_level)
+                setTemplates(tpl.filter((template) =>
+                    template.is_business
+                    && (template.kind ?? 'vcard') === 'card'
+                    && (!template.required_membership_level || rank(template.required_membership_level) <= businessRank),
+                ))
                 setPermissions(perms)
                 setActiveCardId(prev => (prev && bizCards.some(c => c.id === prev)) ? prev : (bizCards[0]?.id ?? null))
             } catch {
@@ -87,6 +70,16 @@ export default function BusinessCardsPage() {
 
     const activeCard = cards.find(c => c.id === activeCardId) ?? cards[0]
     const activeFaces = activeCard ? apiSectionsToFaces(activeCard.sections ?? []) : { front: [], back: [] }
+    const cardCapability = capabilities?.capabilities['maxBusinessCards']
+    const cardLimit = cardCapability
+        ? cardCapability.mode === 'unlimited'
+            ? Infinity
+            : cardCapability.mode === 'disabled'
+                ? 0
+                : cardCapability.limit
+        : null
+    const cardLimitLabel = cardLimit === null || cardLimit === Infinity ? 'Unlimited' : String(cardLimit)
+    const atCardLimit = cardLimit !== null && cardLimit !== Infinity && cards.length >= cardLimit
 
     const totals = {
         views: cards.reduce((s, c) => s + (c.views ?? 0), 0),
@@ -116,7 +109,7 @@ export default function BusinessCardsPage() {
                     toast.error('Create your business profile first')
                     return
                 }
-                const claimed = await businessService.claimTemplate(business.id, template.id)
+                const claimed = await businessService.claimTemplate(business.id, template.id, undefined, 'BUSINESS_CARD')
                 if (!claimed) {
                     toast.error('Could not apply this template')
                     return
@@ -131,24 +124,7 @@ export default function BusinessCardsPage() {
         }
     }
 
-    const duplicateActiveCard = async () => {
-        if (!activeCard) return
-        setClaiming(true)
-        try {
-            const copy = await businessService.duplicateCard(activeCard.id)
-            if (!copy) {
-                toast.error('Could not duplicate this card')
-                return
-            }
-            setCards(prev => [copy, ...prev])
-            setActiveCardId(copy.id)
-            toast.success('Card duplicated')
-        } finally {
-            setClaiming(false)
-        }
-    }
-
-    const qrValue = activeCard ? `${window.location.origin}/c/${activeCard.url_slug || activeCard.slug}?src=qr` : ''
+    const qrValue = activeCard ? `${publicCardUrl(activeCard.url_slug || activeCard.slug)}?src=qr` : ''
 
     return (
         <div className="space-y-6 animate-fadeIn">
@@ -159,17 +135,15 @@ export default function BusinessCardsPage() {
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                     <div>
                         <div className="flex items-center gap-2 mb-1">
-                            <span className="text-[10px] text-orange-600">Business Dashboard</span>
+                            <span className="text-xs text-orange-600">Business Dashboard</span>
                             <svg className="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
                             <h1 className="text-sm font-bold text-gray-900 dark:text-white">My Business Cards</h1>
                         </div>
                         <p className="text-xs text-gray-500 dark:text-gray-400">Static 85 × 55 mm identity cards assigned to your business by Admin — design and structure are fixed, you choose the template and customize your content.</p>
-                        <div className="flex items-center gap-3 text-[10px] text-gray-400 mt-1">
-                            <span>{cards.length} allocated</span>
+                        <div className="flex items-center gap-3 text-xs text-gray-400 mt-1">
+                            <span>{cards.length} of {cardLimitLabel} created</span>
                             {permissions && (
                                 <>
-                                    <span>·</span>
-                                    <span>{permissions.remaining.business_cards === null ? 'Unlimited' : `${permissions.remaining.business_cards} remaining`}</span>
                                     <span>·</span>
                                     <span>{permissions.plan_level} {permissions.plan_tier !== 'Normal' ? permissions.plan_tier : ''} plan</span>
                                 </>
@@ -179,10 +153,10 @@ export default function BusinessCardsPage() {
                     </div>
                     <button
                         onClick={() => setShowTemplates(true)}
-                        disabled={claiming}
-                        className="px-3 py-1.5 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600 shrink-0 disabled:opacity-50"
+                        disabled={claiming || atCardLimit}
+                        className="px-3 py-1.5 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600 shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                        Choose a Template
+                        {atCardLimit ? 'Allocation full' : activeCard ? 'Change Template' : 'Choose a Template'}
                     </button>
                 </div>
             </div>
@@ -191,31 +165,31 @@ export default function BusinessCardsPage() {
             <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
                 <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
                     <div className="p-2.5">
-                        <p className="text-[10px] text-gray-400">Total Cards</p>
+                        <p className="text-xs text-gray-400">Total Cards</p>
                         <p className="text-lg font-bold text-gray-900 dark:text-white">{cards.length}</p>
                     </div>
                     <div className="p-2.5">
-                        <p className="text-[10px] text-gray-400">Active</p>
+                        <p className="text-xs text-gray-400">Active</p>
                         <p className="text-lg font-bold text-green-600">{cards.filter(c => c.status === 'active').length}</p>
                     </div>
                     <div className="p-2.5">
-                        <p className="text-[10px] text-gray-400">Needs Update</p>
+                        <p className="text-xs text-gray-400">Needs Update</p>
                         <p className="text-lg font-bold text-amber-600">{cards.filter(c => c.status === 'needs_update').length}</p>
                     </div>
                     <div className="p-2.5">
-                        <p className="text-[10px] text-gray-400">Locked</p>
+                        <p className="text-xs text-gray-400">Locked</p>
                         <p className="text-lg font-bold text-gray-400">{cards.filter(c => c.status === 'locked').length}</p>
                     </div>
                     <div className="p-2.5">
-                        <p className="text-[10px] text-gray-400">Total Views</p>
+                        <p className="text-xs text-gray-400">Total Views</p>
                         <p className="text-lg font-bold text-blue-600">{totals.views.toLocaleString()}</p>
                     </div>
                     <div className="p-2.5">
-                        <p className="text-[10px] text-gray-400">Total Scans</p>
+                        <p className="text-xs text-gray-400">Total Scans</p>
                         <p className="text-lg font-bold text-indigo-600">{totals.scans.toLocaleString()}</p>
                     </div>
                     <div className="p-2.5">
-                        <p className="text-[10px] text-gray-400">Total Shares</p>
+                        <p className="text-xs text-gray-400">Total Shares</p>
                         <p className="text-lg font-bold text-purple-600">{totals.shares.toLocaleString()}</p>
                     </div>
                 </div>
@@ -227,7 +201,8 @@ export default function BusinessCardsPage() {
                     faces={activeFaces}
                     onUseTemplate={() => setShowTemplates(true)}
                     onShowQR={() => setShowQR(true)}
-                    onDuplicate={duplicateActiveCard}
+                    onPrint={() => window.print()}
+                    can={can}
                 />
             )}
 
@@ -238,7 +213,7 @@ export default function BusinessCardsPage() {
                     </div>
                     <p className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">No business cards yet</p>
                     <p className="text-xs text-gray-400 mb-4">{business ? 'Choose a published template to create your first Business Card.' : 'Create your business profile first, then choose a template.'}</p>
-                    <button onClick={() => setShowTemplates(true)} className="px-4 py-2 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600">Choose a Template</button>
+                    <button onClick={() => setShowTemplates(true)} disabled={atCardLimit} className="px-4 py-2 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600 disabled:opacity-50 disabled:cursor-not-allowed">{atCardLimit ? 'Allocation full' : 'Choose a Template'}</button>
                 </div>
             )}
 
@@ -267,8 +242,15 @@ export default function BusinessCardsPage() {
                         <div
                             key={t.id}
                             role="button"
+                            tabIndex={0}
                             onClick={() => selectTemplate(t)}
-                            className={`rounded-2xl overflow-hidden border-2 text-left transition-all cursor-pointer ${
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault()
+                                    selectTemplate(t)
+                                }
+                            }}
+                            className={`rounded-2xl overflow-hidden border-2 text-left transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-orange-500 ${
                                 activeCard?.template_id === t.id ? 'border-orange-500 ring-2 ring-orange-200 dark:ring-orange-500/30' : 'border-gray-200 dark:border-gray-700 hover:border-orange-300'
                             }`}
                         >
@@ -276,12 +258,12 @@ export default function BusinessCardsPage() {
                                 className="w-full aspect-[85/55] flex items-end p-2"
                                 style={{ background: `linear-gradient(135deg, ${t.primary_color ?? '#0F172A'}, ${t.secondary_color ?? '#334155'})` }}
                             >
-                                <span className="text-[8px] font-bold text-white/80 uppercase tracking-wide truncate">{t.category ?? 'Business'}</span>
+                                <span className="text-xs font-bold text-white/80 uppercase tracking-wide truncate">{t.category ?? 'Business'}</span>
                             </div>
                             <div className="p-3 bg-white dark:bg-gray-900">
                                 <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">{t.name}</p>
-                                <p className="text-[11px] text-gray-500">{t.category} · used {t.usage}×</p>
-                                {activeCard?.template_id === t.id && <span className="inline-block mt-1 text-[10px] font-bold text-orange-600">● In use</span>}
+                                <p className="text-xs text-gray-500">{t.category} · used {t.usage}×</p>
+                                {activeCard?.template_id === t.id && <span className="inline-block mt-1 text-xs font-bold text-orange-600">● In use</span>}
                             </div>
                         </div>
                     ))}
@@ -312,6 +294,17 @@ export default function BusinessCardsPage() {
                     Browse templates
                 </button>
             </div>
+
+            <PrintArea>
+                {activeCard && (
+                    <CardPrintSheet
+                        title={activeCard.name || 'Business Card'}
+                        businessName={business?.name}
+                        faces={activeFaces}
+                        qrValue={qrValue}
+                    />
+                )}
+            </PrintArea>
         </div>
     )
 }
@@ -327,9 +320,19 @@ function FlipCard({ faces, widthClass = 'w-[300px] sm:w-[340px]', flipHint = tru
     return (
         <div style={{ perspective: '1200px' }}>
             <div
-                className={`relative ${widthClass} max-w-full aspect-[85/55] cursor-pointer transition-transform duration-700 select-none mx-auto`}
+                role="button"
+                tabIndex={0}
+                aria-label={flipped ? 'Show front of card' : 'Flip card to back'}
+                data-card-preview
+                className={`relative ${widthClass} max-w-full aspect-[85/55] cursor-pointer transition-transform duration-700 select-none mx-auto focus:outline-none focus:ring-2 focus:ring-orange-500`}
                 style={{ transformStyle: 'preserve-3d', transform: flipped ? 'rotateY(180deg)' : 'rotateY(0deg)' }}
                 onClick={() => setFlipped(!flipped)}
+                onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        setFlipped(!flipped)
+                    }
+                }}
                 title="Click to flip"
             >
                 <div className="absolute inset-0 rounded-[10px] overflow-hidden shadow-lg" style={{ backfaceVisibility: 'hidden' }}>
@@ -340,7 +343,7 @@ function FlipCard({ faces, widthClass = 'w-[300px] sm:w-[340px]', flipHint = tru
                 </div>
             </div>
             {flipHint && (
-                <p className="text-center text-[10px] font-medium text-gray-500 dark:text-gray-300 mt-2">
+                <p className="text-center text-xs font-medium text-gray-500 dark:text-gray-300 mt-2">
                     {flipped ? 'Back' : 'Front'} · click the card to flip · 85 × 55 mm
                 </p>
             )}
@@ -350,26 +353,48 @@ function FlipCard({ faces, widthClass = 'w-[300px] sm:w-[340px]', flipHint = tru
 
 /* ── Business Card preview + actions ─────────────────────────────── */
 
-function BusinessCardSection({ card, faces, onUseTemplate, onShowQR, onDuplicate }: {
+function BusinessCardSection({ card, faces, onUseTemplate, onShowQR, onPrint, can }: {
     card: VCard | undefined
     faces: CardFaces
     onUseTemplate: () => void
     onShowQR: () => void
-    onDuplicate: () => void
+    onPrint: () => void
+    can: (key: string) => boolean
 }) {
     const navigate = useNavigate()
     const isActive = card?.status === 'active'
 
+    const share = async () => {
+        if (!card) return
+        const url = publicCardUrl(card.url_slug || card.slug)
+        businessService.trackCardEvent(card.url_slug || card.slug, 'share')
+        if (navigator.share) {
+            try {
+                await navigator.share({ title: card.name || 'Business Card', url })
+                return
+            } catch {
+                /* fall through to copy */
+            }
+        }
+        try {
+            await navigator.clipboard?.writeText(url)
+            toast.success('Card link copied')
+        } catch {
+            toast.error('Could not copy the card link')
+        }
+    }
+
     const actions = [
-        { label: 'Use Template', icon: 'M5 13l4 4L19 7', onClick: onUseTemplate, primary: true },
-        { label: 'Replace Template', icon: 'M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15', onClick: onUseTemplate },
-        { label: 'Share', icon: 'M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z', onClick: () => { if (card) businessService.trackCardEvent(card.url_slug || card.slug, 'share'); navigate('/b/vcards') } },
-        { label: 'Download', icon: 'M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4', onClick: () => toast.success('Business Card downloaded as PNG') },
-        { label: 'Print', icon: 'M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z', onClick: () => toast.success('Print sheet opened') },
-        { label: 'Duplicate', icon: 'M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z', onClick: onDuplicate },
+        { label: 'Customize', icon: 'M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z', onClick: () => card && navigate(`/b/cards/${card.id}/edit`), primary: true },
+        { label: 'Share', icon: 'M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z', onClick: share },
+        { label: 'Print', icon: 'M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z', onClick: onPrint },
         { label: 'QR Code', icon: 'M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h.01M5 20H4m0-4h.01M6 4h.01M8 4h.01M4 8h.01M20 8h.01M20 4h.01M20 12h.01', onClick: onShowQR },
-        { label: 'Customize', icon: 'M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z', onClick: () => card && navigate(`/b/cards/${card.id}/edit`) },
-    ]
+    ].filter((action) => {
+        if (action.label === 'Share') return can('share')
+        if (action.label === 'QR Code') return can('customQrCodes')
+        if (action.label === 'Customize') return can('content')
+        return true
+    })
 
     return (
         <section className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
@@ -392,6 +417,9 @@ function BusinessCardSection({ card, faces, onUseTemplate, onShowQR, onDuplicate
                 </div>
                 <p className="text-center text-xs text-gray-500 dark:text-gray-400 mt-3">
                     Using template: <span className="font-semibold text-gray-900 dark:text-white">{card?.name ?? 'Business Card'}</span> · Assigned by Admin
+                    <button onClick={onUseTemplate} className="ml-2 font-semibold text-orange-600 hover:text-orange-700 dark:text-orange-400">
+                        Change
+                    </button>
                 </p>
             </div>
 

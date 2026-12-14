@@ -247,11 +247,11 @@ export default function BusinessCustomerDetailPage() {
                             <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Member since {fmtDate(c.memberSince)}</p>
                         </div>
                         {detail.membership && (
-                            <span className="ml-auto px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 text-[10px] font-semibold capitalize">{detail.membership.status}</span>
+                            <span className="ml-auto px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 text-xs font-semibold capitalize">{detail.membership.status}</span>
                         )}
                     </div>
                     {detail.membership?.expiresAt && (
-                        <p className="text-[11px] text-gray-400 mt-2">Renews / expires {fmtDate(detail.membership.expiresAt)}</p>
+                        <p className="text-xs text-gray-400 mt-2">Renews / expires {fmtDate(detail.membership.expiresAt)}</p>
                     )}
 
                     <div className="grid grid-cols-2 gap-3 mt-5">
@@ -307,7 +307,7 @@ export default function BusinessCustomerDetailPage() {
                                     <p className="text-sm font-semibold text-gray-900 dark:text-white">{a.title}</p>
                                     {a.description && <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{a.description}</p>}
                                 </div>
-                                <span className="text-[11px] text-gray-400 shrink-0">{fmtDateTime(a.created_at)}</span>
+                                <span className="text-xs text-gray-400 shrink-0">{fmtDateTime(a.created_at)}</span>
                             </div>
                         ))}
                         {detail.activity.length === 0 && <EmptyNote text="No activity yet." />}
@@ -327,7 +327,7 @@ export default function BusinessCustomerDetailPage() {
                                         </svg>
                                     ))}
                                 </div>
-                                <span className="text-[11px] text-gray-400">{fmtDate(r.created_at)}</span>
+                                <span className="text-xs text-gray-400">{fmtDate(r.created_at)}</span>
                             </div>
                             {r.comment && <p className="text-sm text-gray-700 dark:text-gray-200 mt-2">{r.comment}</p>}
                         </div>
@@ -344,7 +344,7 @@ export default function BusinessCustomerDetailPage() {
                 <div className="space-y-3">
                     {/* Add note box */}
                     <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
-                        <label className="block text-[11px] font-medium text-gray-500 dark:text-gray-400 mb-1.5">Add a private note</label>
+                        <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1.5">Add a private note</label>
                         <textarea
                             rows={2}
                             value={noteText}
@@ -412,10 +412,10 @@ function NoteRow({ note, editing, editText, onEditText, onStartEdit, onCancelEdi
                     className={`${inputCls} resize-none`}
                 />
                 <div className="flex items-center justify-end gap-2">
-                    <button onClick={onCancelEdit} className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-[11px] font-medium text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700/40">
+                    <button onClick={onCancelEdit} className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700/40">
                         Cancel
                     </button>
-                    <button onClick={onSaveEdit} className="px-3 py-1.5 rounded-lg bg-orange-500 text-white text-[11px] font-semibold hover:bg-orange-600">
+                    <button onClick={onSaveEdit} className="px-3 py-1.5 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600">
                         Save
                     </button>
                 </div>
@@ -427,7 +427,7 @@ function NoteRow({ note, editing, editText, onEditText, onStartEdit, onCancelEdi
         <div className="group bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
             <p className="text-sm text-gray-700 dark:text-gray-200 whitespace-pre-wrap">{note.note}</p>
             <div className="flex items-center justify-between mt-2">
-                <p className="text-[11px] text-gray-400">
+                <p className="text-xs text-gray-400">
                     {note.author_name ? `${note.author_name} · ` : ''}{fmtDateTime(note.created_at)}
                     {note.updated_at !== note.created_at ? ' · edited' : ''}
                 </p>

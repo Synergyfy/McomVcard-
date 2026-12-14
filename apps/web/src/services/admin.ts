@@ -5,12 +5,180 @@ import type {
   AdminUser, SubscribedUserPlan, CashPayment, AffiliateUser, AffiliateTransaction,
   WithdrawTransaction, Country, Language, TranslationEntry, CouponCode, FrontCMS,
   EmailTemplate, ActivityLog, NewsletterCampaign, FaqItem, AdminBooking,
+  ComingSoonModuleConfig, SubcardAdminItem, DynamicQrCodeItem, MembershipTierConfig,
+  ProgressionRuleConfig, ProgressionMetric, ECardItem, SubcardRelationshipType,
+  ShareableContentItem, ShareableContentType,
 } from '../types'
+
+export type AdminPlanPayload = Omit<Partial<Plan>, 'plan_feature'> & {
+  audience?: 'business' | 'consumer'
+  isPurchasableByConsumer?: boolean
+  displayOrder?: number
+  audienceRules?: Record<string, unknown>
+  plan_feature?: Partial<PlanFeature>
+  [key: string]: unknown
+}
+
+export interface AdminCreateVoucherPayload {
+  vendor_id?: string
+  business_id?: string
+  assigned_to_user_id?: string
+  assigned_child_card_id?: string
+  recipient_email?: string
+  open_claim?: boolean
+  code?: string
+  title: string
+  description?: string
+  value: number
+  currency?: string
+  minimum_spend?: number
+  valid_from?: string
+  expires_at?: string
+  allowed_business_ids?: string[]
+  allowed_product_ids?: string[]
+  allowed_location_ids?: string[]
+  allow_family_subcard?: boolean
+  allow_friend_subcard?: boolean
+}
+
+export interface EngagementOverview {
+  shares: number
+  exchanges: number
+  pending_exchanges: number
+  completed_exchanges: number
+  redemptions: number
+  active_shareable_content: number
+}
+
+export interface EngagementShare {
+  id: string
+  platform: string
+  created_at: string
+  user: { id: string; email: string; name: string } | null
+  card: { id: string; name: string | null; slug: string; type: string } | null
+  referral_code: string | null
+}
+
+export interface EngagementExchange {
+  id: string
+  exchange_code: string
+  channel: string
+  status: string
+  created_at: string
+  expires_at: string
+  completed_at: string | null
+  initiator_user_id: string
+  recipient_user_id: string | null
+  business_id: string | null
+}
+
+export interface EngagementRedemption {
+  id: string
+  created_at: string
+  user_id: string | null
+  business_id: string | null
+  order_amount: number | null
+  note: string | null
+  voucher: { id: string; code: string; title: string; currency: string; value: number; remaining_balance: number } | null
+}
+
+export interface ShareableContentPayload {
+  business_id?: string
+  content_type: ShareableContentType
+  title: string
+  summary?: string
+  media_url?: string
+  target_url?: string
+  active_from?: string | null
+  active_until?: string | null
+  is_active?: boolean
+}
+
+export interface EngagementPage<T> {
+  items: T[]
+  meta: { page: number; limit: number; total: number; totalPages: number }
+}
+
+export interface AdminQrAnalytics {
+  total_qr_codes: number
+  active_qr_codes: number
+  inactive_qr_codes: number
+  total_scans: number
+  by_destination_type: Record<string, { count: number; scans: number }>
+  top_qr_codes: DynamicQrCodeItem[]
+}
+
+export interface AdminIntegrationActivity {
+  summary: {
+    total_webhook_events: number
+    linked_users: number
+    active_entitled_users: number
+    mcom_central_configured: boolean
+  }
+  webhook_events: {
+    event_hash: string
+    event: string
+    platform: string
+    package_id: string | null
+    created_at: string
+  }[]
+  recent_linked_users: {
+    id: string
+    email: string
+    name: string
+    mcom_user_id: string | null
+    mcom_role: string | null
+    mcom_profile_type: string | null
+    membership_level: string | null
+    membership_status: string | null
+    can_access_vcard: boolean
+    last_sync_at: string | null
+  }[]
+}
+
+export interface ConnectedIntegrationItem {
+  key: string
+  name: string
+  status: string
+  linked_users?: number
+  events_processed?: number
+}
+
+export interface MembershipBenefitAdmin {
+  id: string
+  name: string
+  description: string | null
+  benefit_type: string
+  status: string
+  created_at?: string
+  updated_at?: string
+}
+
+export interface VoucherVendorAdmin {
+  id: string
+  name: string
+  description: string | null
+  website: string | null
+  status: string
+  voucher_count?: number
+  created_at?: string
+  updated_at?: string
+}
+
+export interface AdminNotice {
+  id: string
+  title: string
+  message: string
+  audience: 'all' | 'business' | 'consumer'
+  recipients: number
+  sent_by: string | null
+  created_at: string
+}
 
 export const adminService = {
   // Dashboard
-  async getStats(): Promise<AdminStats> {
-    const res = await api.get('/admin/dashboard')
+  async getStats(range?: string): Promise<AdminStats> {
+    const res = await api.get('/admin/dashboard', { params: range ? { range } : undefined })
     return res.data
   },
 
@@ -18,6 +186,33 @@ export const adminService = {
   async getUsers(params?: Record<string, any>): Promise<{ data: User[]; total: number }> {
     const res = await api.get('/admin/users', { params })
     return res.data
+  },
+
+  /**
+   * Consumers only — users holding the Central-issued CUSTOMER role.
+   *
+   * Central Hub is the source of truth for identity, so business, staff and
+   * admin accounts must never appear here even if their local profile is stale.
+   * Pages through the API so the full consumer set is returned (the list view
+   * does its own client-side filtering/pagination).
+   */
+  async getConsumers(): Promise<User[]> {
+    const limit = 100
+    const all: User[] = []
+    let page = 1
+    let totalPages = 1
+
+    do {
+      const res = await api.get('/admin/users', { params: { role: 'CUSTOMER', page, limit } })
+      const payload = res.data as { data?: User[]; meta?: { totalPages?: number } }
+      const batch = payload.data ?? []
+      all.push(...batch)
+      totalPages = payload.meta?.totalPages ?? 1
+      page += 1
+      if (batch.length === 0) break
+    } while (page <= totalPages)
+
+    return all
   },
 
   async getUser(id: string): Promise<User> {
@@ -82,18 +277,23 @@ export const adminService = {
     return res.data
   },
 
-  async createPlan(data: Partial<Plan> & { plan_feature?: Partial<PlanFeature> }): Promise<Plan> {
+  async createPlan(data: AdminPlanPayload): Promise<Plan> {
     const res = await api.post('/admin/plans', data)
     return res.data
   },
 
-  async updatePlan(id: string, data: Partial<Plan> & { plan_feature?: Partial<PlanFeature> }): Promise<Plan> {
+  async updatePlan(id: string, data: AdminPlanPayload): Promise<Plan> {
     const res = await api.patch(`/admin/plans/${id}`, data)
     return res.data
   },
 
   async deletePlan(id: string): Promise<void> {
     await api.delete(`/admin/plans/${id}`)
+  },
+
+  async seedDefaultPlans(): Promise<Plan[]> {
+    const res = await api.get('/admin/plans/seed')
+    return res.data
   },
 
   // Templates
@@ -476,6 +676,346 @@ export const adminService = {
   },
   async clearCache(): Promise<void> {
     await api.post('/admin/system/clear-cache')
+  },
+
+  // Notices & Updates broadcasts
+  async getNotices(): Promise<AdminNotice[]> {
+    const res = await api.get('/admin/notices')
+    return res.data
+  },
+  async sendNotice(data: { title: string; message: string; audience: AdminNotice['audience'] }): Promise<{ id: string; recipients: number; audience: string }> {
+    const res = await api.post('/admin/notices', data)
+    return res.data
+  },
+
+  // ── Coming Soon Modules ──
+  async getComingSoonModules(): Promise<ComingSoonModuleConfig[]> {
+    const res = await api.get('/admin/coming-soon')
+    return res.data
+  },
+  async updateComingSoonModule(
+    key: string,
+    data: Partial<Pick<ComingSoonModuleConfig, 'title' | 'badge_text' | 'custom_message' | 'cta_label' | 'is_visible' | 'target_audiences' | 'sort_order'>>,
+  ): Promise<ComingSoonModuleConfig> {
+    const res = await api.patch(`/admin/coming-soon/${encodeURIComponent(key)}`, data)
+    return res.data
+  },
+
+  // ── Subcards & Unlock Queue ──
+  async getSubcards(params?: { relationship_type?: SubcardRelationshipType; is_locked?: boolean; unlock_status?: string }): Promise<SubcardAdminItem[]> {
+    const res = await api.get('/admin/subcards', { params })
+    return res.data
+  },
+  async getSubcardUnlockRequests(status: 'requested' | 'approved' | 'rejected' | 'none' = 'requested'): Promise<SubcardAdminItem[]> {
+    const res = await api.get('/admin/subcards/unlock-requests', { params: { status } })
+    return res.data
+  },
+  async decideSubcardUnlock(
+    id: string,
+    data: { decision: 'approve' | 'reject'; relationship_type?: SubcardRelationshipType; note?: string },
+  ): Promise<SubcardAdminItem> {
+    const res = await api.post(`/admin/subcards/${id}/unlock-decision`, data)
+    return res.data
+  },
+
+  // ── Dynamic QR Codes ──
+  async getQrCodes(params?: { search?: string; business_id?: string; is_active?: boolean }): Promise<DynamicQrCodeItem[]> {
+    const res = await api.get('/admin/qr-codes', { params })
+    return res.data
+  },
+  async getQrAnalytics(): Promise<AdminQrAnalytics> {
+    const res = await api.get('/admin/qr-codes/analytics')
+    return res.data
+  },
+  async createQrCode(data: {
+    card_id: string
+    business_id?: string
+    title?: string
+    destination_type: 'VCARD' | 'BUSINESS_PROFILE' | 'OFFER' | 'CAMPAIGN'
+    destination: string
+    content_payload?: Record<string, unknown>
+    active_from?: string | null
+    active_until?: string | null
+    schedule_rules?: Record<string, unknown>
+    enable_social_share_on_scan?: boolean
+    share_payload?: Record<string, unknown>
+    max_scans?: number | null
+  }): Promise<DynamicQrCodeItem> {
+    const res = await api.post('/admin/qr-codes', data)
+    return res.data
+  },
+  async updateQrCode(
+    id: string,
+    data: Partial<{
+      business_id: string | null
+      title: string | null
+      destination_type: 'VCARD' | 'BUSINESS_PROFILE' | 'OFFER' | 'CAMPAIGN'
+      destination: string
+      is_active: boolean
+      content_payload: Record<string, unknown>
+      active_from: string | null
+      active_until: string | null
+      schedule_rules: Record<string, unknown>
+      enable_social_share_on_scan: boolean
+      share_payload: Record<string, unknown>
+      max_scans: number | null
+    }>,
+  ): Promise<DynamicQrCodeItem> {
+    const res = await api.patch(`/admin/qr-codes/${id}`, data)
+    return res.data
+  },
+  async deleteQrCode(id: string): Promise<void> {
+    await api.delete(`/admin/qr-codes/${id}`)
+  },
+
+  // ── Memberships, Tiers & Progression Rules ──
+  async getMemberships(params?: Record<string, any>): Promise<{ data: any[]; meta?: { total: number; page: number; limit: number; totalPages: number } }> {
+    const res = await api.get('/admin/memberships', { params })
+    return res.data
+  },
+  async updateMembershipStatus(id: string, status: 'active' | 'cancelled' | 'expired'): Promise<any> {
+    const res = await api.patch(`/admin/memberships/${id}/status`, { status })
+    return res.data
+  },
+  async getMembershipTiers(): Promise<MembershipTierConfig[]> {
+    const res = await api.get('/admin/memberships/tiers')
+    return res.data
+  },
+  async createMembershipTier(data: Partial<MembershipTierConfig> & { name: string }): Promise<MembershipTierConfig> {
+    const res = await api.post('/admin/memberships/tiers', data)
+    return res.data
+  },
+  async updateMembershipTier(id: string, data: Partial<MembershipTierConfig>): Promise<MembershipTierConfig> {
+    const res = await api.patch(`/admin/memberships/tiers/${id}`, data)
+    return res.data
+  },
+  async deleteMembershipTier(id: string): Promise<void> {
+    await api.delete(`/admin/memberships/tiers/${id}`)
+  },
+  async getProgressionRules(): Promise<ProgressionRuleConfig[]> {
+    const res = await api.get('/admin/memberships/progression-rules')
+    return res.data
+  },
+  async createProgressionRule(data: {
+    source_tier_id?: string | null
+    target_tier_id: string
+    metric: ProgressionMetric
+    threshold: number
+    auto_upgrade?: boolean
+    is_active?: boolean
+  }): Promise<ProgressionRuleConfig> {
+    const res = await api.post('/admin/memberships/progression-rules', data)
+    return res.data
+  },
+  async updateProgressionRule(
+    id: string,
+    data: Partial<{
+      source_tier_id: string | null
+      target_tier_id: string
+      metric: ProgressionMetric
+      threshold: number
+      auto_upgrade: boolean
+      is_active: boolean
+    }>,
+  ): Promise<ProgressionRuleConfig> {
+    const res = await api.patch(`/admin/memberships/progression-rules/${id}`, data)
+    return res.data
+  },
+  async deleteProgressionRule(id: string): Promise<void> {
+    await api.delete(`/admin/memberships/progression-rules/${id}`)
+  },
+  async promoteConsumer(userId: string, data: { target_tier_id: string; reason?: string }): Promise<any> {
+    const res = await api.post(`/admin/memberships/users/${userId}/promote`, data)
+    return res.data
+  },
+  async getMembershipBenefits(): Promise<MembershipBenefitAdmin[]> {
+    const res = await api.get('/admin/memberships/benefits')
+    return res.data
+  },
+  async createMembershipBenefit(data: { name: string; description?: string; benefit_type?: string }): Promise<MembershipBenefitAdmin> {
+    const res = await api.post('/admin/memberships/benefits', data)
+    return res.data
+  },
+  async updateMembershipBenefit(id: string, data: Partial<{ name: string; description: string; benefit_type: string }>): Promise<MembershipBenefitAdmin> {
+    const res = await api.patch(`/admin/memberships/benefits/${id}`, data)
+    return res.data
+  },
+  async deleteMembershipBenefit(id: string): Promise<void> {
+    await api.delete(`/admin/memberships/benefits/${id}`)
+  },
+
+  // ── Ecosystem Integrations ──
+  async getIntegrationActivity(limit = 50): Promise<AdminIntegrationActivity> {
+    const res = await api.get('/admin/integrations/activity', { params: { limit } })
+    return res.data
+  },
+  async getConnectedIntegrations(): Promise<{ integrations: ConnectedIntegrationItem[] }> {
+    const res = await api.get('/admin/integrations/connected')
+    return res.data
+  },
+
+  // ── Role Permissions ──
+  async getRolePermissions(id: string): Promise<{ role_id: string; role_name: string; permissions: string[] }> {
+    const res = await api.get(`/admin/roles/${id}/permissions`)
+    return res.data
+  },
+  async updateRolePermissions(id: string, permissions: string[]): Promise<{ role_id: string; role_name: string; permissions: string[] }> {
+    const res = await api.patch(`/admin/roles/${id}/permissions`, { permissions })
+    return res.data
+  },
+
+  // ── Businesses (list, status, featured, delete) ──
+  async getBusinesses(params?: Record<string, any>): Promise<{ data: any[]; meta?: { total: number; page: number; limit: number; totalPages: number } }> {
+    const res = await api.get('/admin/businesses', { params })
+    return res.data
+  },
+  async updateBusinessStatus(id: string, status: 'active' | 'suspended' | 'deactivated' | 'pending'): Promise<{ id: string; status: string }> {
+    const res = await api.patch(`/admin/businesses/${id}/status`, { status })
+    return res.data
+  },
+  async toggleBusinessFeatured(id: string, is_featured: boolean): Promise<{ id: string; is_featured: boolean }> {
+    const res = await api.patch(`/admin/businesses/${id}/featured`, { is_featured })
+    return res.data
+  },
+  async deleteBusiness(id: string): Promise<void> {
+    await api.delete(`/admin/businesses/${id}`)
+  },
+
+  // ── Vouchers & eCards ──
+  async getVouchers(params?: Record<string, any>): Promise<{ data: ECardItem[]; meta?: { total: number; page: number; limit: number; totalPages: number } }> {
+    const res = await api.get('/admin/vouchers', { params })
+    return res.data
+  },
+  async getVoucher(id: string): Promise<ECardItem> {
+    const res = await api.get(`/admin/vouchers/${id}`)
+    return res.data
+  },
+  async createVoucher(data: AdminCreateVoucherPayload): Promise<ECardItem> {
+    const res = await api.post('/admin/vouchers', data)
+    return res.data
+  },
+  async deleteVoucher(id: string): Promise<void> {
+    await api.delete(`/admin/vouchers/${id}`)
+  },
+  async getVoucherVendors(): Promise<VoucherVendorAdmin[]> {
+    const res = await api.get('/admin/vouchers/vendors')
+    return res.data
+  },
+  async createVoucherVendor(data: { name: string; description?: string; website?: string }): Promise<VoucherVendorAdmin> {
+    const res = await api.post('/admin/vouchers/vendors', data)
+    return res.data
+  },
+  async updateVoucherVendor(id: string, data: Partial<{ name: string; description: string; website: string }>): Promise<VoucherVendorAdmin> {
+    const res = await api.patch(`/admin/vouchers/vendors/${id}`, data)
+    return res.data
+  },
+  async deleteVoucherVendor(id: string): Promise<void> {
+    await api.delete(`/admin/vouchers/vendors/${id}`)
+  },
+  async getECards(params?: { status?: string; business_id?: string }): Promise<ECardItem[]> {
+    const res = await api.get('/ecards', { params })
+    return res.data?.data ?? res.data
+  },
+  async createECard(data: AdminCreateVoucherPayload): Promise<ECardItem> {
+    const res = await api.post('/ecards', data)
+    return res.data?.data ?? res.data
+  },
+  async getECardClaimLink(id: string): Promise<{ claim_url: string | null; recipient_email: string | null; status: string } | null> {
+    try {
+      const res = await api.get(`/ecards/${id}/claim-link`)
+      return res.data?.data ?? res.data
+    } catch {
+      return null
+    }
+  },
+  async resendECardClaim(id: string): Promise<{ claim_url: string | null; recipient_email: string } | null> {
+    try {
+      const res = await api.post(`/ecards/${id}/resend-claim`)
+      return res.data?.data ?? res.data
+    } catch {
+      return null
+    }
+  },
+
+  // ── Cards / VCards Admin helpers ──
+  async updateCardStatus(id: string, status: string): Promise<any> {
+    const res = await api.patch(`/admin/cards/${id}/status`, { status })
+    return res.data
+  },
+  async getAdminVcards(params?: Record<string, any>): Promise<any> {
+    const res = await api.get('/admin/vcards', { params })
+    return res.data
+  },
+  async deleteAdminVcard(id: string): Promise<void> {
+    await api.delete(`/admin/vcards/${id}`)
+  },
+
+  // ── Gap-fills for existing Admin controllers ──
+  async createEmailTemplate(data: Partial<EmailTemplate>): Promise<EmailTemplate> {
+    const res = await api.post('/admin/email-templates', data)
+    return res.data
+  },
+  async deleteEmailTemplate(id: string): Promise<void> {
+    await api.delete(`/admin/email-templates/${id}`)
+  },
+  async updateNewsletterCampaign(id: string, data: Partial<NewsletterCampaign>): Promise<NewsletterCampaign> {
+    const res = await api.patch(`/admin/newsletter/${id}`, data)
+    return res.data
+  },
+  async deleteNewsletterCampaign(id: string): Promise<void> {
+    await api.delete(`/admin/newsletter/${id}`)
+  },
+  async createSubscriber(email: string): Promise<Subscriber> {
+    const res = await api.post('/admin/subscribers', { email })
+    return res.data
+  },
+  async unsubscribeSubscriber(id: string): Promise<void> {
+    await api.post(`/admin/subscribers/${id}/unsubscribe`)
+  },
+  async markEnquiryRead(id: string): Promise<Enquiry> {
+    const res = await api.patch(`/admin/enquiries/${id}/mark-read`)
+    return res.data
+  },
+  async reorderFaqs(ids: string[]): Promise<void> {
+    await api.post('/admin/faqs/reorder', { ids })
+  },
+  async deleteActivityLog(id: string): Promise<void> {
+    await api.delete(`/admin/activity-logs/${id}`)
+  },
+
+  // ── Share / Exchange / Redeem control plane ──
+  async getEngagementOverview(): Promise<EngagementOverview> {
+    const res = await api.get('/admin/engagement/overview')
+    return res.data
+  },
+  async getEngagementShares(params?: { page?: number; limit?: number }): Promise<EngagementPage<EngagementShare>> {
+    const res = await api.get('/admin/engagement/shares', { params })
+    return res.data
+  },
+  async getEngagementExchanges(params?: { page?: number; limit?: number }): Promise<EngagementPage<EngagementExchange>> {
+    const res = await api.get('/admin/engagement/exchanges', { params })
+    return res.data
+  },
+  async getEngagementRedemptions(params?: { page?: number; limit?: number }): Promise<EngagementPage<EngagementRedemption>> {
+    const res = await api.get('/admin/engagement/redemptions', { params })
+    return res.data
+  },
+
+  // ── Admin shareable content control plane ──
+  async listShareableContent(params?: { business_id?: string; content_type?: string; include_inactive?: boolean }): Promise<ShareableContentItem[]> {
+    const res = await api.get('/shares/content', { params })
+    return res.data
+  },
+  async createShareableContent(payload: ShareableContentPayload): Promise<ShareableContentItem> {
+    const res = await api.post('/shares/content', payload)
+    return res.data
+  },
+  async updateShareableContent(id: string, payload: Partial<ShareableContentPayload>): Promise<ShareableContentItem> {
+    const res = await api.patch(`/shares/content/${id}`, payload)
+    return res.data
+  },
+  async deleteShareableContent(id: string): Promise<void> {
+    await api.delete(`/shares/content/${id}`)
   },
 }
 

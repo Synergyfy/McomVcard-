@@ -1,7 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common'
+import { Injectable, NotFoundException, Optional } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import { ActivityLog } from './entities/activity-log.entity'
+import { Business } from '../businesses/entities/business.entity'
 import { CacheService } from '../../lib/cache/cache.service'
 
 @Injectable()
@@ -9,6 +10,7 @@ export class ActivityService {
   constructor(
     @InjectRepository(ActivityLog) private activityRepo: Repository<ActivityLog>,
     private readonly cache: CacheService,
+    @Optional() @InjectRepository(Business) private readonly businessesRepo?: Repository<Business>,
   ) {}
 
   async log(businessId: string, type: string, title: string, description?: string, userId?: string, metadata?: Record<string, unknown>) {
@@ -21,6 +23,40 @@ export class ActivityService {
       metadata: metadata ?? null,
     })
     return this.activityRepo.save(entry)
+  }
+
+  async logAdminAction(params: {
+    businessId?: string | null
+    userId?: string | null
+    type: string
+    title: string
+    description?: string | null
+    metadata?: Record<string, unknown> | null
+  }): Promise<ActivityLog | null> {
+    try {
+      let businessId = params.businessId ?? null
+      if (!businessId && this.businessesRepo) {
+        const fallback = await this.businessesRepo.findOne({
+          where: {},
+          order: { createdAt: 'ASC' },
+          select: ['id'],
+        })
+        businessId = fallback?.id ?? null
+      }
+      if (!businessId) return null
+
+      const entry = this.activityRepo.create({
+        businessId,
+        userId: params.userId ?? null,
+        type: params.type,
+        title: params.title,
+        description: params.description ?? null,
+        metadata: params.metadata ?? null,
+      })
+      return await this.activityRepo.save(entry)
+    } catch {
+      return null
+    }
   }
 
   async getFeed(businessId: string, limit = 20, offset = 0) {
@@ -58,9 +94,19 @@ export class ActivityService {
       qb.andWhere('log.business_id = :businessId', { businessId })
     }
 
+    const sortMap: Record<string, string> = {
+      created_at: 'log.createdAt',
+      createdAt: 'log.createdAt',
+      type: 'log.type',
+      title: 'log.title',
+      id: 'log.id',
+    }
+    const sortField = typeof sort === 'string' && Object.prototype.hasOwnProperty.call(sortMap, sort) ? sortMap[sort] : 'log.createdAt'
+    const sortOrder: 'ASC' | 'DESC' = String(order).toUpperCase() === 'ASC' ? 'ASC' : 'DESC'
+
     const total = await qb.getCount()
     const data = await qb
-      .orderBy(`log.${sort}`, order)
+      .orderBy(sortField, sortOrder)
       .skip((page - 1) * limit)
       .take(limit)
       .getMany()

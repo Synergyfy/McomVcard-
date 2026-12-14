@@ -311,8 +311,9 @@ export class MembershipsController {
   // --- Memberships (per-user) ---
 
   @Post('memberships')
+  @Roles('ADMIN')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Create a membership', description: 'Assigns a membership tier to the authenticated user. Per-user scoped — a user manages their own memberships.' })
+  @ApiOperation({ summary: 'Create a membership (Admin only)', description: 'Assigns a membership tier to a user. Restricted to ADMIN.' })
   @ApiBody({ type: CreateMembershipDto, examples: { default: { summary: 'Subscribe to Gold', value: { membership_tier_id: 'd36e1d51-2c53-4b8c-9e6c-4f1b2a3c4d5e', started_at: '2026-08-19T09:00:00.000Z', expires_at: '2027-08-19T09:00:00.000Z' } } } })
   @ApiCreatedResponse({
     description: 'Membership created',
@@ -327,7 +328,7 @@ export class MembershipsController {
   @ApiNotFoundResponse({ description: 'Membership tier not found' })
   @ApiBadRequestResponse({ description: 'Invalid input or tier inactive' })
   async createMembership(@CurrentUser() user: UserResponseDto, @Body() body: CreateMembershipDto) {
-    return this.membershipsService.createMembership(user.id, body)
+    return this.membershipsService.createMembership(body.user_id ?? user.id, body)
   }
 
   @Get('memberships')
@@ -370,8 +371,9 @@ export class MembershipsController {
   }
 
   @Patch('memberships/:id')
+  @Roles('ADMIN')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Update my membership', description: 'Updates a membership owned by the authenticated user (tier, status, start/expiry). Per-user scoped.' })
+  @ApiOperation({ summary: 'Update a membership (Admin only)', description: 'Updates a membership (tier, status, start/expiry). Restricted to ADMIN.' })
   @ApiBody({ type: UpdateMembershipDto, examples: { default: { summary: 'Extend expiry', value: { expires_at: '2028-08-19T09:00:00.000Z' } } } })
   @ApiOkResponse({
     description: 'Membership updated',
@@ -386,12 +388,13 @@ export class MembershipsController {
   @ApiNotFoundResponse({ description: 'Membership not found' })
   @ApiBadRequestResponse({ description: 'Invalid input or tier inactive' })
   async updateMembership(@CurrentUser() user: UserResponseDto, @Param('id', new ParseUUIDPipe()) id: string, @Body() body: UpdateMembershipDto) {
-    return this.membershipsService.updateMembership(user.id, id, body)
+    return this.membershipsService.updateMembership(user.id, id, body, true)
   }
 
   @Delete('memberships/:id')
+  @Roles('ADMIN')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Delete my membership', description: 'Deletes a membership owned by the authenticated user. Per-user scoped.' })
+  @ApiOperation({ summary: 'Delete a membership (Admin only)', description: 'Deletes a membership. Restricted to ADMIN.' })
   @ApiOkResponse({
     description: 'Membership deleted',
     schema: {
@@ -404,6 +407,6 @@ export class MembershipsController {
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
   @ApiNotFoundResponse({ description: 'Membership not found' })
   async removeMembership(@CurrentUser() user: UserResponseDto, @Param('id', new ParseUUIDPipe()) id: string) {
-    return this.membershipsService.removeMembership(user.id, id)
+    return this.membershipsService.removeMembership(user.id, id, true)
   }
 }

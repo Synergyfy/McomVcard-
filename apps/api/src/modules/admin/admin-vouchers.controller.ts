@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Optional,
   Post,
   Patch,
   Delete,
@@ -9,6 +10,7 @@ import {
   Query,
   ParseUUIDPipe,
   UseGuards,
+  BadRequestException,
   NotFoundException,
 } from '@nestjs/common'
 import {
@@ -27,14 +29,19 @@ import {
   ApiParam,
 } from '@nestjs/swagger'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Repository } from 'typeorm'
+import * as crypto from 'crypto'
+import { DataSource, Repository } from 'typeorm'
 import { IsOptional, IsString, MaxLength } from 'class-validator'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
 import { RolesGuard } from '../roles/guards/roles.guard'
 import { Roles } from '../roles/decorators/roles.decorator'
+import { CurrentUser } from '../auth/current-user.decorator'
+import { UserResponseDto } from '../../lib/utils/dto/user-response.dto'
 import { VoucherVendor } from '../vouchers/entities/voucher-vendor.entity'
 import { Voucher } from '../vouchers/entities/voucher.entity'
 import { VoucherTransaction } from '../vouchers/entities/voucher-transaction.entity'
+import { CreateVoucherDto } from '../vouchers/dto/voucher.dto'
+import { ActivityService } from '../activity/activity.service'
 import { ApiResponse } from '../../lib/utils/api-response'
 import { AdminPaginatedQueryDto } from './dto/admin-paginated-query.dto'
 
@@ -94,6 +101,10 @@ export class AdminVouchersController {
     private readonly voucherRepo: Repository<Voucher>,
     @InjectRepository(VoucherTransaction)
     private readonly voucherTxRepo: Repository<VoucherTransaction>,
+    @Optional()
+    private readonly activityService?: ActivityService,
+    @Optional()
+    private readonly dataSource?: DataSource,
   ) {}
 
 
@@ -226,6 +237,98 @@ export class AdminVouchersController {
   }
 
 
+  @Post()
+  @ApiOperation({ summary: 'Create a configurable eCard / voucher (Admin)' })
+  @ApiBody({ type: CreateVoucherDto })
+  @ApiCreatedResponse({ description: 'eCard created' })
+  async createVoucher(@CurrentUser() admin: UserResponseDto, @Body() body: CreateVoucherDto) {
+    let vendorId = body.vendor_id
+    if (vendorId) {
+      const vendor = await this.vendorRepo.findOne({ where: { id: vendorId } })
+      if (!vendor) throw new NotFoundException('Vendor not found')
+    } else {
+      let vendor = await this.vendorRepo.findOne({ where: { name: 'MCOM eCard' } })
+      if (!vendor) {
+        vendor = await this.vendorRepo.save(
+          this.vendorRepo.create({ name: 'MCOM eCard', description: 'Platform eCard issuer', status: 'active' }),
+        )
+      }
+      vendorId = vendor.id
+    }
+
+    const code = body.code?.trim().toUpperCase() || `ECARD-${crypto.randomBytes(5).toString('hex').toUpperCase()}`
+    const existing = await this.voucherRepo.findOne({ where: { code } })
+    if (existing) throw new BadRequestException('A voucher/eCard with this code already exists')
+
+    const validFrom = body.valid_from ? new Date(body.valid_from) : null
+    const expiresAt = body.expires_at ? new Date(body.expires_at) : null
+    if (validFrom && expiresAt && expiresAt <= validFrom) {
+      throw new BadRequestException('expires_at must be after valid_from')
+    }
+
+    const preAssigned = Boolean(body.assigned_to_user_id)
+    const createEntity = this.voucherRepo.create({
+      vendorId,
+      businessId: body.business_id ?? null,
+      issuerUserId: admin?.id ?? null,
+      assignedChildCardId: body.assigned_child_card_id ?? null,
+      code,
+      title: body.title,
+      description: body.description ?? null,
+      value: body.value,
+      remainingBalance: body.value,
+      minimumSpend: body.minimum_spend ?? 0,
+      validFrom,
+      allowedBusinessIds: body.allowed_business_ids ?? [],
+      allowedProductIds: body.allowed_product_ids ?? [],
+      allowedLocationIds: body.allowed_location_ids ?? [],
+      allowFamilySubcard: body.allow_family_subcard ?? true,
+      allowFriendSubcard: body.allow_friend_subcard ?? true,
+      currency: body.currency ?? 'GBP',
+      expiresAt,
+      status: preAssigned ? 'ASSIGNED' : 'AVAILABLE',
+      assignedToUserId: body.assigned_to_user_id ?? null,
+      assignedAt: preAssigned ? new Date() : null,
+    })
+
+    const saved = this.dataSource
+      ? await this.dataSource.transaction(async (manager) => {
+          const v = await manager.save(createEntity)
+          await manager.save(
+            this.voucherTxRepo.create({
+              voucherId: v.id,
+              type: 'CREATED',
+              userId: admin?.id ?? null,
+              businessId: v.businessId,
+              note: 'Created by admin',
+            }),
+          )
+          if (preAssigned) {
+            await manager.save(
+              this.voucherTxRepo.create({
+                voucherId: v.id,
+                type: 'ASSIGNED',
+                userId: body.assigned_to_user_id ?? null,
+                businessId: v.businessId,
+                note: 'Assigned on admin creation',
+              }),
+            )
+          }
+          return v
+        })
+      : await this.voucherRepo.save(createEntity)
+
+    await this.activityService?.logAdminAction({
+      userId: admin?.id ?? null,
+      businessId: saved.businessId,
+      type: 'voucher',
+      title: `Created eCard "${saved.title}" (${saved.code})`,
+      metadata: { voucherId: saved.id, value: saved.value },
+    })
+
+    return ApiResponse.success(saved, 'eCard created', 201)
+  }
+
   @Get()
   @ApiOperation({
     summary: 'List all vouchers (admin)',
@@ -238,6 +341,7 @@ export class AdminVouchersController {
     const { page = 1, limit = 20, search, status, sort = 'created_at', order = 'DESC' } = query
     const sortMap: Record<string, string> = { created_at: 'v.createdAt', updated_at: 'v.updatedAt', code: 'v.code', title: 'v.title', id: 'v.id', status: 'v.status', expires_at: 'v.expiresAt' }
     const sortField = sortMap[sort] || 'v.createdAt'
+    const sortOrder: 'ASC' | 'DESC' = String(order).toUpperCase() === 'ASC' ? 'ASC' : 'DESC'
 
     const qb = this.voucherRepo.createQueryBuilder('v')
       .leftJoinAndSelect('v.vendor', 'vendor')
@@ -256,7 +360,7 @@ export class AdminVouchersController {
     const total = await qb.getCount()
 
     const vouchers = await qb
-      .orderBy(sortField, order as 'ASC' | 'DESC')
+      .orderBy(sortField, sortOrder)
       .skip((page - 1) * limit)
       .take(limit)
       .getMany()
@@ -264,6 +368,9 @@ export class AdminVouchersController {
     const data = vouchers.map((v) => ({
       id: v.id,
       vendor_id: v.vendorId,
+      business_id: v.businessId ?? null,
+      issuer_user_id: v.issuerUserId ?? null,
+      assigned_child_card_id: v.assignedChildCardId ?? null,
       vendor: v.vendor ? {
         id: v.vendor.id,
         name: v.vendor.name,
@@ -273,6 +380,14 @@ export class AdminVouchersController {
       title: v.title,
       description: v.description,
       value: v.value,
+      remaining_balance: v.remainingBalance !== null && v.remainingBalance !== undefined ? v.remainingBalance : v.value,
+      minimum_spend: v.minimumSpend ?? 0,
+      valid_from: v.validFrom ?? null,
+      allowed_business_ids: v.allowedBusinessIds ?? [],
+      allowed_product_ids: v.allowedProductIds ?? [],
+      allowed_location_ids: v.allowedLocationIds ?? [],
+      allow_family_subcard: v.allowFamilySubcard !== false,
+      allow_friend_subcard: v.allowFriendSubcard !== false,
       currency: v.currency,
       status: v.status,
       expires_at: v.expiresAt,
@@ -338,6 +453,16 @@ export class AdminVouchersController {
       title: voucher.title,
       description: voucher.description,
       value: voucher.value,
+      remaining_balance: voucher.remainingBalance !== null && voucher.remainingBalance !== undefined ? voucher.remainingBalance : voucher.value,
+      minimum_spend: voucher.minimumSpend ?? 0,
+      valid_from: voucher.validFrom ?? null,
+      business_id: voucher.businessId ?? null,
+      assigned_child_card_id: voucher.assignedChildCardId ?? null,
+      allowed_business_ids: voucher.allowedBusinessIds ?? [],
+      allowed_product_ids: voucher.allowedProductIds ?? [],
+      allowed_location_ids: voucher.allowedLocationIds ?? [],
+      allow_family_subcard: voucher.allowFamilySubcard !== false,
+      allow_friend_subcard: voucher.allowFriendSubcard !== false,
       currency: voucher.currency,
       status: voucher.status,
       expires_at: voucher.expiresAt,

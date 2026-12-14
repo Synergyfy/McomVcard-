@@ -96,7 +96,7 @@ export default function ConsumerReferralsPage() {
                 title="We will email this person an invitation to join MCOM VCard"
                 aria-describedby="referral-email-help"
                 className="w-full px-4 py-2.5 rounded-lg text-sm text-gray-900 bg-white/90 focus:outline-none focus:ring-2 focus:ring-white/50" />
-              <p id="referral-email-help" className="mt-1 text-[11px] text-orange-100">We only use this address to send the invitation.</p>
+              <p id="referral-email-help" className="mt-1 text-xs text-orange-100">We only use this address to send the invitation.</p>
             </div>
             <button type="submit" disabled={inviting} className="px-5 py-2.5 bg-white text-orange-600 text-sm font-semibold rounded-lg hover:bg-orange-50 transition-colors shrink-0 disabled:opacity-60">
               {inviting ? 'Sending…' : 'Send Invite'}
@@ -144,7 +144,7 @@ export default function ConsumerReferralsPage() {
       <div className="mt-6 bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-6">
         <h2 className="text-base font-semibold text-gray-900 dark:text-white mb-3">Share Your Referral Link</h2>
         <div className="flex gap-2">
-          <input type="text" readOnly value={referralLink} className="flex-1 px-4 py-2.5 rounded-lg border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-sm text-gray-500 dark:text-gray-400" />
+          <input type="text" readOnly aria-label="Referral link" value={referralLink} className="flex-1 px-4 py-2.5 rounded-lg border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-sm text-gray-500 dark:text-gray-400" />
           <button onClick={() => navigator.clipboard?.writeText(referralLink)} className="px-4 py-2.5 bg-orange-500 text-white text-sm font-semibold rounded-lg hover:bg-orange-600 transition-colors">
             Copy
           </button>

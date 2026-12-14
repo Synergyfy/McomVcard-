@@ -13,6 +13,7 @@ import { CreateAvailabilityDto } from './dto/create-availability.dto'
 import { UpdateAvailabilityDto } from './dto/update-availability.dto'
 import { CreateBookingRuleDto } from './dto/create-booking-rule.dto'
 import { UpdateBookingRuleDto } from './dto/update-booking-rule.dto'
+import { PublicCreateAppointmentDto } from './dto/public-booking.dto'
 import { ApiResponse } from '../../lib/utils/api-response'
 import { AppointmentResponseDto, AvailabilityResponseDto, BookingRuleResponseDto } from './dto/appointment-response.dto'
 
@@ -223,6 +224,116 @@ export class AppointmentsService {
     return ApiResponse.success(sortedResults.map(AvailabilityResponseDto.fromEntity), 'Availability bulk upserted', 200)
   }
 
+  // --- Public booking ---
+
+  /* Everything the public card needs to render the booking widget. */
+  async getPublicBookingConfig(businessId: string) {
+    const business = await this.businessesService.findOne(businessId)
+    const rule = await this.bookingRulesRepo.findOne({ where: { businessId } })
+    const config = rule ?? (DEFAULT_RULE as BookingRule)
+    const availability = await this.resolveAvailability(businessId)
+    const services = ((await this.servicesService.list(businessId)).data ?? []) as Array<{ status?: string }>
+
+    return ApiResponse.success(
+      {
+        business: {
+          id: business.id,
+          name: business.name,
+          slug: business.slug,
+          email: business.email ?? null,
+          phone: business.phone ?? null,
+          website: business.website ?? null,
+        },
+        enabled: config.enabled,
+        default_duration: config.defaultDuration,
+        buffer: config.buffer,
+        lead_time_hours: config.leadTimeHours,
+        advance_window_days: config.advanceWindowDays,
+        require_payment: config.requirePayment,
+        confirmation_message: config.confirmationMessage,
+        cancellation_policy: config.cancellationPolicy,
+        availability: availability.map((slot) => ({
+          day_of_week: slot.dayOfWeek,
+          start_time: this.toTime(slot.startTime),
+          end_time: this.toTime(slot.endTime),
+          is_closed: slot.isClosed,
+        })),
+        services: services.filter((service) => service.status !== 'inactive'),
+      },
+      'Booking configuration retrieved',
+      200,
+    )
+  }
+
+  /* Bookable start times for one date, already filtered by availability,
+     lead time, advance window and existing appointments. */
+  async getPublicSlots(businessId: string, date: string, serviceId?: string) {
+    const rule = await this.bookingRulesRepo.findOne({ where: { businessId } })
+    const config = rule ?? (DEFAULT_RULE as BookingRule)
+
+    await this.businessesService.findOne(businessId)
+
+    if (!config.enabled) {
+      return ApiResponse.success({ date, duration: config.defaultDuration, slots: [], enabled: false }, 'Slots retrieved', 200)
+    }
+
+    let duration = config.defaultDuration
+
+    if (serviceId) {
+      const service = await this.servicesService.findOne(serviceId)
+      if (service.businessId !== businessId) throw new BadRequestException('Service does not belong to this business')
+      duration = service.duration ?? duration
+    }
+
+    const slots = await this.computeSlots(businessId, date, duration, config)
+
+    return ApiResponse.success(
+      { date, duration, slots, enabled: true, lead_time_hours: config.leadTimeHours, advance_window_days: config.advanceWindowDays },
+      'Slots retrieved',
+      200,
+    )
+  }
+
+  /* Anonymous booking from the public card. Payment state is forced false. */
+  async bookPublic(businessId: string, dto: PublicCreateAppointmentDto) {
+    return this.book(businessId, { ...dto, is_paid: false })
+  }
+
+  /* Customer self-service: cancel or reschedule a booking matched by email. */
+  async cancelForCustomer(id: string, email: string) {
+    const appointment = await this.findCustomerAppointment(id, email)
+
+    if (appointment.status === 'cancelled') throw new BadRequestException('Appointment is already cancelled')
+    if (appointment.status === 'completed') throw new BadRequestException('Completed appointments cannot be cancelled')
+
+    await this.appointmentsRepo.update({ id }, { status: 'cancelled' })
+
+    return ApiResponse.success(AppointmentResponseDto.fromEntity(await this.findOne(id)), 'Appointment cancelled', 200)
+  }
+
+  async rescheduleForCustomer(id: string, email: string, dto: RescheduleAppointmentDto) {
+    const appointment = await this.findCustomerAppointment(id, email)
+
+    if (appointment.status === 'cancelled') throw new BadRequestException('Cancelled appointments cannot be rescheduled')
+    if (appointment.status === 'completed') throw new BadRequestException('Completed appointments cannot be rescheduled')
+
+    await this.applyReschedule(appointment, dto)
+    /* A customer-initiated change goes back to the business for approval. */
+    await this.appointmentsRepo.update({ id }, { status: 'pending' })
+
+    return ApiResponse.success(AppointmentResponseDto.fromEntity(await this.findOne(id)), 'Appointment reschedule requested', 200)
+  }
+
+  private async findCustomerAppointment(id: string, email: string) {
+    const appointment = await this.findOne(id)
+
+    if (appointment.customerEmail.trim().toLowerCase() !== email.trim().toLowerCase()) {
+      throw new NotFoundException('Appointment not found')
+    }
+
+    return appointment
+  }
+
   // --- Appointments ---
 
   // Public booking: any authenticated user can request an appointment at a business.
@@ -334,6 +445,14 @@ export class AppointmentsService {
 
     if (appointment.status === 'cancelled') throw new BadRequestException('Cancelled appointments cannot be rescheduled')
 
+    await this.applyReschedule(appointment, dto)
+
+    const updated = await this.findOne(id)
+
+    return ApiResponse.success(AppointmentResponseDto.fromEntity(updated), 'Appointment rescheduled', 200)
+  }
+
+  private async applyReschedule(appointment: Appointment, dto: RescheduleAppointmentDto) {
     const rule = await this.bookingRulesRepo.findOne({ where: { businessId: appointment.businessId } })
     const config = rule ? rule : (DEFAULT_RULE as BookingRule)
 
@@ -344,13 +463,12 @@ export class AppointmentsService {
 
     this.assertWithinBookingWindow(dto.date, dto.start_time, config)
     await this.assertWithinAvailability(appointment.businessId, dto.date, startMinutes, endMinutes)
-    await this.assertNoConflict(appointment.businessId, dto.date, startMinutes, endMinutes, config.buffer, id)
+    await this.assertNoConflict(appointment.businessId, dto.date, startMinutes, endMinutes, config.buffer, appointment.id)
 
-    await this.appointmentsRepo.update({ id }, { date: dto.date, startTime: dto.start_time, endTime: this.fromMinutes(endMinutes) })
-
-    const updated = await this.findOne(id)
-
-    return ApiResponse.success(AppointmentResponseDto.fromEntity(updated), 'Appointment rescheduled', 200)
+    await this.appointmentsRepo.update(
+      { id: appointment.id },
+      { date: dto.date, startTime: dto.start_time, endTime: this.fromMinutes(endMinutes) },
+    )
   }
 
   async remove(id: string, ownerId: string) {
@@ -361,6 +479,81 @@ export class AppointmentsService {
     await this.appointmentsRepo.delete({ id })
 
     return ApiResponse.message('Appointment deleted', 200)
+  }
+
+  // --- Public booking helpers ---
+
+  /* Availability lives in its own table, but a business that has not opened
+     the booking setup yet should still be able to use its published business
+     hours as the weekly schedule. */
+  private async resolveAvailability(businessId: string) {
+    const rows = await this.availabilityRepo.find({
+      where: { businessId },
+      order: { dayOfWeek: 'ASC', startTime: 'ASC' },
+    })
+
+    if (rows.length > 0) {
+      return rows.map((row) => ({
+        dayOfWeek: row.dayOfWeek,
+        startTime: row.startTime,
+        endTime: row.endTime,
+        isClosed: row.isClosed,
+      }))
+    }
+
+    const business = await this.businessesService.findOne(businessId)
+
+    return (business.hours ?? []).map((hour) => ({
+      dayOfWeek: hour.dayOfWeek,
+      startTime: hour.opensAt ?? '09:00',
+      endTime: hour.closesAt ?? '17:00',
+      isClosed: hour.isClosed || !hour.opensAt || !hour.closesAt,
+    }))
+  }
+
+  private async computeSlots(businessId: string, date: string, duration: number, config: BookingRule): Promise<string[]> {
+    const now = new Date()
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+    const target = new Date(`${date}T00:00:00`)
+    const latest = new Date(now.getFullYear(), now.getMonth(), now.getDate() + config.advanceWindowDays)
+
+    if (Number.isNaN(target.getTime()) || target < today || target > latest) return []
+
+    const earliest = new Date(now.getTime() + config.leadTimeHours * 60 * 60 * 1000)
+    const dayOfWeek = new Date(`${date}T00:00:00Z`).getUTCDay()
+    const availability = await this.resolveAvailability(businessId)
+    const openSlots = availability.filter((slot) => slot.dayOfWeek === dayOfWeek && !slot.isClosed)
+
+    if (openSlots.length === 0) return []
+
+    const existing = await this.appointmentsRepo.find({ where: { businessId, date } })
+    const starts = new Set<number>()
+    const step = 30
+
+    for (const slot of openSlots) {
+      const slotStart = this.toMinutes(slot.startTime)
+      const slotEnd = this.toMinutes(slot.endTime)
+
+      for (let start = slotStart; start + duration <= slotEnd; start += step) {
+        const end = start + duration
+        const startsAt = this.parseDateTime(date, this.fromMinutes(start))
+
+        if (startsAt.getTime() < earliest.getTime()) continue
+
+        const overlaps = existing.some((appointment) => {
+          if (appointment.status === 'cancelled') return false
+          return start - config.buffer < this.toMinutes(appointment.endTime) && end + config.buffer > this.toMinutes(appointment.startTime)
+        })
+
+        if (!overlaps) starts.add(start)
+      }
+    }
+
+    return [...starts].sort((a, b) => a - b).map((value) => this.fromMinutes(value))
+  }
+
+  private toTime(value: string): string {
+    return value.slice(0, 5)
   }
 
   // --- Booking engine helpers ---

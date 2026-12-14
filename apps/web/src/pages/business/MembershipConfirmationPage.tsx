@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
-import { loadMembershipPricing, type PlanTier } from '../../services/membershipPricingStore'
+import { usePublicBusinessPlans, type PlanTier } from '../../components/public/PricingCards'
 import { getRuleValue } from '../../services/membershipEnforcement'
 import { businessService, type Business, type Membership, type Season, type Template } from '../../services/businessApi'
 
@@ -39,7 +39,7 @@ export default function MembershipConfirmationPage() {
     return () => { cancelled = true }
   }, [])
 
-  const state = loadMembershipPricing()
+  const { state } = usePublicBusinessPlans()
   const planLevel = resolveLevel(membership)
   const tier = resolveTier(membership)
   const plan = state.plans.find((p) => p.id === planLevel)
@@ -65,8 +65,8 @@ export default function MembershipConfirmationPage() {
       </div>
       <div className="rounded-2xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 shadow-sm p-5">
         <h2 className="text-base font-bold text-gray-900 dark:text-white">Membership confirmed</h2>
-        <p className="text-[11px] text-gray-400 mt-0.5 mb-4">{planLevel} · {tier} tier — everything below is included with your membership.</p>
-        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3">{summary.map((s) => <div key={s.label} className="rounded-xl bg-gray-50 dark:bg-gray-700/40 border border-gray-100 dark:border-gray-700 px-3.5 py-3"><dt className="text-[10px] uppercase tracking-wider text-gray-400 font-bold">{s.label}</dt><dd className="mt-1 text-sm font-bold text-gray-900 dark:text-white">{s.value}</dd></div>)}</dl>
+        <p className="text-xs text-gray-400 mt-0.5 mb-4">{planLevel} · {tier} tier — everything below is included with your membership.</p>
+        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3">{summary.map((s) => <div key={s.label} className="rounded-xl bg-gray-50 dark:bg-gray-700/40 border border-gray-100 dark:border-gray-700 px-3.5 py-3"><dt className="text-xs uppercase tracking-wider text-gray-400 font-bold">{s.label}</dt><dd className="mt-1 text-sm font-bold text-gray-900 dark:text-white">{s.value}</dd></div>)}</dl>
       </div>
       <div className="rounded-2xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 shadow-sm p-5">
         <h3 className="text-sm font-bold text-gray-900 dark:text-white">Available features</h3>

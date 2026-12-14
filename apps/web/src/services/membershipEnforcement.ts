@@ -1,4 +1,4 @@
-import { loadMembershipPricing, defaultMembershipPricing, PLAN_LEVELS, type MembershipPricingState, type PlanLevel, type PlanRule, type PlanTier, type RuleScope } from './membershipPricingStore'
+import { PLAN_LEVELS, type MembershipPricingState, type PlanLevel, type PlanRule, type PlanTier, type RuleScope } from '../types/business'
 import { resourceUsage } from './membershipResources'
 
 /* ------------------------------------------------------------------ */
@@ -72,11 +72,6 @@ export function rulesForContext(state: MembershipPricingState, planLevel: PlanLe
   return plan.rules.filter(r => ruleApplies(r.scope, ctx))
 }
 
-/** Load pricing state once (memoized) for hooks/renders. */
-export function useMembershipState() {
-  return loadMembershipPricing()
-}
-
 /** Live usage for a resource label (from the pages/features it controls). */
 export function getResourceUsage(label: string): { used: number; unit?: string; display?: string } | null {
   return resourceUsage(label)
@@ -115,11 +110,8 @@ export function parseQrScanRules(value: string | undefined): QrScanRuleOption[] 
 
 /**
  * Scan-rule options available to a business for its plan + tier.
- * Falls back to the default plan configuration when the rule has not
- * been persisted (older localStorage states won't include it yet).
  */
 export function getQrScanRules(state: MembershipPricingState, planLevel: PlanLevel, tier: PlanTier = 'Normal'): QrScanRuleOption[] {
   const value = getRuleValue(state, planLevel, 'QR scan rules', tier)
-  if (value !== undefined) return parseQrScanRules(value)
-  return parseQrScanRules(getRuleValue(defaultMembershipPricing(), planLevel, 'QR scan rules', tier))
+  return parseQrScanRules(value)
 }

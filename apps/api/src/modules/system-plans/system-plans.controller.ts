@@ -1,9 +1,10 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, UseGuards } from '@nestjs/common'
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common'
 import { ApiTags, ApiOperation, ApiResponse as SwaggerApiResponse, ApiBearerAuth, ApiParam, ApiBody } from '@nestjs/swagger'
 import { SystemApiKeyGuard } from './system-api-key.guard'
 import { SystemPlansService } from './system-plans.service'
 import { CreateSystemPlanDto, UpdateSystemPlanDto, SystemPlanResponseDto } from './dto/system-plan.dto'
 import { ApiResponse } from '../../lib/utils/api-response'
+import { PLAN_CAPABILITY_SCHEMA } from '../plans/plan-capability-schema'
 
 export interface PlanSchemaField {
   key: string
@@ -22,20 +23,26 @@ export interface PlanSchema {
  * Solutions renders quota/flag forms from this schema when creating or editing
  * plans for this platform. `unlimited` marks numeric quotas that support the
  * "Unlimited" (=-1) toggle.
+ *
+ * The field catalogue is shared with the internal admin plan builder so both
+ * surfaces configure exactly the same business-dashboard modules and limits.
  */
 export const VCARD_PLAN_SCHEMA: PlanSchema = {
-  quotas: [
-    { key: 'maxVCards', label: 'Max VCards', type: 'number', unlimited: true },
-    { key: 'maxConsumerVCards', label: 'Max Consumer VCards', type: 'number', unlimited: true },
-    { key: 'maxTeamMembers', label: 'Max Team Members', type: 'number', unlimited: true },
-  ],
-  featureFlags: [
-    { key: 'allowNfc', label: 'Allow NFC', type: 'boolean' },
-    { key: 'customDomains', label: 'Custom Domains', type: 'boolean' },
-    { key: 'customQrCodes', label: 'Custom QR Codes', type: 'boolean' },
-    { key: 'advancedAnalytics', label: 'Advanced Analytics', type: 'boolean' },
-    { key: 'dedicatedSupport', label: 'Dedicated Support', type: 'boolean' },
-  ],
+  quotas: PLAN_CAPABILITY_SCHEMA.quotas
+    .filter((f: { audience?: string }) => f.audience !== 'consumer')
+    .map(({ key, label, unlimited }) => ({
+      key,
+      label,
+      type: 'number',
+      unlimited,
+    })),
+  featureFlags: PLAN_CAPABILITY_SCHEMA.featureFlags
+    .filter((f: { audience?: string }) => f.audience !== 'consumer')
+    .map(({ key, label }) => ({
+      key,
+      label,
+      type: 'boolean',
+    })),
 }
 
 /**
@@ -95,7 +102,7 @@ export class SystemPlansController {
   @SwaggerApiResponse({ status: 200, type: SystemPlanResponseDto })
   @SwaggerApiResponse({ status: 401, description: 'Invalid or missing API key' })
   @SwaggerApiResponse({ status: 404, description: 'Plan not found' })
-  async findOne(@Param('id') id: string) {
+  async findOne(@Param('id', new ParseUUIDPipe()) id: string) {
     return this.toResponse(await this.systemPlansService.findOne(id))
   }
 
@@ -106,7 +113,7 @@ export class SystemPlansController {
   @SwaggerApiResponse({ status: 200, type: SystemPlanResponseDto })
   @SwaggerApiResponse({ status: 401, description: 'Invalid or missing API key' })
   @SwaggerApiResponse({ status: 404, description: 'Plan not found' })
-  async update(@Param('id') id: string, @Body() dto: UpdateSystemPlanDto) {
+  async update(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: UpdateSystemPlanDto) {
     return this.toResponse(await this.systemPlansService.update(id, dto))
   }
 
@@ -116,7 +123,7 @@ export class SystemPlansController {
   @SwaggerApiResponse({ status: 200, description: 'Plan deleted' })
   @SwaggerApiResponse({ status: 401, description: 'Invalid or missing API key' })
   @SwaggerApiResponse({ status: 404, description: 'Plan not found' })
-  async remove(@Param('id') id: string) {
+  async remove(@Param('id', new ParseUUIDPipe()) id: string) {
     await this.systemPlansService.remove(id)
     return ApiResponse.message('Plan deleted')
   }

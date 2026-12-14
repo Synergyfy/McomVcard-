@@ -24,6 +24,12 @@ export class MembershipTierResponseDto {
   @ApiProperty({ example: 'active' })
   status!: string
 
+  @ApiProperty({ example: 5 })
+  family_card_limit!: number
+
+  @ApiProperty({ example: 5 })
+  friend_card_limit!: number
+
   @ApiPropertyOptional({ example: [{ id: 'd36e1d51-2c53-4b8c-9e6c-4f1b2a3c4d5e', name: 'Free delivery' }], type: 'array' })
   benefits!: Pick<Benefit, 'id' | 'name'>[]
 
@@ -43,6 +49,8 @@ export class MembershipTierResponseDto {
     dto.discount_value = tier.discountValue
     dto.sort_order = tier.sortOrder
     dto.status = tier.status
+    dto.family_card_limit = tier.familyCardLimit ?? 0
+    dto.friend_card_limit = tier.friendCardLimit ?? 0
     dto.benefits = (tier.benefits ?? []).map((mb) => ({ id: mb.benefit.id, name: mb.benefit.name }))
     dto.created_at = tier.createdAt
     dto.updated_at = tier.updatedAt

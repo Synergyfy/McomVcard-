@@ -68,8 +68,6 @@ export default function PlanListPage() {
       variants: plan.variants.map((variant) => ({
         key: variant.key,
         price: variant.price,
-        setupFee: variant.setupFee,
-        trialDays: variant.trialDays,
         description: variant.description,
         features: variant.features ?? undefined,
         rules: variant.rules ?? undefined,
@@ -198,7 +196,7 @@ export default function PlanListPage() {
                           </div>
                           <div>
                             <p className="font-medium text-gray-900 dark:text-white">{plan.name}</p>
-                            <p className="text-[11px] text-gray-400 line-clamp-1 max-w-[260px]">
+                            <p className="text-xs text-gray-400 line-clamp-1 max-w-[260px]">
                               {plan.description || 'No description'}
                             </p>
                           </div>
@@ -209,7 +207,7 @@ export default function PlanListPage() {
                           {(plan.variants ?? []).map((variant) => (
                             <span
                               key={variant.key}
-                              className="text-[10px] px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 font-medium"
+                              className="text-xs px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 font-medium"
                             >
                               {variant.name}: {symbol}{variant.price} / {variant.durationDays}d
                             </span>

@@ -47,6 +47,11 @@ import { AdminNewsletterController } from './admin-newsletter.controller'
 import { AdminBookingsController } from './admin-bookings.controller'
 import { AdminSystemController } from './admin-system.controller'
 import { AdminVcardsController } from './admin-vcards.controller'
+import { AdminNoticesController } from './admin-notices.controller'
+import { AdminSubcardsController } from './admin-subcards.controller'
+import { AdminComingSoonController } from './admin-coming-soon.controller'
+import { AdminQrController } from './admin-qr.controller'
+import { AdminEngagementController } from './admin-engagement.controller'
 import { EnquiriesModule } from '../enquiries/enquiries.module'
 import { FaqsModule } from '../faqs/faqs.module'
 import { EmailTemplatesModule } from '../email-templates/email-templates.module'
@@ -58,6 +63,7 @@ import { AffiliatesModule } from '../affiliates/affiliates.module'
 import { CmsModule } from '../cms/cms.module'
 import { FinanceModule } from '../finance/finance.module'
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module'
+import { CardsModule } from '../cards/cards.module'
 
 import { User } from '../users/entities/user.entity'
 import { UserRole } from '../roles/entities/user-role.entity'
@@ -87,6 +93,18 @@ import { Subscriber } from '../newsletter/entities/subscriber.entity'
 import { Country } from '../countries/entities/country.entity'
 import { CouponCode } from '../coupon-codes/entities/coupon-code.entity'
 import { Appointment } from '../appointments/entities/appointment.entity'
+import { Notification } from '../notifications/entities/notification.entity'
+import { AdminNotice } from '../notifications/entities/admin-notice.entity'
+import { ComingSoonModuleEntity } from './entities/coming-soon-module.entity'
+import { ChildCard } from '../child-cards/entities/child-card.entity'
+import { ProgressionRule } from '../consumer/entities/progression-rule.entity'
+import { ConsumerProgressionEvent } from '../consumer/entities/consumer-progression-event.entity'
+import { QrCode } from '../qr-codes/entities/qr-code.entity'
+import { Plan } from '../plans/entities/plan.entity'
+import { ShareableContent } from '../shares/entities/shareable-content.entity'
+import { ContactExchange } from '../shares/entities/contact-exchange.entity'
+import { Share } from '../shares/entities/share.entity'
+import { McomWebhookEvent } from '../mcom/webhooks/mcom-webhook-event.entity'
 
 @Module({
   imports: [
@@ -111,6 +129,7 @@ import { Appointment } from '../appointments/entities/appointment.entity'
     NewsletterModule,
     CountriesModule,
     CouponCodesModule,
+    CardsModule,
     TypeOrmModule.forFeature([
       User,
       UserRole,
@@ -140,6 +159,18 @@ import { Appointment } from '../appointments/entities/appointment.entity'
       Country,
       CouponCode,
       Appointment,
+      Notification,
+      AdminNotice,
+      ComingSoonModuleEntity,
+      ChildCard,
+      ProgressionRule,
+      ConsumerProgressionEvent,
+      QrCode,
+      Plan,
+      ShareableContent,
+      ContactExchange,
+      Share,
+      McomWebhookEvent,
     ]),
   ],
   providers: [AdminsService],
@@ -180,6 +211,11 @@ import { Appointment } from '../appointments/entities/appointment.entity'
     AdminBookingsController,
     AdminSystemController,
     AdminVcardsController,
+    AdminNoticesController,
+    AdminSubcardsController,
+    AdminComingSoonController,
+    AdminQrController,
+    AdminEngagementController,
   ],
 })
 export class AdminModule {}

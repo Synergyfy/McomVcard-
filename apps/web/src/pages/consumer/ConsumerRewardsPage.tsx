@@ -100,7 +100,7 @@ export default function ConsumerRewardsPage() {
               </div>
               <div className="text-right">
                 <p className="text-sm font-bold text-orange-600">{r.points.toLocaleString()} pts</p>
-                <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${statusColors[r.status] || ''}`}>
+                <span className={`text-xs font-medium px-1.5 py-0.5 rounded ${statusColors[r.status] || ''}`}>
                   {r.status.charAt(0).toUpperCase() + r.status.slice(1)}
                 </span>
               </div>

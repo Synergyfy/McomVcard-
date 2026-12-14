@@ -1,18 +1,21 @@
-import axios from 'axios'
-import { tokenStore } from './tokenStore'
-import { CardType, CardProduct, CardAudience } from '../types'
+import api from './api'
+import {
+  CardType,
+  CardProduct,
+  CardAudience,
+  type DynamicQrCodeItem,
+  type ShareableContentItem,
+  type ShareableContentType,
+  type ECardItem,
+} from '../types'
 
-const api = axios.create({
-  baseURL: '/api',
-  headers: { Accept: 'application/json' },
-  withCredentials: true,
-})
-
-api.interceptors.request.use((config) => {
-  const token = tokenStore.get()
-  if (token) config.headers.Authorization = `Bearer ${token}`
-  return config
-})
+function unwrap<T>(res: { data: unknown }): T {
+  const d = res.data as Record<string, unknown> | null
+  if (d && typeof d === 'object' && 'success' in d && 'data' in d) {
+    return d.data as T
+  }
+  return res.data as T
+}
 
 // ── Business ──
 
@@ -79,7 +82,8 @@ export interface Notification {
   message: string | null
   data: Record<string, unknown> | null
   read_at: string | null
-  created_at: string
+  created_at?: string
+  createdAt?: string
 }
 
 // ── Wallet ──
@@ -153,7 +157,9 @@ export interface ActivityItem {
   title: string
   description: string | null
   metadata: Record<string, unknown> | null
-  created_at: string
+  /** Persisted API payload uses camelCase; older consumers read snake_case. */
+  created_at?: string
+  createdAt?: string
 }
 
 // ── Analytics ──
@@ -398,6 +404,7 @@ export interface VCardSection {
   id: string
   card_id: string
   schema_id: string
+  face?: 'front' | 'back'
   name: string
   locked: boolean
   enabled: boolean
@@ -438,6 +445,11 @@ export interface VCard {
   sections: VCardSection[]
   centre_controls: VCardCentreControl[]
   template: Template | null
+  owner?: { id: string; first_name: string | null; last_name: string | null; email: string } | null
+  business?: { id: string; name: string; slug: string; email: string | null; phone: string | null; website: string | null } | null
+  /** Public consumer level for the badge (e.g. "Bronze"). */
+  membership_level?: string | null
+  personalization?: Record<string, string>
   created_at: string
   updated_at: string
 }
@@ -450,10 +462,28 @@ export interface VCardStats {
   events: Record<string, number>
 }
 
+export interface ConsumerCardIssuanceItem {
+  id: string
+  business_id: string
+  email: string
+  template_id: string | null
+  status: 'pending' | 'claimed' | 'revoked' | 'expired' | string
+  token: string
+  claim_url: string
+  expires_at: string
+  claimed_by_user_id: string | null
+  claimed_card_id: string | null
+  created_at: string
+  updated_at: string
+}
+
 export interface Template {
   id: string
   name: string
   slug: string
+  code?: string | null
+  content?: Record<string, unknown> | null
+  kind?: 'vcard' | 'card' | string | null
   path: string | null
   preview_url: string | null
   category: string | null
@@ -467,6 +497,7 @@ export interface Template {
   logo_position: string | null
   bg_style: string | null
   sections: Record<string, boolean> | null
+  required_membership_level?: string | null
   usage: number
   fields: TemplateField[]
 }
@@ -564,6 +595,28 @@ export interface AppointmentItem {
   updated_at: string
 }
 
+export interface BookingRule {
+  id: string | null
+  business_id: string | null
+  enabled: boolean
+  default_duration: number
+  buffer: number
+  lead_time_hours: number
+  advance_window_days: number
+  require_payment: boolean
+  confirmation_message: string | null
+  cancellation_policy: string | null
+}
+
+export interface AvailabilitySlot {
+  id: string | null
+  business_id: string
+  day_of_week: number
+  start_time: string
+  end_time: string
+  is_closed: boolean
+}
+
 // ── Reports ──
 
 export interface ReportChartPoint { label: string; value: number }
@@ -590,12 +643,159 @@ export interface QrStats {
 export interface QrCodeItem {
   id: string
   card_id: string
+  business_id?: string | null
+  title?: string | null
   destination_type: string
   destination: string
   is_active: boolean
+  content_payload?: Record<string, unknown>
+  active_from?: string | null
+  active_until?: string | null
+  schedule_rules?: Record<string, unknown>
+  enable_social_share_on_scan?: boolean
+  share_payload?: Record<string, unknown>
+  max_scans?: number | null
+  scans?: number
   url: string
   created_at: string
   updated_at: string
+}
+
+export interface CreateQrCodePayload {
+  card_id: string
+  business_id?: string
+  title?: string
+  destination_type: 'VCARD' | 'BUSINESS_PROFILE' | 'OFFER' | 'CAMPAIGN'
+  destination: string
+  content_payload?: Record<string, unknown>
+  active_from?: string | null
+  active_until?: string | null
+  schedule_rules?: Record<string, unknown>
+  enable_social_share_on_scan?: boolean
+  share_payload?: Record<string, unknown>
+  max_scans?: number | null
+}
+
+export interface UpdateQrCodePayload {
+  business_id?: string | null
+  title?: string | null
+  destination_type?: 'VCARD' | 'BUSINESS_PROFILE' | 'OFFER' | 'CAMPAIGN'
+  destination?: string
+  is_active?: boolean
+  content_payload?: Record<string, unknown>
+  active_from?: string | null
+  active_until?: string | null
+  schedule_rules?: Record<string, unknown>
+  enable_social_share_on_scan?: boolean
+  share_payload?: Record<string, unknown>
+  max_scans?: number | null
+}
+
+export interface CreateShareableContentPayload {
+  business_id?: string
+  content_type: ShareableContentType
+  title: string
+  summary?: string
+  media_url?: string
+  target_url?: string
+  active_from?: string | null
+  active_until?: string | null
+  is_active?: boolean
+}
+
+export interface CreateECardPayload {
+  vendor_id?: string
+  business_id?: string
+  assigned_to_user_id?: string
+  assigned_child_card_id?: string
+  recipient_email?: string
+  open_claim?: boolean
+  code?: string
+  title: string
+  description?: string
+  value: number
+  currency?: string
+  minimum_spend?: number
+  valid_from?: string
+  expires_at?: string
+  allowed_business_ids?: string[]
+  allowed_product_ids?: string[]
+  allowed_location_ids?: string[]
+  allow_family_subcard?: boolean
+  allow_friend_subcard?: boolean
+}
+
+export interface VerifyECardPayload {
+  code: string
+  business_id: string
+  order_amount?: number
+  product_id?: string
+  location_id?: string
+}
+
+export interface RedeemECardPayload extends VerifyECardPayload {
+  amount?: number
+  idempotency_key?: string
+}
+
+export interface ECardVerification {
+  eligible: boolean
+  reason: string | null
+  eCard: {
+    id: string
+    code: string
+    title: string
+    description: string | null
+    currency: string
+    value: number
+    remaining_balance: number
+    minimum_spend: number
+    status: string
+    expires_at: string | null
+  }
+  holder: { id: string; name: string; email: string } | null
+}
+
+export interface ECardRedemptionItem {
+  id: string
+  voucher_id: string
+  code: string | null
+  title: string | null
+  type: string
+  order_amount: number | null
+  note: string | null
+  created_at: string | null
+}
+
+export interface IssueGiftCardECardPayload {
+  title?: string
+  assigned_to_user_id?: string
+  code?: string
+  minimum_spend?: number
+  valid_from?: string
+  expires_at?: string
+  allowed_business_ids?: string[]
+  allowed_product_ids?: string[]
+  allowed_location_ids?: string[]
+  allow_family_subcard?: boolean
+  allow_friend_subcard?: boolean
+}
+
+export interface PublicBusinessItem {
+  id: string
+  name: string
+  slug: string
+  description: string | null
+  email: string | null
+  phone: string | null
+  website: string | null
+  status: string
+  is_featured?: boolean
+  category: BusinessCategory | null
+  locations: BusinessLocation[]
+  hours?: BusinessHour[]
+  brands?: Brand[]
+  created_at: string
 }
 
 // ── API Service ──
@@ -603,22 +803,40 @@ export interface QrCodeItem {
 export const businessService = {
   async getMyBusinesses(): Promise<Business[]> {
     const res = await api.get('/users/me/businesses')
-    return res.data.data
+    return unwrap<Business[]>(res)
   },
 
   async getBusiness(id: string): Promise<Business> {
     const res = await api.get(`/businesses/${id}`)
-    return res.data.data
+    return unwrap<Business>(res)
   },
 
   async getBusinessBySlug(slug: string): Promise<Business> {
     const res = await api.get(`/businesses/by-slug/${slug}`)
-    return res.data.data
+    return unwrap<Business>(res)
+  },
+
+  async getPublicDirectory(params?: { search?: string; category?: string; featured?: boolean }): Promise<PublicBusinessItem[]> {
+    const query: Record<string, string> = {}
+    if (params?.search) query.search = params.search
+    if (params?.category) query.category = params.category
+    if (params?.featured !== undefined) query.featured = String(params.featured)
+    const res = await api.get('/businesses/directory', { params: query })
+    return unwrap<PublicBusinessItem[]>(res)
+  },
+
+  async getPublicBusinessBySlug(slug: string): Promise<PublicBusinessItem | null> {
+    try {
+      const res = await api.get(`/businesses/public/${encodeURIComponent(slug)}`)
+      return unwrap<PublicBusinessItem>(res)
+    } catch {
+      return null
+    }
   },
 
   async getCategories(): Promise<BusinessCategory[]> {
     const res = await api.get('/business-categories')
-    return res.data.data
+    return unwrap<BusinessCategory[]>(res)
   },
 
   // ── Notifications ──
@@ -626,12 +844,12 @@ export const businessService = {
   async getNotifications(unreadOnly = false): Promise<Notification[]> {
     const params = unreadOnly ? { unread: 'true' } : {}
     const res = await api.get('/notifications', { params })
-    return res.data.data
+    return unwrap<Notification[]>(res)
   },
 
   async getUnreadCount(): Promise<number> {
     const res = await api.get('/notifications/unread-count')
-    return res.data.data.unread_count
+    return unwrap<{ unread_count: number }>(res).unread_count
   },
 
   // ── Wallet ──
@@ -639,7 +857,7 @@ export const businessService = {
   async getWallet(): Promise<Wallet | null> {
     try {
       const res = await api.get('/wallet')
-      return res.data.data ?? res.data
+      return unwrap<Wallet>(res)
     } catch {
       return null
     }
@@ -648,7 +866,7 @@ export const businessService = {
   async getWalletTransactions(): Promise<WalletTransaction[]> {
     try {
       const res = await api.get('/wallet/transactions')
-      return res.data.data ?? res.data
+      return unwrap<WalletTransaction[]>(res)
     } catch {
       return []
     }
@@ -659,7 +877,7 @@ export const businessService = {
   async getMyMemberships(): Promise<Membership[]> {
     try {
       const res = await api.get('/memberships')
-      return res.data.data
+      return unwrap<Membership[]>(res)
     } catch {
       return []
     }
@@ -670,7 +888,7 @@ export const businessService = {
   async getDashboardStats(): Promise<DashboardStats | null> {
     try {
       const res = await api.get('/dashboard/stats')
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return null
     }
@@ -681,7 +899,7 @@ export const businessService = {
   async getActivity(limit = 20, offset = 0): Promise<{ items: ActivityItem[]; total: number }> {
     try {
       const res = await api.get('/activity', { params: { limit, offset } })
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return { items: [], total: 0 }
     }
@@ -692,7 +910,7 @@ export const businessService = {
   async getAnalyticsOverview(): Promise<AnalyticsOverview> {
     try {
       const res = await api.get('/analytics/overview')
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return {}
     }
@@ -703,7 +921,7 @@ export const businessService = {
   async getCustomers(limit = 50, offset = 0): Promise<{ items: Customer[]; total: number }> {
     try {
       const res = await api.get('/customers', { params: { limit, offset } })
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return { items: [], total: 0 }
     }
@@ -712,7 +930,7 @@ export const businessService = {
   async getCustomerDetail(email: string): Promise<CustomerDetail | null> {
     try {
       const res = await api.get(`/customers/${encodeURIComponent(email)}/detail`)
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch (err: unknown) {
       // 404 = customer genuinely not found; surface null so the page can show its not-found state
       if (err && typeof err === 'object' && 'response' in err) {
@@ -726,7 +944,7 @@ export const businessService = {
   async getCustomerNotes(email: string): Promise<{ items: CustomerNoteItem[]; total: number }> {
     try {
       const res = await api.get(`/customers/${encodeURIComponent(email)}/notes`)
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return { items: [], total: 0 }
     }
@@ -735,7 +953,7 @@ export const businessService = {
   async createCustomerNote(email: string, note: string): Promise<CustomerNoteItem | null> {
     try {
       const res = await api.post(`/customers/${encodeURIComponent(email)}/notes`, { note })
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return null
     }
@@ -744,7 +962,7 @@ export const businessService = {
   async updateCustomerNote(noteId: string, note: string): Promise<CustomerNoteItem | null> {
     try {
       const res = await api.patch(`/customers/notes/${noteId}`, { note })
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return null
     }
@@ -764,7 +982,7 @@ export const businessService = {
   async getMyVCards(): Promise<VCard[]> {
     try {
       const res = await api.get('/users/me/cards')
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return []
     }
@@ -773,16 +991,79 @@ export const businessService = {
   async getVCardsByBusiness(businessId: string): Promise<VCard[]> {
     try {
       const res = await api.get(`/businesses/${businessId}/cards`)
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return []
+    }
+  },
+
+  async getIssuedConsumerCards(businessId: string): Promise<VCard[]> {
+    try {
+      const res = await api.get(`/businesses/${businessId}/consumer-cards`)
+      return unwrap(res)
+    } catch {
+      return []
+    }
+  },
+
+  async getConsumerCardIssuances(businessId: string): Promise<ConsumerCardIssuanceItem[]> {
+    try {
+      const res = await api.get(`/businesses/${businessId}/consumer-card-issuances`)
+      return unwrap(res)
+    } catch {
+      return []
+    }
+  },
+
+  async issueConsumerCard(businessId: string, data: { email: string; template_id?: string }): Promise<ConsumerCardIssuanceItem | null> {
+    try {
+      const res = await api.post(`/businesses/${businessId}/consumer-cards/issue`, data)
+      return unwrap(res)
+    } catch {
+      return null
+    }
+  },
+
+  async resendConsumerCardIssuance(businessId: string, issuanceId: string): Promise<ConsumerCardIssuanceItem | null> {
+    try {
+      const res = await api.post(`/businesses/${businessId}/consumer-card-issuances/${issuanceId}/resend`)
+      return unwrap(res)
+    } catch {
+      return null
+    }
+  },
+
+  async revokeConsumerCardIssuance(businessId: string, issuanceId: string): Promise<ConsumerCardIssuanceItem | null> {
+    try {
+      const res = await api.post(`/businesses/${businessId}/consumer-card-issuances/${issuanceId}/revoke`)
+      return unwrap(res)
+    } catch {
+      return null
     }
   },
 
   async getVCard(cardId: string): Promise<VCard | null> {
     try {
       const res = await api.get(`/cards/${cardId}`)
-      return res.data.data ?? res.data
+      return unwrap(res)
+    } catch {
+      return null
+    }
+  },
+
+  async getVCardResolved(cardId: string): Promise<VCard | null> {
+    try {
+      const res = await api.get(`/cards/${cardId}/resolved`)
+      return unwrap(res)
+    } catch {
+      return null
+    }
+  },
+
+  async getPublicVCardResolved(slug: string): Promise<VCard | null> {
+    try {
+      const res = await api.get(`/cards/public/${encodeURIComponent(slug)}/resolved`)
+      return unwrap(res)
     } catch {
       return null
     }
@@ -791,7 +1072,7 @@ export const businessService = {
   async getVCardStats(cardId: string): Promise<VCardStats | null> {
     try {
       const res = await api.get(`/cards/${cardId}/stats`)
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return null
     }
@@ -800,16 +1081,16 @@ export const businessService = {
   async getVCardSections(cardId: string): Promise<VCardSection[]> {
     try {
       const res = await api.get(`/cards/${cardId}/sections`)
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return []
     }
   },
 
-  async upsertVCardSections(cardId: string, sections: { schema_id: string; name?: string; locked?: boolean; enabled?: boolean; sort_order?: number; content?: Record<string, unknown> }[]): Promise<VCardSection[]> {
+  async upsertVCardSections(cardId: string, sections: { schema_id: string; face?: 'front' | 'back'; name?: string; locked?: boolean; enabled?: boolean; sort_order?: number; content?: Record<string, unknown> }[]): Promise<VCardSection[]> {
     try {
       const res = await api.patch(`/cards/${cardId}/sections`, sections)
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return []
     }
@@ -818,7 +1099,7 @@ export const businessService = {
   async getVCardCentreControls(cardId: string): Promise<VCardCentreControl[]> {
     try {
       const res = await api.get(`/cards/${cardId}/centre-controls`)
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return []
     }
@@ -827,7 +1108,7 @@ export const businessService = {
   async upsertVCardCentreControls(cardId: string, controls: { centre_id: string; enabled?: boolean; edit_allowed?: boolean; settings?: Record<string, unknown> }[]): Promise<VCardCentreControl[]> {
     try {
       const res = await api.patch(`/cards/${cardId}/centre-controls`, controls)
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return []
     }
@@ -836,7 +1117,7 @@ export const businessService = {
   async updateCard(cardId: string, dto: { slug?: string; type?: CardType; template_id?: string | null; business_id?: string | null; name?: string; description?: string; category?: string; status?: string }): Promise<VCard | null> {
     try {
       const res = await api.patch(`/cards/${cardId}`, dto)
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return null
     }
@@ -853,7 +1134,7 @@ export const businessService = {
   async applyTemplate(cardId: string, templateId: string): Promise<VCard | null> {
     try {
       const res = await api.post(`/cards/${cardId}/apply-template`, { template_id: templateId })
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return null
     }
@@ -862,7 +1143,7 @@ export const businessService = {
   async duplicateCard(cardId: string): Promise<VCard | null> {
     try {
       const res = await api.post(`/cards/${cardId}/duplicate`)
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return null
     }
@@ -871,7 +1152,7 @@ export const businessService = {
   async getBusinessPermissions(): Promise<BusinessPermissions | null> {
     try {
       const res = await api.get('/users/me/business-permissions')
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return null
     }
@@ -880,7 +1161,7 @@ export const businessService = {
   async createCard(dto: { slug?: string; type?: CardType; card_product?: CardProduct; audience?: CardAudience; template_id?: string; business_id?: string }): Promise<VCard | null> {
     try {
       const res = await api.post('/cards', dto)
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return null
     }
@@ -889,7 +1170,7 @@ export const businessService = {
   async getCardAccess(cardId: string): Promise<VCardAccess | null> {
     try {
       const res = await api.get(`/cards/${cardId}/access`)
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return null
     }
@@ -898,25 +1179,25 @@ export const businessService = {
   async createCardAccess(cardId: string, dto: { is_enabled?: boolean; password?: string; hint?: string; protected_section_ids?: string[] }): Promise<VCardAccess | null> {
     try {
       const res = await api.post(`/cards/${cardId}/access`, dto)
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return null
     }
   },
 
-  async updateCardAccess(accessId: string, dto: { is_enabled?: boolean; password?: string; hint?: string; protected_section_ids?: string[] }): Promise<VCardAccess | null> {
+  async updateCardAccess(cardId: string, dto: { is_enabled?: boolean; password?: string; hint?: string; protected_section_ids?: string[] }): Promise<VCardAccess | null> {
     try {
-      const res = await api.patch(`/card-access/${accessId}`, dto)
-      return res.data.data ?? res.data
+      const res = await api.patch(`/card-access/${cardId}`, dto)
+      return unwrap(res)
     } catch {
       return null
     }
   },
 
-  async claimTemplate(businessId: string, templateId: string, customSlug?: string): Promise<VCard | null> {
+  async claimTemplate(businessId: string, templateId: string, customSlug?: string, type?: 'BUSINESS_VCARD' | 'BUSINESS_CARD'): Promise<VCard | null> {
     try {
-      const res = await api.post('/cards/claim', { business_id: businessId, template_id: templateId, custom_slug: customSlug })
-      return res.data.data ?? res.data
+      const res = await api.post('/cards/claim', { business_id: businessId, template_id: templateId, custom_slug: customSlug, type })
+      return unwrap(res)
     } catch {
       return null
     }
@@ -925,7 +1206,7 @@ export const businessService = {
   async listTemplates(): Promise<Template[]> {
     try {
       const res = await api.get('/templates')
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return []
     }
@@ -936,7 +1217,7 @@ export const businessService = {
   async getRewardBalance(): Promise<RewardBalance | null> {
     try {
       const res = await api.get('/rewards/balance')
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return null
     }
@@ -945,7 +1226,7 @@ export const businessService = {
   async createRewardBalance(): Promise<RewardBalance | null> {
     try {
       const res = await api.post('/rewards/balance')
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return null
     }
@@ -954,7 +1235,7 @@ export const businessService = {
   async getRewardTransactions(): Promise<RewardTransaction[]> {
     try {
       const res = await api.get('/rewards/transactions')
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return []
     }
@@ -963,7 +1244,7 @@ export const businessService = {
   async createRewardTransaction(dto: { type: 'EARN' | 'REDEEM' | 'EXPIRE' | 'ADJUST'; amount: number; description?: string }): Promise<RewardTransaction | null> {
     try {
       const res = await api.post('/rewards/transactions', dto)
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return null
     }
@@ -974,7 +1255,7 @@ export const businessService = {
   async getCampaignTemplates(): Promise<CampaignTemplate[]> {
     try {
       const res = await api.get('/campaigns/templates')
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return []
     }
@@ -983,7 +1264,7 @@ export const businessService = {
   async getCampaigns(): Promise<Campaign[]> {
     try {
       const res = await api.get('/campaigns')
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return []
     }
@@ -992,7 +1273,7 @@ export const businessService = {
   async createCampaign(dto: { business_id: string; name: string; type?: string; description?: string; budget?: number; starts_at?: string; ends_at?: string }): Promise<Campaign | null> {
     try {
       const res = await api.post('/campaigns', dto)
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return null
     }
@@ -1001,7 +1282,7 @@ export const businessService = {
   async updateCampaign(id: string, dto: { name?: string; type?: string; status?: string; description?: string; budget?: number }): Promise<Campaign | null> {
     try {
       const res = await api.patch(`/campaigns/${id}`, dto)
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return null
     }
@@ -1021,7 +1302,7 @@ export const businessService = {
   async listOffers(campaignId: string): Promise<Offer[]> {
     try {
       const res = await api.get(`/campaigns/${campaignId}/offers`)
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return []
     }
@@ -1030,7 +1311,7 @@ export const businessService = {
   async createOffer(campaignId: string, dto: { title: string; description?: string; discount_type: string; discount_value: number }): Promise<Offer | null> {
     try {
       const res = await api.post(`/campaigns/${campaignId}/offers`, dto)
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return null
     }
@@ -1041,7 +1322,7 @@ export const businessService = {
   async listCoupons(offerId: string): Promise<Coupon[]> {
     try {
       const res = await api.get(`/campaigns/offers/${offerId}/coupons`)
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return []
     }
@@ -1050,7 +1331,7 @@ export const businessService = {
   async createCoupon(offerId: string, dto: { code: string; discount_type: string; discount_value: number; max_uses?: number; expires_at?: string }): Promise<Coupon | null> {
     try {
       const res = await api.post(`/campaigns/offers/${offerId}/coupons`, dto)
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return null
     }
@@ -1059,7 +1340,7 @@ export const businessService = {
   async updateCoupon(couponId: string, dto: { code?: string; discount_type?: string; discount_value?: number; max_uses?: number; expires_at?: string; status?: string }): Promise<Coupon | null> {
     try {
       const res = await api.patch(`/campaigns/coupons/${couponId}`, dto)
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return null
     }
@@ -1070,7 +1351,7 @@ export const businessService = {
   async getGiftCards(): Promise<GiftCard[]> {
     try {
       const res = await api.get('/gift-cards')
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return []
     }
@@ -1079,7 +1360,7 @@ export const businessService = {
   async createGiftCard(dto: { business_id: string; title: string; value: number; price: number }): Promise<GiftCard | null> {
     try {
       const res = await api.post('/gift-cards', dto)
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return null
     }
@@ -1088,7 +1369,7 @@ export const businessService = {
   async updateGiftCard(id: string, dto: { title?: string; value?: number; price?: number; status?: string }): Promise<GiftCard | null> {
     try {
       const res = await api.patch(`/gift-cards/${id}`, dto)
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return null
     }
@@ -1108,7 +1389,7 @@ export const businessService = {
   async getCashbackPrograms(): Promise<CashbackProgram[]> {
     try {
       const res = await api.get('/cashback-programs')
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return []
     }
@@ -1117,7 +1398,7 @@ export const businessService = {
   async createCashbackProgram(dto: { business_id: string; title: string; rate: number }): Promise<CashbackProgram | null> {
     try {
       const res = await api.post('/cashback-programs', dto)
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return null
     }
@@ -1126,7 +1407,7 @@ export const businessService = {
   async updateCashbackProgram(id: string, dto: { title?: string; rate?: number; status?: string }): Promise<CashbackProgram | null> {
     try {
       const res = await api.patch(`/cashback-programs/${id}`, dto)
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch {
       return null
     }
@@ -1144,29 +1425,29 @@ export const businessService = {
   // ── Seasons / benefits ──
 
   async getSeasons(): Promise<Season[]> {
-    try { const res = await api.get('/seasons'); return res.data.data ?? res.data } catch { return [] }
+    try { const res = await api.get('/seasons'); return unwrap(res) } catch { return [] }
   },
 
   async getBenefits(): Promise<MembershipBenefit[]> {
-    try { const res = await api.get('/benefits'); return res.data.data ?? res.data } catch { return [] }
+    try { const res = await api.get('/benefits'); return unwrap(res) } catch { return [] }
   },
 
   async getTierBenefits(tierId: string): Promise<MembershipBenefit[]> {
-    try { const res = await api.get(`/membership-tiers/${tierId}/benefits`); return res.data.data ?? res.data } catch { return [] }
+    try { const res = await api.get(`/membership-tiers/${tierId}/benefits`); return unwrap(res) } catch { return [] }
   },
 
   // ── Family / Friends & Family ──
 
   async getFamilyMembers(businessId: string): Promise<BusinessFamilyMember[]> {
-    try { const res = await api.get(`/businesses/${businessId}/family-members`); return res.data.data ?? res.data } catch { return [] }
+    try { const res = await api.get(`/businesses/${businessId}/family-members`); return unwrap(res) } catch { return [] }
   },
 
   async createFamilyMember(businessId: string, dto: { name: string; email?: string; phone?: string; relationship?: string; avatar?: string }): Promise<BusinessFamilyMember | null> {
-    try { const res = await api.post(`/businesses/${businessId}/family-members`, dto); return res.data.data ?? res.data } catch { return null }
+    try { const res = await api.post(`/businesses/${businessId}/family-members`, dto); return unwrap(res) } catch { return null }
   },
 
   async updateFamilyMemberStatus(memberId: string, status: BusinessFamilyStatus): Promise<BusinessFamilyMember | null> {
-    try { const res = await api.patch(`/family-members/${memberId}`, { status }); return res.data.data ?? res.data } catch { return null }
+    try { const res = await api.patch(`/family-members/${memberId}`, { status }); return unwrap(res) } catch { return null }
   },
 
   async removeFamilyMember(memberId: string): Promise<boolean> {
@@ -1176,41 +1457,285 @@ export const businessService = {
   // ── Services / appointments ──
 
   async getServices(businessId: string): Promise<BusinessService[]> {
-    try { const res = await api.get(`/businesses/${businessId}/services`); return res.data.data ?? res.data } catch { return [] }
+    try { const res = await api.get(`/businesses/${businessId}/services`); return unwrap(res) } catch { return [] }
+  },
+
+  async createService(businessId: string, dto: { name: string; description?: string; price?: number; currency?: string; duration?: number }): Promise<BusinessService | null> {
+    try { const res = await api.post(`/businesses/${businessId}/services`, dto); return unwrap(res) } catch { return null }
+  },
+
+  async updateService(id: string, dto: { name?: string; description?: string; price?: number; currency?: string; duration?: number }): Promise<BusinessService | null> {
+    try { const res = await api.patch(`/services/${id}`, dto); return unwrap(res) } catch { return null }
+  },
+
+  async removeService(id: string): Promise<boolean> {
+    try { await api.delete(`/services/${id}`); return true } catch { return false }
+  },
+
+  async getBookingRules(businessId: string): Promise<BookingRule | null> {
+    try { const res = await api.get(`/businesses/${businessId}/booking-rules`); return unwrap(res) } catch { return null }
+  },
+
+  async saveBookingRules(businessId: string, rule: BookingRule, dto: Partial<BookingRule>): Promise<BookingRule | null> {
+    try {
+      const res = rule.id
+        ? await api.patch(`/booking-rules/${rule.id}`, dto)
+        : await api.post(`/businesses/${businessId}/booking-rules`, dto)
+      return unwrap(res)
+    } catch { return null }
+  },
+
+  async getAvailability(businessId: string): Promise<AvailabilitySlot[]> {
+    try { const res = await api.get(`/businesses/${businessId}/availability`); return unwrap(res) } catch { return [] }
+  },
+
+  async saveAvailability(businessId: string, slots: Array<{ day_of_week: number; start_time: string; end_time: string; is_closed: boolean }>): Promise<AvailabilitySlot[]> {
+    try { const res = await api.patch(`/businesses/${businessId}/availability`, slots); return unwrap(res) } catch { return [] }
   },
 
   async getAppointments(businessId: string): Promise<AppointmentItem[]> {
-    try { const res = await api.get(`/businesses/${businessId}/appointments`); return res.data.data ?? res.data } catch { return [] }
+    try { const res = await api.get(`/businesses/${businessId}/appointments`); return unwrap(res) } catch { return [] }
+  },
+
+  async rescheduleAppointment(id: string, dto: { date: string; start_time: string }): Promise<AppointmentItem | null> {
+    try { const res = await api.patch(`/appointments/${id}/reschedule`, dto); return unwrap(res) } catch { return null }
   },
 
   async createAppointment(businessId: string, dto: { customer_name: string; customer_email: string; customer_phone?: string; date: string; start_time: string; notes?: string; service_id?: string; is_paid?: boolean }): Promise<AppointmentItem | null> {
-    try { const res = await api.post(`/businesses/${businessId}/appointments`, dto); return res.data.data ?? res.data } catch { return null }
+    try { const res = await api.post(`/businesses/${businessId}/appointments`, dto); return unwrap(res) } catch { return null }
   },
 
   async updateAppointmentStatus(id: string, dto: { status: AppointmentItem['status']; is_paid?: boolean }): Promise<AppointmentItem | null> {
-    try { const res = await api.patch(`/appointments/${id}/status`, dto); return res.data.data ?? res.data } catch { return null }
+    try { const res = await api.patch(`/appointments/${id}/status`, dto); return unwrap(res) } catch { return null }
   },
 
   // ── Reports / analytics / QR ──
 
   async getReports(range: '7d' | '30d' | '90d' = '7d'): Promise<BusinessReport | null> {
-    try { const res = await api.get('/dashboard/reports', { params: { range } }); return res.data.data ?? res.data } catch { return null }
+    try { const res = await api.get('/dashboard/reports', { params: { range } }); return unwrap<BusinessReport>(res) } catch { return null }
   },
 
   async getAnalyticsTimeseries(days = 30): Promise<{ date: string; eventType: string; count: number }[]> {
-    try { const res = await api.get('/analytics/timeseries', { params: { days } }); return res.data.data ?? res.data } catch { return [] }
+    try { const res = await api.get('/analytics/timeseries', { params: { days } }); return unwrap(res) } catch { return [] }
   },
 
   async getQrStats(days = 7): Promise<QrStats | null> {
-    try { const res = await api.get('/dashboard/qr-stats', { params: { days } }); return res.data.data ?? res.data } catch { return null }
+    try { const res = await api.get('/dashboard/qr-stats', { params: { days } }); return unwrap<QrStats>(res) } catch { return null }
   },
 
   async getQrCodes(): Promise<QrCodeItem[]> {
-    try { const res = await api.get('/qr-codes'); return res.data.data ?? res.data } catch { return [] }
+    try { const res = await api.get('/qr-codes'); return unwrap<QrCodeItem[]>(res) } catch { return [] }
   },
 
-  async createQrCode(dto: { card_id: string; destination_type: 'VCARD' | 'BUSINESS_PROFILE' | 'OFFER' | 'CAMPAIGN'; destination: string }): Promise<QrCodeItem | null> {
-    try { const res = await api.post('/qr-codes', dto); return res.data.data ?? res.data } catch { return null }
+  async getCardQrCodes(cardId: string): Promise<DynamicQrCodeItem[]> {
+    try { const res = await api.get(`/qr-codes/cards/${cardId}`); return unwrap<DynamicQrCodeItem[]>(res) } catch { return [] }
+  },
+
+  async createQrCode(dto: CreateQrCodePayload): Promise<QrCodeItem | null> {
+    try { const res = await api.post('/qr-codes', dto); return unwrap<QrCodeItem>(res) } catch { return null }
+  },
+
+  async updateQrCode(id: string, dto: UpdateQrCodePayload): Promise<DynamicQrCodeItem | null> {
+    try { const res = await api.patch(`/qr-codes/${id}`, dto); return unwrap<DynamicQrCodeItem>(res) } catch { return null }
+  },
+
+  async deleteQrCode(id: string): Promise<boolean> {
+    try { await api.delete(`/qr-codes/${id}`); return true } catch { return false }
+  },
+
+  async resolveQrCode(id: string): Promise<Record<string, unknown> | null> {
+    try { const res = await api.get(`/qr-codes/${id}/resolve`); return unwrap<Record<string, unknown>>(res) } catch { return null }
+  },
+
+  // ── Shareable Content & Shares ──
+
+  async listShareableContent(params?: { business_id?: string; content_type?: ShareableContentType; include_inactive?: boolean }): Promise<ShareableContentItem[]> {
+    try {
+      const res = await api.get('/shares/content', { params })
+      return unwrap<ShareableContentItem[]>(res)
+    } catch {
+      return []
+    }
+  },
+
+  async createShareableContent(dto: CreateShareableContentPayload): Promise<ShareableContentItem | null> {
+    try {
+      const res = await api.post('/shares/content', dto)
+      return unwrap<ShareableContentItem>(res)
+    } catch {
+      return null
+    }
+  },
+
+  async updateShareableContent(id: string, dto: Partial<CreateShareableContentPayload>): Promise<ShareableContentItem | null> {
+    try {
+      const res = await api.patch(`/shares/content/${id}`, dto)
+      return unwrap<ShareableContentItem>(res)
+    } catch {
+      return null
+    }
+  },
+
+  async deleteShareableContent(id: string): Promise<boolean> {
+    try {
+      await api.delete(`/shares/content/${id}`)
+      return true
+    } catch {
+      return false
+    }
+  },
+
+  async recordShare(dto: { card_id?: string; shareable_content_id?: string; platform: string; metadata?: Record<string, unknown> }): Promise<unknown> {
+    const res = await api.post('/shares', dto)
+    return unwrap(res)
+  },
+
+  async listMyShares(): Promise<unknown[]> {
+    try {
+      const res = await api.get('/shares')
+      return unwrap<unknown[]>(res)
+    } catch {
+      return []
+    }
+  },
+
+  async getCardShareStats(cardId: string): Promise<Record<string, unknown> | null> {
+    try {
+      const res = await api.get(`/shares/cards/${cardId}/stats`)
+      return unwrap<Record<string, unknown>>(res)
+    } catch {
+      return null
+    }
+  },
+
+  // ── eCards & Vouchers ──
+
+  async listECards(params?: { status?: string; business_id?: string }): Promise<ECardItem[]> {
+    try {
+      const res = await api.get('/ecards', { params })
+      return unwrap<ECardItem[]>(res)
+    } catch {
+      return []
+    }
+  },
+
+  async createECard(dto: CreateECardPayload): Promise<ECardItem | null> {
+    const res = await api.post('/ecards', dto)
+    return unwrap<ECardItem>(res)
+  },
+
+  async getECard(id: string): Promise<ECardItem | null> {
+    try {
+      const res = await api.get(`/ecards/${id}`)
+      return unwrap<ECardItem>(res)
+    } catch {
+      return null
+    }
+  },
+
+  async cancelECard(id: string): Promise<ECardItem | null> {
+    const res = await api.post(`/ecards/${id}/cancel`)
+    return unwrap<ECardItem>(res)
+  },
+
+  async getECardTransactions(id: string): Promise<unknown[]> {
+    try {
+      const res = await api.get(`/ecards/${id}/transactions`)
+      return unwrap<unknown[]>(res)
+    } catch {
+      return []
+    }
+  },
+
+  async getECardClaimLink(id: string): Promise<{ claim_url: string | null; recipient_email: string | null; status: string } | null> {
+    try {
+      const res = await api.get(`/ecards/${id}/claim-link`)
+      return unwrap(res)
+    } catch {
+      return null
+    }
+  },
+
+  async resendECardClaim(id: string): Promise<{ claim_url: string | null; recipient_email: string } | null> {
+    try {
+      const res = await api.post(`/ecards/${id}/resend-claim`)
+      return unwrap(res)
+    } catch {
+      return null
+    }
+  },
+
+  async verifyECard(payload: VerifyECardPayload): Promise<ECardVerification> {
+    const res = await api.post('/ecards/redeem/verify', payload)
+    return unwrap<ECardVerification>(res)
+  },
+
+  async redeemECardByCode(payload: RedeemECardPayload): Promise<unknown> {
+    const res = await api.post('/ecards/redeem/confirm', payload, {
+      headers: payload.idempotency_key ? { 'idempotency-key': payload.idempotency_key } : undefined,
+    })
+    return unwrap(res)
+  },
+
+  async getECardRedemptions(businessId: string): Promise<ECardRedemptionItem[]> {
+    try {
+      const res = await api.get('/ecards/redemptions', { params: { business_id: businessId } })
+      return unwrap<ECardRedemptionItem[]>(res)
+    } catch {
+      return []
+    }
+  },
+
+  async issueGiftCardECard(giftCardId: string, dto: IssueGiftCardECardPayload): Promise<ECardItem | null> {
+    const res = await api.post(`/gift-cards/${giftCardId}/issue`, dto)
+    return unwrap<ECardItem>(res)
+  },
+
+  async listVouchers(params?: { status?: string; business_id?: string }): Promise<ECardItem[]> {
+    try {
+      const res = await api.get('/vouchers', { params })
+      return unwrap<ECardItem[]>(res)
+    } catch {
+      return []
+    }
+  },
+
+  async createVoucher(dto: CreateECardPayload): Promise<ECardItem | null> {
+    const res = await api.post('/vouchers', dto)
+    return unwrap<ECardItem>(res)
+  },
+
+  async redeemVoucher(
+    id: string,
+    dto?: { amount?: number; order_amount?: number; business_id?: string; product_id?: string; location_id?: string; idempotency_key?: string },
+    idempotencyKey?: string,
+  ): Promise<unknown> {
+    const headers = idempotencyKey ? { 'idempotency-key': idempotencyKey } : undefined
+    const res = await api.post(`/vouchers/${id}/redeem`, dto ?? {}, { headers })
+    return unwrap(res)
+  },
+
+  // ── Products & Events ──
+
+  async getProducts(businessId: string): Promise<unknown[]> {
+    try {
+      const res = await api.get(`/businesses/${businessId}/products`)
+      return unwrap<unknown[]>(res)
+    } catch {
+      return []
+    }
+  },
+
+  async getEvents(businessId: string): Promise<unknown[]> {
+    try {
+      const res = await api.get(`/events/businesses/${businessId}`)
+      const payload = unwrap<unknown[] | { data?: unknown[] }>(res)
+      if (Array.isArray(payload)) return payload
+      if (payload && Array.isArray(payload.data)) return payload.data
+      return []
+    } catch {
+      return []
+    }
   },
 
   // ── Support / business / profile ──
@@ -1220,28 +1745,28 @@ export const businessService = {
   },
 
   async updateProfile(dto: { first_name?: string; last_name?: string; phone?: string }): Promise<{ id: string } | null> {
-    try { const res = await api.patch('/users/me', dto); return res.data.data ?? res.data } catch { return null }
+    try { const res = await api.patch('/users/me', dto); return unwrap(res) } catch { return null }
   },
 
   async createBusiness(dto: { name: string; description?: string; email?: string; phone?: string; website?: string; category_id?: string }): Promise<Business | null> {
-    try { const res = await api.post('/businesses', dto); return res.data.data ?? res.data } catch { return null }
+    try { const res = await api.post('/businesses', dto); return unwrap(res) } catch { return null }
   },
 
   async updateBusiness(id: string, dto: { name?: string; description?: string; email?: string; phone?: string; website?: string; category_id?: string; status?: string }): Promise<Business | null> {
-    try { const res = await api.patch(`/businesses/${id}`, dto); return res.data.data ?? res.data } catch { return null }
+    try { const res = await api.patch(`/businesses/${id}`, dto); return unwrap(res) } catch { return null }
   },
 
   async upsertLocation(businessId: string, locationId: string | null, dto: { address?: string; city?: string; state?: string; country?: string; latitude?: number; longitude?: number }): Promise<BusinessLocation | null> {
     try {
       const res = locationId ? await api.patch(`/locations/${locationId}`, dto) : await api.post(`/businesses/${businessId}/locations`, dto)
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch { return null }
   },
 
   async upsertHour(businessId: string, hourId: string | null, dto: { day_of_week: number; opens_at?: string; closes_at?: string; is_closed?: boolean }): Promise<BusinessHour | null> {
     try {
       const res = hourId ? await api.patch(`/business-hours/${hourId}`, dto) : await api.post(`/businesses/${businessId}/hours`, dto)
-      return res.data.data ?? res.data
+      return unwrap(res)
     } catch { return null }
   },
 

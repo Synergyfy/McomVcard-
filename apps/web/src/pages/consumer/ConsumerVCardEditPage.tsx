@@ -351,7 +351,7 @@ export default function ConsumerVCardEditPage() {
             <p className="text-xs text-gray-400 text-center mb-3">Live Preview</p>
             <div className="w-full max-w-[320px] rounded-[2.5rem] border-[6px] border-gray-900 dark:border-gray-700 shadow-2xl overflow-hidden bg-white">
               <div className="h-7 bg-gray-900 flex items-center justify-between px-5">
-                <span className="text-[9px] text-white/70 font-medium">9:41</span>
+                <span className="text-xs text-white/70 font-medium">9:41</span>
                 <div className="flex gap-1">
                   <div className="w-3 h-2 rounded-sm bg-white/70" />
                   <div className="w-1 h-2 rounded-sm bg-white/70" />
@@ -387,7 +387,7 @@ export default function ConsumerVCardEditPage() {
                       <svg className="w-4 h-4" style={{ color: primaryColor }} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" /></svg>
                     </div>
                     <div>
-                      <p className="text-[10px] text-gray-400">Phone</p>
+                      <p className="text-xs text-gray-400">Phone</p>
                       <p className="text-xs font-medium text-gray-900">{phone}</p>
                     </div>
                   </div>
@@ -396,7 +396,7 @@ export default function ConsumerVCardEditPage() {
                       <svg className="w-4 h-4" style={{ color: primaryColor }} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
                     </div>
                     <div>
-                      <p className="text-[10px] text-gray-400">Email</p>
+                      <p className="text-xs text-gray-400">Email</p>
                       <p className="text-xs font-medium text-gray-900">{email}</p>
                     </div>
                   </div>
@@ -405,7 +405,7 @@ export default function ConsumerVCardEditPage() {
                       <svg className="w-4 h-4" style={{ color: primaryColor }} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" /></svg>
                     </div>
                     <div>
-                      <p className="text-[10px] text-gray-400">Website</p>
+                      <p className="text-xs text-gray-400">Website</p>
                       <p className="text-xs font-medium text-gray-900">{website}</p>
                     </div>
                   </div>
@@ -414,7 +414,7 @@ export default function ConsumerVCardEditPage() {
                       <svg className="w-4 h-4" style={{ color: primaryColor }} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
                     </div>
                     <div>
-                      <p className="text-[10px] text-gray-400">Address</p>
+                      <p className="text-xs text-gray-400">Address</p>
                       <p className="text-xs font-medium text-gray-900">{address}</p>
                     </div>
                   </div>
@@ -423,13 +423,13 @@ export default function ConsumerVCardEditPage() {
                 <div className="px-5 mt-4 flex justify-center gap-3">
                   {['facebook', 'instagram', 'twitter', 'linkedin'].map((s) => (
                     <div key={s} className="w-9 h-9 rounded-full flex items-center justify-center" style={{ backgroundColor: `${primaryColor}15` }}>
-                      <span className="text-[10px] font-bold uppercase" style={{ color: primaryColor }}>{s.charAt(0)}</span>
+                      <span className="text-xs font-bold uppercase" style={{ color: primaryColor }}>{s.charAt(0)}</span>
                     </div>
                   ))}
                 </div>
 
                 <div className="px-5 mt-6 mb-4 text-center">
-                  <p className="text-[9px] text-gray-300">Powered by MCOM VCard</p>
+                  <p className="text-xs text-gray-300">Powered by MCOM VCard</p>
                 </div>
               </div>
             </div>

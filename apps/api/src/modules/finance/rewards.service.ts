@@ -16,9 +16,15 @@ export class RewardsService {
   ) {}
 
   async getMyBalance(userId: string) {
-    const balance = await this.balancesRepo.findOne({ where: { userId } })
+    let balance = await this.balancesRepo.findOne({ where: { userId } })
 
-    if (!balance) throw new NotFoundException('Reward balance not found. Create one first.')
+    // A brand-new account has no ledger row yet. Provision a zero balance so
+    // dashboards can render their empty state without a 404 on first load.
+    if (!balance) {
+      balance = await this.balancesRepo.save(
+        this.balancesRepo.create({ userId, balance: 0, status: 'active' }),
+      )
+    }
 
     return ApiResponse.success(RewardBalanceResponseDto.fromEntity(balance), 'Reward balance retrieved', 200)
   }
@@ -36,7 +42,11 @@ export class RewardsService {
   }
 
   async listMyTransactions(userId: string) {
-    const balance = await this.getOwnedBalance(userId)
+    const balance = await this.balancesRepo.findOne({ where: { userId } })
+
+    if (!balance) {
+      return ApiResponse.success([], 'Reward transactions retrieved', 200)
+    }
 
     const transactions = await this.transactionsRepo.find({
       where: { rewardBalanceId: balance.id },
@@ -59,11 +69,6 @@ export class RewardsService {
   }
 
   async createTransaction(userId: string, dto: CreateRewardTransactionDto) {
-    const balance = await this.getOwnedBalance(userId)
-
-    if (balance.status !== 'active') throw new BadRequestException('Reward balance is not active')
-
-    // Direction per type (spec §32). EARN/ADJUST can move up; REDEEM/EXPIRE/ADJUST-down move down.
     let delta: number
 
     switch (dto.type) {
@@ -84,12 +89,17 @@ export class RewardsService {
         break
     }
 
-    const balanceAfter = Number((balance.balance + delta).toFixed(2))
-
-    if (balanceAfter < 0) throw new BadRequestException('Insufficient reward balance for this transaction')
-
-    // The transaction table is the history ledger — balance and ledger row must be written atomically (spec §32).
     const saved = await this.dataSource.transaction(async (manager) => {
+      const balance = await manager.findOne(RewardBalance, {
+        where: { userId },
+        lock: { mode: 'pessimistic_write' },
+      })
+      if (!balance) throw new NotFoundException('Reward balance not found. Create one first.')
+      if (balance.status !== 'active') throw new BadRequestException('Reward balance is not active')
+
+      const balanceAfter = Number((balance.balance + delta).toFixed(2))
+      if (balanceAfter < 0) throw new BadRequestException('Insufficient reward balance for this transaction')
+
       const transaction = await manager.save(
         this.transactionsRepo.create({
           rewardBalanceId: balance.id,

@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
 import { Transform } from 'class-transformer'
-import { IsBoolean, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator'
+import { IsBoolean, IsIn, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator'
 
 export class CreateChildCardDto {
   @ApiProperty({ description: 'Parent-owned card ID to grant access to', example: 'b9e0e8d4-6f1a-4c4e-9b1d-2c3d4e5f6a7b' })
@@ -16,6 +16,11 @@ export class CreateChildCardDto {
   @IsString()
   @MaxLength(50)
   relationship?: string
+
+  @ApiPropertyOptional({ description: 'Canonical subcard relationship type', enum: ['FAMILY', 'FRIEND'], example: 'FAMILY' })
+  @IsOptional()
+  @IsIn(['FAMILY', 'FRIEND'])
+  relationship_type?: 'FAMILY' | 'FRIEND'
 
   @ApiPropertyOptional({ description: 'Child may view the card', default: true, example: true })
   @IsOptional()
@@ -60,6 +65,11 @@ export class UpdateChildCardDto {
   @MaxLength(50)
   relationship?: string
 
+  @ApiPropertyOptional({ description: 'Canonical subcard relationship type', enum: ['FAMILY', 'FRIEND'], example: 'FAMILY' })
+  @IsOptional()
+  @IsIn(['FAMILY', 'FRIEND'])
+  relationship_type?: 'FAMILY' | 'FRIEND'
+
   @ApiPropertyOptional({ description: 'Child may view the card', example: true })
   @IsOptional()
   @IsBoolean({ message: 'can_view must be a boolean' })
@@ -82,4 +92,12 @@ export class UpdateChildCardDto {
   @Min(0, { message: 'wallet_allocation cannot be negative' })
   @Max(999999999999.99, { message: 'wallet_allocation is too large' })
   wallet_allocation?: number
+}
+
+export class RequestSubcardUnlockDto {
+  @ApiProperty({ description: 'Reason for requesting Admin unlock/reassignment', example: 'Need to reassign subcard to another family member' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1000)
+  reason!: string
 }

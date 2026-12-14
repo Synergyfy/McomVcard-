@@ -23,6 +23,8 @@ import { Season } from '../seasons/entities/season.entity'
 import { Wallet } from '../finance/entities/wallet.entity'
 import { RewardBalance } from '../finance/entities/reward-balance.entity'
 import { ActivityLog } from '../activity/entities/activity-log.entity'
+import { ChildCard } from '../child-cards/entities/child-card.entity'
+import { Business } from '../businesses/entities/business.entity'
 
 @Module({
   imports: [
@@ -47,6 +49,8 @@ import { ActivityLog } from '../activity/entities/activity-log.entity'
       Wallet,
       RewardBalance,
       ActivityLog,
+      ChildCard,
+      Business,
     ]),
   ],
   controllers: [CardsController, CardsPublicController],

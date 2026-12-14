@@ -1,23 +1,18 @@
 import type { User } from '../types'
 
 const ADMIN_USER_KEY = 'admin_auth_user'
-const ADMIN_TOKEN_KEY = 'admin_access_token'
 
+// Kept strictly in memory (matching tokenStore.ts) so the admin bearer token
+// cannot be exfiltrated via XSS or Web Storage. Sessions survive reloads via
+// the HttpOnly admin refresh cookie (`POST /admin/auth/refresh`).
 let adminAccessToken: string | null = null
 
 export const adminSession = {
   getToken(): string | null {
-    if (adminAccessToken) return adminAccessToken
-    try {
-      adminAccessToken = sessionStorage.getItem(ADMIN_TOKEN_KEY)
-    } catch {
-      adminAccessToken = null
-    }
     return adminAccessToken
   },
   setToken(token: string): void {
     adminAccessToken = token
-    try { sessionStorage.setItem(ADMIN_TOKEN_KEY, token) } catch { /* ignore */ }
   },
   getUser(): User | null {
     try {
@@ -36,7 +31,6 @@ export const adminSession = {
   clear(): void {
     adminAccessToken = null
     try {
-      sessionStorage.removeItem(ADMIN_TOKEN_KEY)
       sessionStorage.removeItem(ADMIN_USER_KEY)
     } catch { /* ignore */ }
   },

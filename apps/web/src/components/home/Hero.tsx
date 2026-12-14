@@ -11,7 +11,7 @@ const SLIDES = [
       </>
     ),
     desc: 'Transform the way you share contact information. Create stunning digital vCards with customizable templates, appointment scheduling, and NFC sharing.',
-    cta: { label: 'Create Your Card', to: '/register', color: 'blue' },
+    cta: { label: 'Create Your Card', to: '/login', color: 'blue' },
     secondary: { label: 'Learn More', to: '/templates' },
     svg: (
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 480" fill="none" className="w-full h-auto drop-shadow-2xl animate-floatSlow">
@@ -99,7 +99,7 @@ const SLIDES = [
     ),
     desc: 'Your MCOMVCard comes through participating businesses. Find a business, connect, and receive your card — then create or sign in to your MCOM account to access it.',
     cta: { label: 'Connect with a Business', to: '/find-a-business', color: 'purple' },
-    secondary: { label: 'Sign Up for Business', to: '/register' },
+    secondary: { label: 'Sign Up for Business', to: '/login' },
     svg: (
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 480" fill="none" className="w-full h-auto drop-shadow-2xl animate-floatSlow">
         {/* Purple background blob */}

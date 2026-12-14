@@ -1,8 +1,10 @@
+import api from './api'
+
 /* ------------------------------------------------------------------ */
 /*  Sectors & Seasons — admin-managed catalogues that card and vcard   */
-/*  template builders reference. Sectors group cards into business     */
-/*  segments; Seasons carry start/end dates so cards can show a live   */
-/*  countdown while a season is active. Persisted in localStorage.     */
+/*  template builders reference. Backed by `/seasons` and              */
+/*  `/business-categories` APIs with in-memory cache (zero             */
+/*  localStorage, zero hardcoded default seasons).                     */
 /* ------------------------------------------------------------------ */
 
 export interface Sector {
@@ -23,42 +25,43 @@ export interface Season {
   createdAt: string
 }
 
-const SECTOR_KEY = 'mcom_sectors'
-const SEASON_KEY = 'mcom_seasons'
-
-function readList<T>(key: string): T[] {
-  try {
-    const raw = localStorage.getItem(key)
-    if (!raw) return []
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed : []
-  } catch {
-    return []
-  }
-}
-
-function writeList<T>(key: string, list: T[]) {
-  try {
-    localStorage.setItem(key, JSON.stringify(list))
-  } catch {
-    /* ignore quota errors */
-  }
-}
+let sectorsMemory: Sector[] = []
+let seasonsMemory: Season[] = []
 
 function uid(prefix: string): string {
-  return `${prefix}-${Date.now().toString(36)}${Math.floor(Math.random() * 1000).toString(36)}`
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}-${crypto.randomUUID().slice(0, 8)}`
+  }
+  return `${prefix}-${Date.now().toString(36)}`
 }
 
 /* ------------------------------------------------------------------ */
 /*  Sectors                                                            */
 /* ------------------------------------------------------------------ */
 
+export async function fetchSectors(): Promise<Sector[]> {
+  try {
+    const res = await api.get<any[]>('/business-categories')
+    const rows = Array.isArray(res.data) ? res.data : []
+    sectorsMemory = rows.map((c) => ({
+      id: c.id,
+      name: c.name,
+      color: '#F97316',
+      description: c.description ?? '',
+      createdAt: c.created_at ?? new Date().toISOString(),
+    }))
+  } catch {
+    // ignore if unauthenticated
+  }
+  return sectorsMemory
+}
+
 export function loadSectors(): Sector[] {
-  return readList<Sector>(SECTOR_KEY)
+  return sectorsMemory
 }
 
 export function getSector(id: string): Sector | undefined {
-  return loadSectors().find(s => s.id === id)
+  return loadSectors().find((s) => s.id === id)
 }
 
 export function sectorName(id: string): string {
@@ -66,11 +69,11 @@ export function sectorName(id: string): string {
 }
 
 export function upsertSector(input: Sector): Sector {
-  const list = loadSectors()
-  const idx = list.findIndex(s => s.id === input.id)
+  const list = [...loadSectors()]
+  const idx = list.findIndex((s) => s.id === input.id)
   if (idx >= 0) list[idx] = input
   else list.unshift(input)
-  writeList(SECTOR_KEY, list)
+  sectorsMemory = list
   return input
 }
 
@@ -79,15 +82,38 @@ export function newSector(): Sector {
 }
 
 export function deleteSector(id: string) {
-  writeList(SECTOR_KEY, loadSectors().filter(s => s.id !== id))
+  sectorsMemory = loadSectors().filter((s) => s.id !== id)
 }
 
 /* ------------------------------------------------------------------ */
 /*  Seasons                                                            */
 /* ------------------------------------------------------------------ */
 
+export async function fetchSeasons(): Promise<Season[]> {
+  try {
+    const res = await api.get<any[]>('/seasons')
+    const rows = Array.isArray(res.data) ? res.data : []
+    seasonsMemory = rows.map((s) => ({
+      id: s.id,
+      name: s.name,
+      startDate: s.starts_at ?? s.startDate ?? '',
+      endDate: s.ends_at ?? s.endDate ?? '',
+      color: s.color || '#F97316',
+      description: s.description ?? '',
+      createdAt: s.created_at ?? new Date().toISOString(),
+    }))
+  } catch {
+    // ignore
+  }
+  return seasonsMemory
+}
+
+export function loadSeasons(): Season[] {
+  return seasonsMemory
+}
+
 export function getSeason(id: string): Season | undefined {
-  return loadSeasons().find(s => s.id === id)
+  return loadSeasons().find((s) => s.id === id)
 }
 
 export function seasonName(id: string): string {
@@ -95,11 +121,11 @@ export function seasonName(id: string): string {
 }
 
 export function upsertSeason(input: Season): Season {
-  const list = loadSeasons()
-  const idx = list.findIndex(s => s.id === input.id)
+  const list = [...loadSeasons()]
+  const idx = list.findIndex((s) => s.id === input.id)
   if (idx >= 0) list[idx] = input
   else list.unshift(input)
-  writeList(SEASON_KEY, list)
+  seasonsMemory = list
   return input
 }
 
@@ -108,40 +134,7 @@ export function newSeason(): Season {
 }
 
 export function deleteSeason(id: string) {
-  writeList(SEASON_KEY, loadSeasons().filter(s => s.id !== id))
-}
-
-/* Default seasons seeded on first load so the vcard countdown shows a live
-   active season out of the box. Deleting all seasons keeps them removed. */
-const DEFAULT_SEASONS: Season[] = [
-  {
-    id: 'sea-summer-2026',
-    name: 'Summer Season 2026',
-    startDate: '2026-06-01',
-    endDate: '2026-09-30',
-    color: '#F97316',
-    description: 'Peak summer campaign window.',
-    createdAt: new Date().toISOString(),
-  },
-  {
-    id: 'sea-holidays-2026',
-    name: 'Holiday Season 2026',
-    startDate: '2026-11-20',
-    endDate: '2027-01-05',
-    color: '#0EA5E9',
-    description: 'Festive holiday campaign window.',
-    createdAt: new Date().toISOString(),
-  },
-]
-
-export function loadSeasons(): Season[] {
-  let raw: string | null = null
-  try { raw = localStorage.getItem(SEASON_KEY) } catch { /* ignore */ }
-  if (raw === null) {
-    try { localStorage.setItem(SEASON_KEY, JSON.stringify(DEFAULT_SEASONS)) } catch { /* ignore */ }
-    return DEFAULT_SEASONS
-  }
-  return readList<Season>(SEASON_KEY)
+  seasonsMemory = loadSeasons().filter((s) => s.id !== id)
 }
 
 /* ------------------------------------------------------------------ */
@@ -158,15 +151,16 @@ export function seasonStatus(s: Season, now = new Date()): 'upcoming' | 'active'
   return 'active'
 }
 
-/* First currently-active season from the given id list, else undefined. */
 export function activeSeason(seasonIds: string[], now = new Date()): Season | undefined {
   const ids = seasonIds.filter(Boolean)
   if (ids.length === 0) return undefined
   const all = loadSeasons()
-  return all.find(s => ids.includes(s.id) && seasonStatus(s, now) === 'active')
+  return all.find((s) => ids.includes(s.id) && seasonStatus(s, now) === 'active')
 }
 
-/* Split a comma-separated season id list (stored on countdown sections). */
 export function splitSeasonIds(raw?: string): string[] {
-  return (raw ?? '').split(',').map(s => s.trim()).filter(Boolean)
+  return (raw ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
 }

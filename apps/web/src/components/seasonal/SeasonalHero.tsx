@@ -18,7 +18,7 @@ export default function SeasonalHero({ content, season }: SeasonalHeroProps) {
   const status = season ? seasonStatus(season) : 'active'
 
   return (
-    <section className="relative overflow-hidden bg-gradient-to-br from-orange-500 via-orange-600 to-purple-700 text-white">
+    <section className="relative overflow-hidden bg-gradient-to-br from-orange-700 via-orange-700 to-purple-800 text-white">
       <div className="absolute -top-20 -right-20 w-72 h-72 rounded-full bg-white/10 blur-3xl" />
       <div className="absolute -bottom-24 -left-16 w-72 h-72 rounded-full bg-purple-400/20 blur-3xl" />
 

@@ -4,8 +4,9 @@ import { Link, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
   getCardTemplate, loadCardTemplatesByType, archiveCardTemplate, deleteCardTemplate,
-  type StoredCardTemplate, type CardFaces,
+  importServerCardTemplates, type StoredCardTemplate, type CardFaces,
 } from '../../../services/cardTemplateStore'
+import { adminService } from '../../../services/admin'
 import { TemplateActivityModal, TemplateVersionsModal } from '../../../components/admin/TemplateAuditModals'
 import { CardPreviewModal, buildMockFaces } from '../../../components/admin/CardPreview'
 
@@ -92,8 +93,18 @@ export default function ConsumerCardTemplatesPage() {
   const all: CardRow[] = stored.map(toRow)
 
   useEffect(() => {
-    const timer = setTimeout(() => setLoading(false), 600)
-    return () => clearTimeout(timer)
+    let cancelled = false
+    adminService.getTemplates({ limit: 100 })
+      .then((res) => {
+        if (cancelled) return
+        const imported = importServerCardTemplates((res?.data ?? []) as never[], 'consumer')
+        if (imported > 0) setStored(loadCardTemplatesByType('consumer'))
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => { cancelled = true }
   }, [])
 
   const filtered = all.filter(t => {
@@ -151,7 +162,7 @@ export default function ConsumerCardTemplatesPage() {
           <svg className="w-7 h-7 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
         </div>
         <p className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Unable to load Consumer Card templates.</p>
-        <button onClick={() => { setError(false); setLoading(true); setTimeout(() => setLoading(false), 500) }} className="px-4 py-2 rounded-lg bg-orange-500 text-white text-sm font-semibold hover:bg-orange-600">Retry</button>
+        <button onClick={() => { setError(false); setLoading(false) }} className="px-4 py-2 rounded-lg bg-orange-500 text-white text-sm font-semibold hover:bg-orange-600">Retry</button>
       </div>
     )
   }
@@ -167,7 +178,7 @@ export default function ConsumerCardTemplatesPage() {
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 mb-1">
-              <Link to="/admin/card-management/consumer-card-templates" className="text-[10px] text-orange-600 hover:underline">Card Management</Link>
+              <Link to="/admin/card-management/consumer-card-templates" className="text-xs text-orange-600 hover:underline">Card Management</Link>
               <svg className="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
               <h1 className="text-sm font-bold text-gray-900 dark:text-white">Consumer Card Templates</h1>
             </div>
@@ -181,27 +192,27 @@ export default function ConsumerCardTemplatesPage() {
       <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
           <div className="p-2.5">
-            <p className="text-[10px] text-gray-400">Total Templates</p>
+            <p className="text-xs text-gray-400">Total Templates</p>
             <p className="text-lg font-bold text-gray-900 dark:text-white">{all.length}</p>
           </div>
           <div className="p-2.5">
-            <p className="text-[10px] text-gray-400">Published</p>
+            <p className="text-xs text-gray-400">Published</p>
             <p className="text-lg font-bold text-green-600">{all.filter(t => t.status === 'Published').length}</p>
           </div>
           <div className="p-2.5">
-            <p className="text-[10px] text-gray-400">Draft</p>
+            <p className="text-xs text-gray-400">Draft</p>
             <p className="text-lg font-bold text-amber-600">{all.filter(t => t.status === 'Draft').length}</p>
           </div>
           <div className="p-2.5">
-            <p className="text-[10px] text-gray-400">Archived</p>
+            <p className="text-xs text-gray-400">Archived</p>
             <p className="text-lg font-bold text-gray-400">{all.filter(t => t.status === 'Archived').length}</p>
           </div>
           <div className="p-2.5">
-            <p className="text-[10px] text-gray-400">Default Templates</p>
+            <p className="text-xs text-gray-400">Default Templates</p>
             <p className="text-lg font-bold text-purple-600">{all.filter(t => t.isDefault).length}</p>
           </div>
           <div className="p-2.5">
-            <p className="text-[10px] text-gray-400">Consumers Using</p>
+            <p className="text-xs text-gray-400">Consumers Using</p>
             <p className="text-lg font-bold text-blue-600">{all.reduce((s, t) => s + t.consumersUsing, 0).toLocaleString()}</p>
           </div>
         </div>
@@ -217,12 +228,12 @@ export default function ConsumerCardTemplatesPage() {
             className="border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
             {MEMBERSHIPS.map(m => <option key={m} value={m}>{m === 'All' ? 'All Memberships' : m}</option>)}
           </select>
-          <div className="text-[10px] text-gray-400 flex items-center px-2">{filtered.length} template{filtered.length !== 1 ? 's' : ''} found</div>
+          <div className="text-xs text-gray-400 flex items-center px-2">{filtered.length} template{filtered.length !== 1 ? 's' : ''} found</div>
         </div>
         <div className="flex flex-wrap gap-1.5">
           {STATUSES.map(f => (
             <button key={f} onClick={() => setStatusFilter(f)}
-              className={`px-2.5 py-1 rounded-lg text-[10px] font-medium transition-colors ${statusFilter === f ? 'bg-orange-500 text-white' : 'bg-gray-50 dark:bg-gray-700/30 text-gray-600 dark:text-gray-300 hover:bg-gray-100'}`}>{f === 'all' ? 'All Statuses' : f.charAt(0).toUpperCase() + f.slice(1)}</button>
+              className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${statusFilter === f ? 'bg-orange-500 text-white' : 'bg-gray-50 dark:bg-gray-700/30 text-gray-600 dark:text-gray-300 hover:bg-gray-100'}`}>{f === 'all' ? 'All Statuses' : f.charAt(0).toUpperCase() + f.slice(1)}</button>
           ))}
         </div>
       </div>
@@ -231,7 +242,7 @@ export default function ConsumerCardTemplatesPage() {
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
         <div className="lg:col-span-3 bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-[10px]">
+            <table className="w-full text-xs">
               <thead>
                 <tr className="text-gray-400 border-b border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50">
                   <th className="text-left px-2 py-1.5 font-medium">Template</th>
@@ -251,18 +262,18 @@ export default function ConsumerCardTemplatesPage() {
                     className={`border-b border-gray-50 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30 cursor-pointer ${selected?.id === t.id ? 'bg-orange-50/50 dark:bg-orange-500/5' : ''}`}>
                     <td className="px-2 py-1.5">
                       <div className="flex items-center gap-2">
-                        <div className={`w-8 h-5 rounded bg-gradient-to-br ${t.theme === 'Bronze' ? 'from-amber-700 to-amber-500' : t.theme === 'Silver' ? 'from-gray-400 to-gray-300' : t.theme === 'Gold' || t.theme === 'Gold Pro' ? 'from-yellow-500 to-amber-400' : t.theme === 'Platinum' || t.theme === 'Platinum Pro' || t.theme === 'Platinum Pro+' ? 'from-indigo-500 to-purple-400' : 'from-orange-400 to-pink-500'} flex items-center justify-center text-white text-[7px] font-bold shrink-0`}>
+                        <div className={`w-9 h-6 rounded bg-gradient-to-br ${t.theme === 'Bronze' ? 'from-amber-700 to-amber-800' : t.theme === 'Silver' ? 'from-slate-600 to-slate-700' : t.theme === 'Gold' || t.theme === 'Gold Pro' ? 'from-amber-700 to-amber-800' : t.theme === 'Platinum' || t.theme === 'Platinum Pro' || t.theme === 'Platinum Pro+' ? 'from-indigo-600 to-purple-700' : 'from-orange-700 to-pink-700'} flex items-center justify-center text-white text-xs font-bold shrink-0`}>
                           {t.membership.slice(0, 2)}
                         </div>
                         <div>
-                          <span className="font-medium text-gray-700 dark:text-gray-300 text-[11px]">{t.name}</span>
-                          <div className="text-[9px] text-gray-400">v{t.version}{t.isStored && <span className="ml-1 px-1 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600">User-created</span>}</div>
+                          <span className="font-medium text-gray-700 dark:text-gray-300 text-xs">{t.name}</span>
+                          <div className="text-xs text-gray-400">v{t.version}{t.isStored && <span className="ml-1 px-1 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600">User-created</span>}</div>
                         </div>
                       </div>
                     </td>
                     <td className="px-2 py-1.5 font-mono text-gray-400">{t.templateId}</td>
                     <td className="px-2 py-1.5">
-                      <span className={`px-1.5 py-0.5 rounded text-[9px] font-medium ${
+                      <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${
                         t.membership.includes('Platinum') ? 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600' :
                         t.membership.includes('Gold') ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-600' :
                         t.membership.includes('Silver') ? 'bg-gray-100 dark:bg-gray-700 text-gray-600' :
@@ -271,7 +282,7 @@ export default function ConsumerCardTemplatesPage() {
                     </td>
                     <td className="px-2 py-1.5 text-gray-500">{t.cardType}</td>
                     <td className="px-2 py-1.5">
-                      <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-medium ${t.status === 'Published' ? 'bg-green-50 dark:bg-green-500/10 text-green-600' : t.status === 'Draft' ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-600' : 'bg-gray-100 dark:bg-gray-700 text-gray-500'}`}>{t.status}</span>
+                      <span className={`px-1.5 py-0.5 rounded-full text-xs font-medium ${t.status === 'Published' ? 'bg-green-50 dark:bg-green-500/10 text-green-600' : t.status === 'Draft' ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-600' : 'bg-gray-100 dark:bg-gray-700 text-gray-500'}`}>{t.status}</span>
                     </td>
                     <td className="px-2 py-1.5 text-right text-gray-700 dark:text-gray-300 font-medium">{t.consumersUsing.toLocaleString()}</td>
                     <td className="px-2 py-1.5 text-center">
@@ -280,9 +291,9 @@ export default function ConsumerCardTemplatesPage() {
                     <td className="px-2 py-1.5 text-gray-500 whitespace-nowrap">{t.lastUpdated}</td>
                     <td className="px-2 py-1.5" onClick={e => e.stopPropagation()}>
                       <div className="flex gap-1">
-                        <button onClick={() => openPreview(t)} className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-[9px] font-medium hover:bg-gray-200">Preview</button>
-                        <button onClick={() => setSelected(t)} className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-[9px] font-medium hover:bg-gray-200">View</button>
-                        <button onClick={() => openBuilder(t, 'edit')} className="px-1.5 py-0.5 rounded bg-orange-50 text-orange-600 text-[9px] font-medium hover:bg-orange-100">Edit</button>
+                        <button onClick={() => openPreview(t)} className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-xs font-medium hover:bg-gray-200">Preview</button>
+                        <button onClick={() => setSelected(t)} className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-xs font-medium hover:bg-gray-200">View</button>
+                        <button onClick={() => openBuilder(t, 'edit')} className="px-1.5 py-0.5 rounded bg-orange-50 text-orange-600 text-xs font-medium hover:bg-orange-100">Edit</button>
                         <button onClick={() => setActivityFor(t)} title="Activity"
                           className="w-6 h-6 rounded bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 flex items-center justify-center hover:bg-orange-50 dark:hover:bg-orange-500/10 hover:text-orange-500">
                           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
@@ -292,7 +303,7 @@ export default function ConsumerCardTemplatesPage() {
                           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0zm0 0l2-2m-2 2l2 2" /></svg>
                         </button>
                         <div className="relative group">
-                          <button className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-[9px] font-medium hover:bg-gray-200">More</button>
+                          <button className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-xs font-medium hover:bg-gray-200">More</button>
                           <div className="absolute right-0 top-full mt-1 z-50 w-40 bg-white dark:bg-gray-800 rounded-lg border border-gray-100 dark:border-gray-700 shadow-lg py-1 hidden group-hover:block">
                             <button onClick={() => openPreview(t)} className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 text-left">Preview</button>
                             <button onClick={() => openBuilder(t, 'duplicate')} className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 text-left">Duplicate</button>
@@ -330,12 +341,12 @@ export default function ConsumerCardTemplatesPage() {
                   <div className="w-32 h-16 rounded-lg bg-white dark:bg-gray-800 shadow flex items-center justify-center overflow-hidden">
                     <div className="text-center px-2">
                       <div className={`w-8 h-1.5 rounded mx-auto mb-1 ${selected.theme === 'Bronze' ? 'bg-amber-500' : selected.theme === 'Silver' ? 'bg-gray-400' : selected.theme === 'Gold' ? 'bg-yellow-500' : 'bg-indigo-500'}`} />
-                      <p className="text-[8px] font-bold text-gray-700 dark:text-gray-300 truncate">{selected.membership}</p>
-                      <p className="text-[6px] text-gray-400">85 × 55 mm</p>
+                      <p className="text-xs font-bold text-gray-700 dark:text-gray-300 truncate">{selected.membership}</p>
+                      <p className="text-xs text-gray-400">85 × 55 mm</p>
                     </div>
                   </div>
                 </div>
-                <div className="divide-y divide-gray-50 dark:divide-gray-700/50 text-[10px]">
+                <div className="divide-y divide-gray-50 dark:divide-gray-700/50 text-xs">
                   {[
                     { label: 'Template ID', value: selected.templateId },
                     { label: 'Version', value: `v${selected.version}` },
@@ -358,11 +369,11 @@ export default function ConsumerCardTemplatesPage() {
                   ))}
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
-                  <button onClick={() => openPreview(selected)} className="px-2 py-1.5 rounded bg-orange-500 text-white text-[10px] font-semibold hover:bg-orange-600">Preview</button>
-                  <button onClick={() => openBuilder(selected, 'edit')} className="px-2 py-1.5 rounded border border-gray-200 dark:border-gray-600 text-[10px] font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50">Edit Card</button>
-                  <button onClick={() => navigate(`/admin/card-management/consumer-card-template-builder?tab=assignment`)} className="px-2 py-1.5 rounded border border-gray-200 dark:border-gray-600 text-[10px] font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50">Assignment</button>
-                  <button onClick={() => setActivityFor(selected)} className="px-2 py-1.5 rounded border border-gray-200 dark:border-gray-600 text-[10px] font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50">Activity</button>
-                  <button onClick={() => setVersionsFor(selected)} className="px-2 py-1.5 rounded border border-gray-200 dark:border-gray-600 text-[10px] font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50">Versions</button>
+                  <button onClick={() => openPreview(selected)} className="px-2 py-1.5 rounded bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600">Preview</button>
+                  <button onClick={() => openBuilder(selected, 'edit')} className="px-2 py-1.5 rounded border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50">Edit Card</button>
+                  <button onClick={() => navigate(`/admin/card-management/consumer-card-template-builder?tab=assignment`)} className="px-2 py-1.5 rounded border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50">Assignment</button>
+                  <button onClick={() => setActivityFor(selected)} className="px-2 py-1.5 rounded border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50">Activity</button>
+                  <button onClick={() => setVersionsFor(selected)} className="px-2 py-1.5 rounded border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50">Versions</button>
                 </div>
               </div>
             </div>
@@ -370,7 +381,7 @@ export default function ConsumerCardTemplatesPage() {
             <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 flex items-center justify-center h-full py-12">
               <div className="text-center px-4">
                 <svg className="w-8 h-8 text-gray-200 dark:text-gray-600 mx-auto mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                <p className="text-[10px] text-gray-400">Select a card template to view details</p>
+                <p className="text-xs text-gray-400">Select a card template to view details</p>
               </div>
             </div>
           )}

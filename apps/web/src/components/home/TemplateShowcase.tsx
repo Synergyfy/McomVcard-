@@ -76,8 +76,20 @@ export default function TemplateShowcase() {
         {/* Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-14">
           {templates.map((template) => (
-            <div key={template.id} className="flex flex-col items-center group cursor-pointer"
-              onClick={() => openPreview(template, activeTab)}>
+            <div
+              key={template.id}
+              role="button"
+              tabIndex={0}
+              aria-label={`Preview ${template.name} template`}
+              className="flex flex-col items-center group cursor-pointer focus:outline-none focus:ring-2 focus:ring-orange-500"
+              onClick={() => openPreview(template, activeTab)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  openPreview(template, activeTab)
+                }
+              }}
+            >
               <div className="transition-transform duration-300 group-hover:scale-[1.03]">
                 <ScrollingVCard
                   sections={sectionsFor(template, activeTab)}
@@ -110,7 +122,7 @@ export default function TemplateShowcase() {
             <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-700">
               <div>
                 <h4 className="text-xs font-semibold text-gray-800 dark:text-white">{preview.name} — {preview.templateId} Preview</h4>
-                <p className="text-[10px] text-gray-400">Hover or tap the card to auto-scroll through it</p>
+                <p className="text-xs text-gray-400">Hover or tap the card to auto-scroll through it</p>
               </div>
               <button onClick={() => setPreview(null)} className="w-7 h-7 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>

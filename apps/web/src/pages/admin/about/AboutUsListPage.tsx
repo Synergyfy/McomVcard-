@@ -4,6 +4,16 @@ import { useTranslation } from 'react-i18next'
 import { adminService } from '../../../services/admin'
 import type { AboutUs } from '../../../types'
 
+function safeExternalHref(url?: string): string | null {
+  if (!url) return null
+  try {
+    const parsed = new URL(url.trim())
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : null
+  } catch {
+    return null
+  }
+}
+
 export default function AboutUsListPage() {
   const { t } = useTranslation()
   const [items, setItems] = useState<AboutUs[]>([])
@@ -67,9 +77,14 @@ export default function AboutUsListPage() {
                   <div>
                     <h3 className="text-lg font-semibold text-gray-900">{item.title}</h3>
                     <p className="text-sm text-gray-600 mt-1">{item.description}</p>
-                    {item.about_url && (
-                      <a href={item.about_url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline text-sm mt-1 inline-block">{item.about_url}</a>
-                    )}
+                    {item.about_url && (() => {
+                      const safeHref = safeExternalHref(item.about_url)
+                      return safeHref ? (
+                        <a href={safeHref} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline text-sm mt-1 inline-block">{item.about_url}</a>
+                      ) : (
+                        <span className="text-gray-500 text-sm mt-1 inline-block">{item.about_url}</span>
+                      )
+                    })()}
                   </div>
                   <button onClick={() => startEdit(item)} className="px-4 py-2 text-sm font-medium text-blue-600 border border-blue-200 rounded-lg hover:bg-blue-50 shrink-0">{t('admin.edit')}</button>
                 </div>

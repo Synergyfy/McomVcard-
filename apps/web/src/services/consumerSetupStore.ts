@@ -1,8 +1,9 @@
+import { consumerService } from './consumer'
+
 /* ------------------------------------------------------------------ */
 /*  Consumer setup store — tracks first-time consumer setup progress.  */
-/*  Determines whether a consumer is new (needs setup) or existing,    */
-/*  and records the steps completed (profile, business, card,          */
-/*  membership, entitlements). Persisted in localStorage.              */
+/*  In-memory working state hydrated from `/consumer/profile` (zero    */
+/*  localStorage).                                                     */
 /* ------------------------------------------------------------------ */
 
 export interface ConsumerSetupProfile {
@@ -26,39 +27,63 @@ export interface ConsumerSetupState {
   completedAt: string | null
 }
 
-const KEY = 'mcom.consumer.setup'
-
-const initialSteps = { profile: false, business: false, card: false, membership: false, entitlements: false }
+const initialSteps = {
+  profile: false,
+  business: false,
+  card: false,
+  membership: false,
+  entitlements: false,
+}
 
 export function emptySetupState(): ConsumerSetupState {
   return { status: 'idle', profile: null, steps: { ...initialSteps }, completedAt: null }
 }
 
-export function saveConsumerSetup(state: ConsumerSetupState): ConsumerSetupState {
+let setupStateMemory: ConsumerSetupState = emptySetupState()
+
+export async function hydrateConsumerSetup(): Promise<ConsumerSetupState> {
   try {
-    localStorage.setItem(KEY, JSON.stringify(state))
+    const profile = await consumerService.getProfile()
+    const hasProfile = Boolean(profile.name && profile.email)
+    const hasBusiness = Boolean(profile.primaryIssuingBusinessId || profile.businessCount > 0)
+    const hasCard = Boolean(profile.cardId || profile.savedCards.length > 0)
+    const hasMembership = Boolean(profile.membership)
+    const completed = hasProfile && hasCard
+    setupStateMemory = {
+      status: completed ? 'completed' : hasProfile ? 'in-progress' : 'idle',
+      profile: hasProfile
+        ? {
+            name: profile.name,
+            phone: profile.phone,
+            location: profile.location,
+            business: profile.primaryIssuingBusiness,
+            cardId: profile.cardId,
+          }
+        : null,
+      steps: {
+        profile: hasProfile,
+        business: hasBusiness,
+        card: hasCard,
+        membership: hasMembership,
+        entitlements: profile.additionalEntitlements > 0,
+      },
+      completedAt: completed ? profile.joined : null,
+    }
   } catch {
-    /* ignore quota errors */
+    // ignore if unauthenticated
   }
+  return setupStateMemory
+}
+
+export function saveConsumerSetup(state: ConsumerSetupState): ConsumerSetupState {
+  setupStateMemory = state
   return state
 }
 
 export function loadConsumerSetup(): ConsumerSetupState {
-  try {
-    const raw = localStorage.getItem(KEY)
-    if (!raw) return emptySetupState()
-    const parsed = JSON.parse(raw)
-    if (!parsed || typeof parsed !== 'object') return emptySetupState()
-    return { ...emptySetupState(), ...parsed, steps: { ...initialSteps, ...(parsed.steps || {}) } } as ConsumerSetupState
-  } catch {
-    return emptySetupState()
-  }
+  return setupStateMemory
 }
 
 export function clearConsumerSetup() {
-  try {
-    localStorage.removeItem(KEY)
-  } catch {
-    /* ignore */
-  }
+  setupStateMemory = emptySetupState()
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import { businessService, type CashbackProgram, type GiftCard, type RewardBalance, type RewardTransaction, type Wallet, type WalletTransaction } from '../../services/businessApi'
+import { useCapabilities } from '../../hooks/useCapabilities'
 
 const SOLUTIONS = [
   { id: 'rewards', name: 'MCOM Rewards', platform: 'MCOM Rewards', description: 'Customers earn and redeem points, cashback and perks that return money and loyalty to your business.', status: 'active', icon: 'M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.196-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118L2.085 10.1c-.783-.57-.38-1.81.588-1.81h4.915a1 1 0 00.95-.69l1.519-4.674z' },
@@ -15,6 +15,7 @@ const sym = (currency?: string) => currency === 'USD' ? '$' : currency === 'EUR'
 const fmtDate = (iso?: string | null) => iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '—'
 
 export default function WalletPage() {
+  const { can } = useCapabilities()
   const [wallet, setWallet] = useState<Wallet | null>(null)
   const [transactions, setTransactions] = useState<WalletTransaction[]>([])
   const [cashback, setCashback] = useState<CashbackProgram[]>([])
@@ -59,36 +60,52 @@ export default function WalletPage() {
 
       <div className="bg-gradient-to-br from-emerald-500 to-teal-600 rounded-2xl p-5 text-white shadow-lg shadow-emerald-200 dark:shadow-none">
         <p className="text-xs text-white/80">Available balance</p>
-        <p className="text-3xl font-bold mt-1">{loading ? '—' : `${symbol}${balance.toFixed(2)}`}</p>
-        <p className="text-xs text-white/80 mt-1">Smart Money · via MCOM Wallet</p>
+        <p className="text-3xl font-bold mt-1">{loading || !wallet ? '—' : `${symbol}${balance.toFixed(2)}`}</p>
+        <p className="text-xs text-white/80 mt-1">{wallet ? 'Smart Money · via MCOM Wallet' : 'Wallet not connected yet'}</p>
       </div>
+
+      {!loading && !wallet && (
+        <div className="rounded-2xl border border-amber-100 bg-amber-50 p-4 text-xs text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
+          <p className="font-semibold">MCOM Wallet not connected yet</p>
+          <p className="mt-1 leading-relaxed">
+            Cashback, rewards and e-card value will appear here once your MCOM Wallet is active. If you have just
+            activated it, refresh this page.
+          </p>
+          <button
+            onClick={() => window.location.reload()}
+            className="mt-3 min-h-[36px] rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-700"
+          >
+            Refresh wallet
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3">
         {tiles.map((t) => (
           <div key={t.label} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
             <p className={`text-lg font-extrabold leading-tight ${t.color}`}>{loading ? '—' : t.value}</p>
             <p className="text-xs font-semibold text-gray-600 dark:text-gray-300">{t.label}</p>
-            <p className="text-[11px] text-gray-400 mt-0.5">{t.sub}</p>
+            <p className="text-xs text-gray-400 mt-0.5">{t.sub}</p>
           </div>
         ))}
       </div>
 
       <div className="bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-700 rounded-2xl px-4 py-3">
-        <p className="text-[11px] leading-relaxed text-gray-500 dark:text-gray-400">Cashback, rewards and e-card value are provided by <span className="font-semibold text-gray-700 dark:text-gray-300">MCOM Rewards</span>, funded and held via <span className="font-semibold text-gray-700 dark:text-gray-300">MCOM Wallet</span>. Gift cards are redeemed at <span className="font-semibold text-gray-700 dark:text-gray-300">MCOM Mall, Expo &amp; partner merchants</span>.</p>
+        <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-400">Cashback, rewards and e-card value are provided by <span className="font-semibold text-gray-700 dark:text-gray-300">MCOM Rewards</span>, funded and held via <span className="font-semibold text-gray-700 dark:text-gray-300">MCOM Wallet</span>. Gift cards are redeemed at <span className="font-semibold text-gray-700 dark:text-gray-300">MCOM Mall, Expo &amp; partner merchants</span>.</p>
       </div>
 
       <section>
-        <div className="flex items-center justify-between mb-1"><h2 className="text-sm font-bold text-gray-900 dark:text-white">Available Smart Money Solutions</h2><Link to="/b/integrations" className="text-xs font-semibold text-orange-600">All integrations</Link></div>
+        <div className="flex items-center justify-between mb-1"><h2 className="text-sm font-bold text-gray-900 dark:text-white">Available Smart Money Solutions</h2></div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {SOLUTIONS.map((s) => (
             <div key={s.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
               <div className="flex items-start justify-between gap-2">
                 <div className="w-9 h-9 rounded-xl bg-orange-50 dark:bg-orange-900/20 flex items-center justify-center shrink-0"><svg className="w-4 h-4 text-orange-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={s.icon} /></svg></div>
-                <span className={`shrink-0 px-2 py-0.5 rounded-full text-[9px] font-semibold ${s.status === 'active' ? 'bg-emerald-50 text-emerald-600' : s.status === 'available' ? 'bg-blue-50 text-blue-600' : 'bg-gray-100 text-gray-500'}`}>{s.status === 'active' ? 'Active' : s.status === 'available' ? 'Available' : 'Coming soon'}</span>
+                <span className={`shrink-0 px-2 py-0.5 rounded-full text-xs font-semibold ${s.status === 'active' ? 'bg-emerald-50 text-emerald-600' : s.status === 'available' ? 'bg-blue-50 text-blue-600' : 'bg-gray-100 text-gray-500'}`}>{s.status === 'active' ? 'Active' : s.status === 'available' ? 'Available' : 'Coming soon'}</span>
               </div>
               <p className="text-sm font-bold text-gray-900 dark:text-white mt-2.5">{s.name}</p>
               <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 leading-relaxed">{s.description}</p>
-              <p className="text-[10px] text-gray-400 mt-2"><span className="font-semibold text-gray-500">Owned &amp; run by</span> {s.platform}</p>
+              <p className="text-xs text-gray-400 mt-2"><span className="font-semibold text-gray-500">Owned &amp; run by</span> {s.platform}</p>
             </div>
           ))}
         </div>
@@ -111,20 +128,20 @@ export default function WalletPage() {
       </section>
 
       <section>
-        <div className="flex items-center justify-between mb-2"><h2 className="text-sm font-bold text-gray-900 dark:text-white">Cashback programs</h2><Link to="/b/rewards/cashback" className="text-xs font-semibold text-orange-600">Manage</Link></div>
+        <div className="flex items-center justify-between mb-2"><h2 className="text-sm font-bold text-gray-900 dark:text-white">Cashback programs</h2></div>
         <div className="space-y-3">
           {cashback.length === 0 && <div className="rounded-2xl border border-dashed border-gray-200 bg-white p-5 text-center text-xs text-gray-400 dark:border-gray-600 dark:bg-gray-800">No cashback programs yet.</div>}
-          {cashback.map((c) => <div key={c.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-4"><div className="flex items-center justify-between gap-3"><div><p className="text-sm font-bold text-gray-900 dark:text-white">{c.title}</p><p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{c.rate}% cashback · {symbol}{c.earned.toFixed(2)} earned · MCOM Rewards</p></div><span className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-semibold ${statusCls[c.status]}`}>{c.status === 'active' ? 'Active' : 'Off'}</span></div></div>)}
+          {cashback.map((c) => <div key={c.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-4"><div className="flex items-center justify-between gap-3"><div><p className="text-sm font-bold text-gray-900 dark:text-white">{c.title}</p><p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{c.rate}% cashback · {symbol}{c.earned.toFixed(2)} earned · MCOM Rewards</p></div><span className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-semibold ${statusCls[c.status]}`}>{c.status === 'active' ? 'Active' : 'Off'}</span></div></div>)}
         </div>
       </section>
 
-      <section>
-        <div className="flex items-center justify-between mb-2"><h2 className="text-sm font-bold text-gray-900 dark:text-white">Gift cards on sale</h2><Link to="/b/rewards/gift-cards" className="text-xs font-semibold text-orange-600">Manage</Link></div>
+      {can('giftCards') && <section>
+        <div className="flex items-center justify-between mb-2"><h2 className="text-sm font-bold text-gray-900 dark:text-white">Gift cards on sale</h2></div>
         <div className="space-y-3">
           {giftCards.length === 0 && <div className="rounded-2xl border border-dashed border-gray-200 bg-white p-5 text-center text-xs text-gray-400 dark:border-gray-600 dark:bg-gray-800">No gift cards on sale yet.</div>}
-          {giftCards.map((g) => <div key={g.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-4"><div className="flex items-center justify-between gap-3"><div><p className="text-sm font-bold text-gray-900 dark:text-white">{g.title}</p><p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{g.sold} sold · {symbol}{g.value} face value · MCOM Mall, Expo &amp; partner merchants</p></div><span className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-semibold ${statusCls[g.status]}`}>{g.status === 'active' ? 'Active' : 'Paused'}</span></div></div>)}
+          {giftCards.map((g) => <div key={g.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-4"><div className="flex items-center justify-between gap-3"><div><p className="text-sm font-bold text-gray-900 dark:text-white">{g.title}</p><p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{g.sold} sold · {symbol}{g.value} face value · MCOM Mall, Expo &amp; partner merchants</p></div><span className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-semibold ${statusCls[g.status]}`}>{g.status === 'active' ? 'Active' : 'Paused'}</span></div></div>)}
         </div>
-      </section>
+      </section>}
 
       <section>
         <h2 className="text-sm font-bold text-gray-900 dark:text-white mb-2">Recent activity</h2>
@@ -132,7 +149,7 @@ export default function WalletPage() {
           {transactions.slice(0, 8).map((t) => <div key={t.id} className="flex items-center justify-between gap-3 px-4 py-3"><div><p className="text-sm font-semibold text-gray-900 dark:text-white">{t.description || t.type}</p><p className="text-xs text-gray-500 dark:text-gray-400">{t.category || t.type} · {fmtDate(t.created_at)}</p></div><span className={`shrink-0 text-sm font-bold ${Number(t.amount) >= 0 ? 'text-emerald-600' : 'text-gray-400'}`}>{Number(t.amount) >= 0 ? '+' : ''}{symbol}{Number(t.amount).toFixed(2)}</span></div>)}
           {transactions.length === 0 && <div className="px-4 py-6 text-center text-xs text-gray-400">No money activity yet.</div>}
         </div>
-        <p className="text-[11px] text-gray-400 mt-2">Gift card sales: {giftSold} cards sold · {symbol}{giftRevenue.toFixed(2)} revenue.</p>
+        <p className="text-xs text-gray-400 mt-2">Gift card sales: {giftSold} cards sold · {symbol}{giftRevenue.toFixed(2)} revenue.</p>
       </section>
     </div>
   )

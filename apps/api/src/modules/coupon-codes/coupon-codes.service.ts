@@ -30,9 +30,28 @@ export class CouponCodesService {
       qb.andWhere('c.is_active = :isActive', { isActive })
     }
 
+    const sortMap: Record<string, string> = {
+      created_at: 'c.createdAt',
+      createdAt: 'c.createdAt',
+      updated_at: 'c.updatedAt',
+      updatedAt: 'c.updatedAt',
+      code: 'c.code',
+      discount_value: 'c.discountValue',
+      discountValue: 'c.discountValue',
+      expires_at: 'c.expiresAt',
+      expiresAt: 'c.expiresAt',
+      is_active: 'c.isActive',
+      isActive: 'c.isActive',
+      used_count: 'c.usedCount',
+      usedCount: 'c.usedCount',
+      id: 'c.id',
+    }
+    const sortField = typeof sort === 'string' && Object.prototype.hasOwnProperty.call(sortMap, sort) ? sortMap[sort] : 'c.createdAt'
+    const sortOrder: 'ASC' | 'DESC' = String(order).toUpperCase() === 'ASC' ? 'ASC' : 'DESC'
+
     const total = await qb.getCount()
     const data = await qb
-      .orderBy(`c.${sort}`, order)
+      .orderBy(sortField, sortOrder)
       .skip((page - 1) * limit)
       .take(limit)
       .getMany()

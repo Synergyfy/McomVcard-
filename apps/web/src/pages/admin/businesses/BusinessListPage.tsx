@@ -1,8 +1,9 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useCallback } from 'react'
 import { Helmet } from 'react-helmet-async'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { getFeaturedIds, toggleFeatured } from '../../../services/participatingBusinesses'
+import { adminService } from '../../../services/admin'
+import { adminApi } from '../../../services/adminAuth'
 
 const PAGE_SIZES = [25, 50, 100]
 const ACCOUNT_STATUSES = ['All', 'Active', 'Pending', 'Suspended', 'Deactivated']
@@ -35,10 +36,16 @@ function lastActivityLabel(hoursAgo: number): string {
   return `${Math.floor(hoursAgo / 24)} days ago`
 }
 
+interface ApiBusinessOwner {
+  first_name?: string | null
+  last_name?: string | null
+  email?: string | null
+}
+
 interface ApiBusiness {
   id: string
   name: string
-  owner?: string
+  owner?: string | ApiBusinessOwner | null
   email?: string
   phone?: string
   status?: string
@@ -47,23 +54,37 @@ interface ApiBusiness {
   [key: string]: any
 }
 
+function ownerLabel(owner: ApiBusiness['owner']): string {
+  if (!owner) return '—'
+  if (typeof owner === 'string') return owner
+  return [owner.first_name, owner.last_name].filter(Boolean).join(' ') || owner.email || '—'
+}
+
+function computeHoursAgo(iso?: string): number {
+  if (!iso) return 0
+  const ts = new Date(iso).getTime()
+  if (!Number.isFinite(ts)) return 0
+  return Math.max(0, Math.floor((Date.now() - ts) / 3_600_000))
+}
+
 function mapBizData(b: ApiBusiness) {
-  const planMap: Record<string, string> = { Free: 'Free', Starter: 'Bronze', Business: 'Silver', Enterprise: 'Enterprise' }
-  const membership = planMap[b.plan ?? ''] || 'Bronze'
+  const membership = String(b.plan ?? b.membership ?? b.membership_level ?? '—')
   const status = b.status ?? 'pending'
-  const hasVCard = status === 'verified'
+  const hasVCard = status === 'active'
   const businessVCard: string = hasVCard ? 'Active' : (status === 'pending' ? 'Not Created' : status === 'suspended' ? 'Suspended' : 'Inactive')
   const businessCard: string = hasVCard ? 'Active' : (status === 'pending' ? 'Not Created' : status === 'suspended' ? 'Suspended' : 'Inactive')
-  const consumerVCardsUsed = 0
-  const consumerVCardsTotal = 100
-  const consumerCardsUsed = 0
-  const consumerCardsTotal = 50
-  const hoursAgo = 0
-  const membershipStatus = status === 'suspended' ? 'Expired' : status === 'pending' ? 'Pending' : 'Active'
+  const consumerVCardsUsed = Number(b.consumer_vcards_used ?? b.consumerVCardsUsed ?? 0)
+  const consumerVCardsTotal = Number(b.consumer_vcards_total ?? b.consumerVCardsTotal ?? 0)
+  const consumerCardsUsed = Number(b.consumer_cards_used ?? b.consumerCardsUsed ?? 0)
+  const consumerCardsTotal = Number(b.consumer_cards_total ?? b.consumerCardsTotal ?? 0)
+  const activityIso = b.updated_at ?? b.created_at
+  const hoursAgo = computeHoursAgo(activityIso)
+  const membershipStatus = status === 'suspended' ? 'Expired' : status === 'pending' ? 'Pending' : status === 'active' ? 'Active' : 'Inactive'
   const requiresAttention = businessVCard === 'Not Created' || businessCard === 'Not Created' || status === 'suspended'
 
   return {
     ...b,
+    owner: ownerLabel(b.owner),
     businessId: `BUS-${String(b.id).padStart(6, '0')}`,
     membership,
     membershipStatus,
@@ -74,8 +95,8 @@ function mapBizData(b: ApiBusiness) {
     consumerCardsUsed,
     consumerCardsTotal,
     hoursAgo,
-    lastActivityLabel: lastActivityLabel(hoursAgo),
-    lastActivity: relativeTime(hoursAgo),
+    lastActivityLabel: activityIso ? lastActivityLabel(hoursAgo) : '—',
+    lastActivity: activityIso ? relativeTime(hoursAgo) : '—',
     requiresAttention,
     vcardPercent: consumerVCardsTotal > 0 ? Math.round((consumerVCardsUsed / consumerVCardsTotal) * 100) : 0,
     cardPercent: consumerCardsTotal > 0 ? Math.round((consumerCardsUsed / consumerCardsTotal) * 100) : 0,
@@ -84,19 +105,21 @@ function mapBizData(b: ApiBusiness) {
 
 function StatusBadge({ status }: { status: string | undefined }) {
   const colors: Record<string, string> = {
+    active: 'bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400',
     verified: 'bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400',
     pending: 'bg-yellow-50 dark:bg-yellow-500/10 text-yellow-600 dark:text-yellow-400',
     suspended: 'bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400',
+    deactivated: 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400',
   }
-  return <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${colors[status ?? ''] || 'bg-gray-100 dark:bg-gray-700 text-gray-500'}`}>{status ?? '—'}</span>
+  return <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${colors[status ?? ''] || 'bg-gray-100 dark:bg-gray-700 text-gray-500'}`}>{status ?? '—'}</span>
 }
 
 function EntityBadge({ val }: { val: string }) {
-  if (val === 'Active') return <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400">Active</span>
-  if (val === 'Inactive') return <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-yellow-50 dark:bg-yellow-500/10 text-yellow-600 dark:text-yellow-400">Inactive</span>
-  if (val === 'Not Created') return <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-gray-100 dark:bg-gray-700 text-gray-400">Not Created</span>
-  if (val === 'Suspended') return <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400">Suspended</span>
-  return <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-gray-100 dark:bg-gray-700 text-gray-400">--</span>
+  if (val === 'Active') return <span className="px-2 py-0.5 rounded text-xs font-medium bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400">Active</span>
+  if (val === 'Inactive') return <span className="px-2 py-0.5 rounded text-xs font-medium bg-yellow-50 dark:bg-yellow-500/10 text-yellow-600 dark:text-yellow-400">Inactive</span>
+  if (val === 'Not Created') return <span className="px-2 py-0.5 rounded text-xs font-medium bg-gray-100 dark:bg-gray-700 text-gray-400">Not Created</span>
+  if (val === 'Suspended') return <span className="px-2 py-0.5 rounded text-xs font-medium bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400">Suspended</span>
+  return <span className="px-2 py-0.5 rounded text-xs font-medium bg-gray-100 dark:bg-gray-700 text-gray-400">--</span>
 }
 
 function AllocationBar({ used, total, percent }: { used: number; total: number; percent: number }) {
@@ -106,7 +129,7 @@ function AllocationBar({ used, total, percent }: { used: number; total: number; 
       <div className="flex-1 h-1.5 bg-gray-100 dark:bg-gray-700 rounded-full overflow-hidden">
         <div className={`h-full rounded-full ${color} transition-all`} style={{ width: `${percent}%` }} />
       </div>
-      <span className="text-[11px] font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">{used}/{total}</span>
+      <span className="text-xs font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">{used}/{total}</span>
     </div>
   )
 }
@@ -153,24 +176,28 @@ export default function BusinessListPage() {
   const [showConnectModal, setShowConnectModal] = useState(false)
   const [connectSearch, setConnectSearch] = useState('')
   const [kpiFilter, setKpiFilter] = useState<string | null>(null)
-  const [featuredIds, setFeaturedIds] = useState<Set<string>>(() => getFeaturedIds())
+  const [featuredIds, setFeaturedIds] = useState<Set<string>>(() => new Set())
   const [featuredFilter, setFeaturedFilter] = useState('All')
 
-  useEffect(() => {
-    let cancelled = false
+  const loadBusinesses = useCallback(async () => {
     setLoading(true)
-    fetch('/api/admin/businesses')
-      .then((r) => r.json())
-      .then((res) => {
-        if (!cancelled) {
-          const raw = res?.data ?? res ?? []
-          setBizData(Array.isArray(raw) ? raw.map(mapBizData) : [])
-        }
-      })
-      .catch(() => { if (!cancelled) setError(true) })
-      .finally(() => { if (!cancelled) setLoading(false) })
-    return () => { cancelled = true }
+    setError(false)
+    try {
+      const res = await adminApi.get('/admin/businesses')
+      const raw = res.data?.data ?? res.data ?? []
+      const list = Array.isArray(raw) ? raw : []
+      setBizData(list.map(mapBizData))
+      setFeaturedIds(new Set(list.filter((b: ApiBusiness) => Boolean(b.is_featured)).map((b: ApiBusiness) => String(b.id))))
+    } catch {
+      setError(true)
+    } finally {
+      setLoading(false)
+    }
   }, [])
+
+  useEffect(() => {
+    void loadBusinesses()
+  }, [loadBusinesses])
 
   const activeFilters = useMemo(() => {
     const f: { label: string; onClear: () => void }[] = []
@@ -196,10 +223,56 @@ export default function BusinessListPage() {
     setKpiFilter(null); setPage(0)
   }
 
-  const handleToggleFeatured = (b: typeof bizData[0]) => {
-    const on = toggleFeatured(b.id)
-    setFeaturedIds(getFeaturedIds())
-    toast.success(on ? `${b.name} featured on the home page` : `${b.name} removed from home page featured`)
+  const handleToggleFeatured = async (b: typeof bizData[0]) => {
+    const nextFeatured = !featuredIds.has(b.id)
+    try {
+      const res = await adminService.toggleBusinessFeatured(b.id, nextFeatured)
+      const isFeatured = Boolean(res?.is_featured ?? nextFeatured)
+      setFeaturedIds((prev) => {
+        const next = new Set(prev)
+        if (isFeatured) next.add(b.id)
+        else next.delete(b.id)
+        return next
+      })
+      toast.success(isFeatured ? `${b.name} featured on the home page` : `${b.name} removed from home page featured`)
+    } catch {
+      toast.error('Failed to update featured status')
+    }
+  }
+
+  const exportBusinessesCsv = (rows: typeof bizData, filename: string) => {
+    if (rows.length === 0) {
+      toast.error('No businesses to export')
+      return
+    }
+    const headers = ['Business ID', 'Name', 'Owner', 'Email', 'Phone', 'Membership', 'Status', 'Featured', 'Consumer VCards', 'Consumer Cards', 'Joined']
+    const csvRows = rows.map((b) => [
+      b.businessId,
+      b.name,
+      b.owner ?? '',
+      b.email ?? '',
+      b.phone ?? '',
+      b.membership,
+      b.status ?? '',
+      featuredIds.has(b.id) ? 'Yes' : 'No',
+      `${b.consumerVCardsUsed}/${b.consumerVCardsTotal}`,
+      `${b.consumerCardsUsed}/${b.consumerCardsTotal}`,
+      b.created_at ?? '',
+    ])
+    const csv = [
+      headers.join(','),
+      ...csvRows.map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(',')),
+    ].join('\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+    toast.success(`Exported ${rows.length} business record(s)`)
   }
 
   const filtered = useMemo(() => {
@@ -214,7 +287,7 @@ export default function BusinessListPage() {
         (b.phone ?? '').includes(q)
       )
     }
-    if (kpiFilter === 'Active') items = items.filter(b => b.status === 'verified')
+    if (kpiFilter === 'Active') items = items.filter(b => b.status === 'active')
     else if (kpiFilter === 'Pending') items = items.filter(b => b.status === 'pending')
     else if (kpiFilter === 'Suspended') items = items.filter(b => b.status === 'suspended')
     else if (kpiFilter === 'Attention') items = items.filter(b => b.requiresAttention)
@@ -259,7 +332,7 @@ export default function BusinessListPage() {
       return sortDir === 'asc' ? cmp : -cmp
     })
     return items
-  }, [search, statusFilter, membershipFilter, bizVcardFilter, bizCardFilter, consumerVAlloc, consumerCAlloc, dateRange, activityRange, sortKey, sortDir, kpiFilter, featuredFilter, featuredIds])
+  }, [bizData, search, statusFilter, membershipFilter, bizVcardFilter, bizCardFilter, consumerVAlloc, consumerCAlloc, dateRange, activityRange, sortKey, sortDir, kpiFilter, featuredFilter, featuredIds])
 
   const totalPages = Math.ceil(filtered.length / pageSize)
   const paginated = filtered.slice(page * pageSize, (page + 1) * pageSize)
@@ -282,23 +355,23 @@ export default function BusinessListPage() {
   )
 
   const thClass = (hide?: string) =>
-    `text-left px-3 py-3 font-medium text-[11px] uppercase tracking-wider ${hide ? `hidden ${hide}` : ''}`
+    `text-left px-3 py-3 font-medium text-xs uppercase tracking-wider ${hide ? `hidden ${hide}` : ''}`
 
   const KpiCard = ({ label, value, sub, color, kpiKey, attention }: { label: string; value: number | string; sub?: string; color: string; kpiKey: string | null; attention?: boolean }) => (
     <button onClick={() => handleKpiClick(kpiKey)} className={`text-left bg-white dark:bg-gray-800 rounded-xl border ${kpiFilter === kpiKey ? 'border-orange-500 ring-2 ring-orange-500/20' : 'border-gray-100 dark:border-gray-700'} shadow-sm p-4 hover:shadow-md transition-all ${attention ? 'relative overflow-hidden' : ''}`}>
       {attention && <div className="absolute top-0 right-0 w-16 h-16"><div className="absolute top-0 right-0 border-t-[16px] border-r-[16px] border-t-orange-400 border-r-orange-400" /></div>}
       <p className="text-xs font-medium text-gray-500 dark:text-gray-400">{label}</p>
       <p className={`text-xl font-bold mt-0.5 ${color}`}>{value}</p>
-      {sub && <p className="text-[10px] text-gray-400 mt-0.5">{sub}</p>}
+      {sub && <p className="text-xs text-gray-400 mt-0.5">{sub}</p>}
     </button>
   )
 
   const totalBiz = bizData.length
-  const activeBiz = bizData.filter(b => b.status === 'verified').length
+  const activeBiz = bizData.filter(b => b.status === 'active').length
   const pendingBiz = bizData.filter(b => b.status === 'pending').length
   const suspendedBiz = bizData.filter(b => b.status === 'suspended').length
   const attentionBiz = bizData.filter(b => b.requiresAttention).length
-  const featuredBiz = bizData.filter(b => b.status === 'verified' && featuredIds.has(b.id)).length
+  const featuredBiz = bizData.filter(b => b.status === 'active' && featuredIds.has(b.id)).length
 
   const renderDesktopRow = (b: typeof bizData[0]) => (
     <tr key={b.id} className="border-b border-gray-50 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
@@ -307,11 +380,11 @@ export default function BusinessListPage() {
       </td>
       <td className="px-3 py-3">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center text-white text-[10px] font-bold shrink-0 shadow-sm">{b.name.charAt(0)}</div>
+          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center text-white text-xs font-bold shrink-0 shadow-sm">{b.name.charAt(0)}</div>
           <div>
             <div className="flex items-center gap-1">
               <Link to={`/admin/businesses/${b.id}`} className="text-sm font-medium text-gray-900 dark:text-white hover:text-orange-600">{b.name}</Link>
-              {b.status === 'verified' && (
+              {b.status === 'active' && (
                 <button
                   onClick={() => handleToggleFeatured(b)}
                   title={featuredIds.has(b.id) ? 'Remove from home page featured' : 'Feature on home page'}
@@ -322,7 +395,7 @@ export default function BusinessListPage() {
               )}
             </div>
             <div className="flex items-center gap-1">
-              <span className="text-[10px] text-gray-400">{b.businessId}</span>
+              <span className="text-xs text-gray-400">{b.businessId}</span>
               <button onClick={() => { navigator.clipboard.writeText(b.businessId); toast.success('ID copied') }} className="text-gray-300 hover:text-gray-500">
                 <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
               </button>
@@ -332,11 +405,11 @@ export default function BusinessListPage() {
       </td>
       <td className="px-3 py-3">
         <Link to={`/admin/businesses/${b.id}`} className="text-sm text-gray-700 dark:text-gray-300 hover:text-orange-600">{b.owner ?? '—'}</Link>
-        <p className="text-[10px] text-gray-400">User: U-{String(b.id).padStart(5, '0')}</p>
+        <p className="text-xs text-gray-400">User: U-{String(b.id).padStart(5, '0')}</p>
       </td>
       <td className="px-3 py-3 hidden xl:table-cell">
         <p className="text-sm text-gray-700 dark:text-gray-300">{b.email ?? '—'}</p>
-        <p className="text-[11px] text-gray-400">{b.phone ?? '—'}</p>
+        <p className="text-xs text-gray-400">{b.phone ?? '—'}</p>
       </td>
       <td className="px-3 py-3">
         <Link to={`/admin/businesses/${b.id}`} className="hover:opacity-80"><EntityBadge val={b.businessVCard} /></Link>
@@ -346,8 +419,8 @@ export default function BusinessListPage() {
       </td>
       <td className="px-3 py-3">
         <Link to={`/admin/businesses/${b.id}`} className="hover:opacity-80">
-          <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${b.membership === 'Enterprise' ? 'bg-purple-50 dark:bg-purple-500/10 text-purple-600 dark:text-purple-400' : b.membership === 'Free' ? 'bg-gray-100 dark:bg-gray-700 text-gray-500' : 'bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400'}`}>{b.membership}</span>
-          <p className={`text-[10px] mt-0.5 ${b.membershipStatus === 'Active' ? 'text-green-500' : b.membershipStatus === 'Expired' ? 'text-red-400' : 'text-yellow-500'}`}>{b.membershipStatus}</p>
+          <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${b.membership === 'Enterprise' ? 'bg-purple-50 dark:bg-purple-500/10 text-purple-600 dark:text-purple-400' : b.membership === 'Free' ? 'bg-gray-100 dark:bg-gray-700 text-gray-500' : 'bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400'}`}>{b.membership}</span>
+          <p className={`text-xs mt-0.5 ${b.membershipStatus === 'Active' ? 'text-green-500' : b.membershipStatus === 'Expired' ? 'text-red-400' : 'text-yellow-500'}`}>{b.membershipStatus}</p>
         </Link>
       </td>
       <td className="px-3 py-3 hidden lg:table-cell">
@@ -369,7 +442,7 @@ export default function BusinessListPage() {
       <td className="px-3 py-3">
         <Link to={`/admin/businesses/${b.id}`} className="hover:opacity-80">
           <p className="text-sm text-gray-600 dark:text-gray-400">{b.lastActivityLabel}</p>
-          <p className="text-[10px] text-gray-400">{b.lastActivity}</p>
+          <p className="text-xs text-gray-400">{b.lastActivity}</p>
         </Link>
       </td>
       <td className="px-3 py-3 text-right relative" onClick={(e) => e.stopPropagation()}>
@@ -389,7 +462,7 @@ export default function BusinessListPage() {
             <Link to={`/admin/businesses/${b.id}`} className="block px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700">View Membership</Link>
             <Link to={`/admin/businesses/${b.id}`} className="block px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700">View Activity</Link>
             <div className="my-1 border-t border-gray-100 dark:border-gray-700" />
-            {b.status === 'verified' && (
+            {b.status === 'active' && (
               <button onClick={() => handleToggleFeatured(b)} className="w-full text-left px-4 py-2 text-sm text-purple-600 dark:text-purple-400 hover:bg-gray-50 dark:hover:bg-gray-700">
                 {featuredIds.has(b.id) ? 'Unfeature from Home Page' : 'Feature on Home Page'}
               </button>
@@ -413,12 +486,12 @@ export default function BusinessListPage() {
           <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center text-white text-sm font-bold shrink-0">{b.name.charAt(0)}</div>
           <div>
             <Link to={`/admin/businesses/${b.id}`} className="text-sm font-semibold text-gray-900 dark:text-white hover:text-orange-600">{b.name}</Link>
-            <p className="text-[10px] text-gray-400">{b.businessId}</p>
+            <p className="text-xs text-gray-400">{b.businessId}</p>
           </div>
         </div>
         <div className="flex items-center gap-1">
           {b.requiresAttention && <span className="w-2 h-2 rounded-full bg-orange-400" />}
-          {b.status === 'verified' && (
+          {b.status === 'active' && (
             <button
               onClick={() => handleToggleFeatured(b)}
               title={featuredIds.has(b.id) ? 'Remove from home page featured' : 'Feature on home page'}
@@ -441,7 +514,7 @@ export default function BusinessListPage() {
           <Link to={`/admin/businesses/${b.id}`} className="block px-3 py-1.5 text-sm text-gray-700 dark:text-gray-200 hover:bg-white dark:hover:bg-gray-700 rounded">View Membership</Link>
           <Link to={`/admin/businesses/${b.id}`} className="block px-3 py-1.5 text-sm text-gray-700 dark:text-gray-200 hover:bg-white dark:hover:bg-gray-700 rounded">View Activity</Link>
           <div className="my-1 border-t border-gray-200 dark:border-gray-600" />
-          {b.status === 'verified' && (
+          {b.status === 'active' && (
             <button onClick={() => handleToggleFeatured(b)} className="w-full text-left px-3 py-1.5 text-sm text-purple-600 dark:text-purple-400 hover:bg-white dark:hover:bg-gray-700 rounded">
               {featuredIds.has(b.id) ? 'Unfeature from Home Page' : 'Feature on Home Page'}
             </button>
@@ -455,16 +528,16 @@ export default function BusinessListPage() {
         </div>
       )}
       <div className="grid grid-cols-2 gap-3 text-sm">
-        <div><span className="text-[11px] text-gray-500">Owner</span><p className="text-gray-700 dark:text-gray-300">{b.owner ?? '—'}</p></div>
-        <div><span className="text-[11px] text-gray-500">Contact</span><p className="text-gray-700 dark:text-gray-300">{b.email ?? '—'}</p><p className="text-[11px] text-gray-400">{b.phone ?? '—'}</p></div>
-        <div><span className="text-[11px] text-gray-500">Membership</span><div className="flex items-center gap-1.5"><span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${b.membership === 'Enterprise' ? 'bg-purple-50 dark:bg-purple-500/10 text-purple-600' : 'bg-blue-50 dark:bg-blue-500/10 text-blue-600'}`}>{b.membership}</span><span className={`text-[10px] ${b.membershipStatus === 'Active' ? 'text-green-500' : 'text-red-400'}`}>{b.membershipStatus}</span></div></div>
-        <div><span className="text-[11px] text-gray-500">Biz VCard</span><EntityBadge val={b.businessVCard} /></div>
-        <div><span className="text-[11px] text-gray-500">Biz Card</span><EntityBadge val={b.businessCard} /></div>
-        <div><span className="text-[11px] text-gray-500">Last Activity</span><p className="text-gray-700 dark:text-gray-300">{b.lastActivityLabel}</p></div>
+        <div><span className="text-xs text-gray-500">Owner</span><p className="text-gray-700 dark:text-gray-300">{b.owner ?? '—'}</p></div>
+        <div><span className="text-xs text-gray-500">Contact</span><p className="text-gray-700 dark:text-gray-300">{b.email ?? '—'}</p><p className="text-xs text-gray-400">{b.phone ?? '—'}</p></div>
+        <div><span className="text-xs text-gray-500">Membership</span><div className="flex items-center gap-1.5"><span className={`px-1.5 py-0.5 rounded text-xs font-medium ${b.membership === 'Enterprise' ? 'bg-purple-50 dark:bg-purple-500/10 text-purple-600' : 'bg-blue-50 dark:bg-blue-500/10 text-blue-600'}`}>{b.membership}</span><span className={`text-xs ${b.membershipStatus === 'Active' ? 'text-green-500' : 'text-red-400'}`}>{b.membershipStatus}</span></div></div>
+        <div><span className="text-xs text-gray-500">Biz VCard</span><EntityBadge val={b.businessVCard} /></div>
+        <div><span className="text-xs text-gray-500">Biz Card</span><EntityBadge val={b.businessCard} /></div>
+        <div><span className="text-xs text-gray-500">Last Activity</span><p className="text-gray-700 dark:text-gray-300">{b.lastActivityLabel}</p></div>
       </div>
       <div className="space-y-1.5">
-        <div><span className="text-[11px] text-gray-500">Consumer VCards</span><AllocationBar used={b.consumerVCardsUsed} total={b.consumerVCardsTotal} percent={b.vcardPercent} /></div>
-        <div><span className="text-[11px] text-gray-500">Consumer Cards</span><AllocationBar used={b.consumerCardsUsed} total={b.consumerCardsTotal} percent={b.cardPercent} /></div>
+        <div><span className="text-xs text-gray-500">Consumer VCards</span><AllocationBar used={b.consumerVCardsUsed} total={b.consumerVCardsTotal} percent={b.vcardPercent} /></div>
+        <div><span className="text-xs text-gray-500">Consumer Cards</span><AllocationBar used={b.consumerCardsUsed} total={b.consumerCardsTotal} percent={b.cardPercent} /></div>
       </div>
     </div>
   )
@@ -509,7 +582,7 @@ export default function BusinessListPage() {
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           <KpiCard label="Total Businesses" value={totalBiz} sub={`${activeBiz} active`} color="text-gray-900 dark:text-white" kpiKey={null} />
-          <KpiCard label="Active" value={activeBiz} sub={`${Math.round(activeBiz / totalBiz * 100)}% of total`} color="text-green-600 dark:text-green-400" kpiKey="Active" />
+          <KpiCard label="Active" value={activeBiz} sub={`${totalBiz > 0 ? Math.round((activeBiz / totalBiz) * 100) : 0}% of total`} color="text-green-600 dark:text-green-400" kpiKey="Active" />
           <KpiCard label="Pending" value={pendingBiz} sub="Awaiting completion" color="text-yellow-600 dark:text-yellow-400" kpiKey="Pending" />
           <KpiCard label="Suspended" value={suspendedBiz} sub="Access restricted" color="text-red-600 dark:text-red-400" kpiKey="Suspended" />
           <KpiCard label="Requires Attention" value={attentionBiz} sub="Missing VCard, Card, or low allocation" color="text-orange-600 dark:text-orange-400" kpiKey="Attention" attention />
@@ -530,10 +603,10 @@ export default function BusinessListPage() {
             <button onClick={() => setShowFilters(!showFilters)} className={`px-3 py-2.5 rounded-lg border text-sm font-medium transition-colors flex items-center gap-1.5 ${showFilters ? 'bg-orange-50 dark:bg-orange-500/10 border-orange-200 dark:border-orange-500/30 text-orange-600' : 'border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}`}>
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" /></svg>
               Filters
-              {activeFilters.length > 0 && <span className="ml-1 w-5 h-5 rounded-full bg-orange-500 text-white text-[10px] font-bold flex items-center justify-center">{activeFilters.length}</span>}
+              {activeFilters.length > 0 && <span className="ml-1 w-5 h-5 rounded-full bg-orange-500 text-white text-xs font-bold flex items-center justify-center">{activeFilters.length}</span>}
             </button>
             <div className="relative">
-              <button onClick={() => toast.success('Export started')} className="px-3 py-2.5 rounded-lg border border-gray-200 dark:border-gray-600 text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 flex items-center gap-1.5">
+              <button onClick={() => exportBusinessesCsv(filtered, 'businesses.csv')} className="px-3 py-2.5 rounded-lg border border-gray-200 dark:border-gray-600 text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 flex items-center gap-1.5">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
                 Export
               </button>
@@ -546,55 +619,55 @@ export default function BusinessListPage() {
           <div className="border-t border-gray-100 dark:border-gray-700 px-4 py-4">
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
               <div>
-                <label className="block text-[11px] font-medium text-gray-500 dark:text-gray-400 mb-1">Account Status</label>
+                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Account Status</label>
                 <select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(0); setKpiFilter(null) }} className="w-full px-2.5 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-orange-500/50">
                   {ACCOUNT_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-gray-500 dark:text-gray-400 mb-1">Membership Plan</label>
+                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Membership Plan</label>
                 <select value={membershipFilter} onChange={(e) => { setMembershipFilter(e.target.value); setPage(0) }} className="w-full px-2.5 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-orange-500/50">
                   {MEMBERSHIPS.map(m => <option key={m} value={m}>{m}</option>)}
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-gray-500 dark:text-gray-400 mb-1">Business VCard</label>
+                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Business VCard</label>
                 <select value={bizVcardFilter} onChange={(e) => { setBizVcardFilter(e.target.value); setPage(0) }} className="w-full px-2.5 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-orange-500/50">
                   {BIZ_VCARD_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-gray-500 dark:text-gray-400 mb-1">Business Card</label>
+                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Business Card</label>
                 <select value={bizCardFilter} onChange={(e) => { setBizCardFilter(e.target.value); setPage(0) }} className="w-full px-2.5 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-orange-500/50">
                   {BIZ_CARD_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-gray-500 dark:text-gray-400 mb-1">Consumer VCard Allocation</label>
+                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Consumer VCard Allocation</label>
                 <select value={consumerVAlloc} onChange={(e) => { setConsumerVAlloc(e.target.value); setPage(0) }} className="w-full px-2.5 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-orange-500/50">
                   {CONSUMER_ALLOCATION_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-gray-500 dark:text-gray-400 mb-1">Consumer Card Allocation</label>
+                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Consumer Card Allocation</label>
                 <select value={consumerCAlloc} onChange={(e) => { setConsumerCAlloc(e.target.value); setPage(0) }} className="w-full px-2.5 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-orange-500/50">
                   {CONSUMER_ALLOCATION_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-gray-500 dark:text-gray-400 mb-1">Date Added</label>
+                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Date Added</label>
                 <select value={dateRange} onChange={(e) => { setDateRange(e.target.value); setPage(0) }} className="w-full px-2.5 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-orange-500/50">
                   {DATE_RANGES.map(d => <option key={d} value={d}>{d}</option>)}
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-gray-500 dark:text-gray-400 mb-1">Last Activity</label>
+                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Last Activity</label>
                 <select value={activityRange} onChange={(e) => { setActivityRange(e.target.value); setPage(0) }} className="w-full px-2.5 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-orange-500/50">
                   {ACTIVITY_RANGES.map(a => <option key={a} value={a}>{a}</option>)}
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-gray-500 dark:text-gray-400 mb-1">Featured</label>
+                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Featured</label>
                 <select value={featuredFilter} onChange={(e) => { setFeaturedFilter(e.target.value); setPage(0); if (kpiFilter === 'Featured') setKpiFilter(null) }} className="w-full px-2.5 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-orange-500/50">
                   {FEATURED_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
                 </select>
@@ -625,7 +698,7 @@ export default function BusinessListPage() {
         <div className="bg-orange-50 dark:bg-orange-500/10 rounded-xl border border-orange-100 dark:border-orange-500/20 p-3 flex items-center justify-between">
           <span className="text-sm font-medium text-gray-700 dark:text-gray-300">{selected.length} selected</span>
           <div className="flex gap-2">
-            <button onClick={() => toast.success(`Exporting ${selected.length} businesses`)} className="px-3 py-1.5 rounded-lg bg-blue-500 text-white text-xs font-medium hover:bg-blue-600 flex items-center gap-1">
+            <button onClick={() => exportBusinessesCsv(bizData.filter((b) => selected.includes(b.id)), 'selected-businesses.csv')} className="px-3 py-1.5 rounded-lg bg-blue-500 text-white text-xs font-medium hover:bg-blue-600 flex items-center gap-1">
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
               Export
             </button>
@@ -651,7 +724,7 @@ export default function BusinessListPage() {
                 <th className={thClass('xl:table-cell')}><button onClick={() => toggleSort('consumerCards')} className="flex items-center gap-1 hover:text-gray-700 dark:hover:text-gray-200">{sortArrow('consumerCards')} Consumer Cards</button></th>
                 <th className={thClass()}><button onClick={() => toggleSort('status')} className="flex items-center gap-1 hover:text-gray-700 dark:hover:text-gray-200">{sortArrow('status')} Status</button></th>
                 <th className={thClass()}><button onClick={() => toggleSort('lastActivity')} className="flex items-center gap-1 hover:text-gray-700 dark:hover:text-gray-200">{sortArrow('lastActivity')} Last Activity</button></th>
-                <th className="text-right px-3 py-3 font-medium text-[11px] uppercase tracking-wider">Actions</th>
+                <th className="text-right px-3 py-3 font-medium text-xs uppercase tracking-wider">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -751,7 +824,22 @@ export default function BusinessListPage() {
             )}
             <div className="flex gap-2 justify-end">
               <button onClick={() => setSuspendTarget(null)} className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-600 text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">Cancel</button>
-              <button disabled={!suspendReason} onClick={() => { toast.success(`${suspendTarget.name} suspended`); setSuspendTarget(null) }} className="px-4 py-2 rounded-lg bg-red-500 text-white text-sm font-medium hover:bg-red-600 disabled:opacity-50 disabled:cursor-not-allowed">Suspend Business</button>
+              <button
+                disabled={!suspendReason}
+                onClick={async () => {
+                  try {
+                    await adminService.updateBusinessStatus(suspendTarget.id, 'suspended')
+                    toast.success(`${suspendTarget.name} suspended`)
+                    setSuspendTarget(null)
+                    await loadBusinesses()
+                  } catch {
+                    toast.error('Failed to suspend business')
+                  }
+                }}
+                className="px-4 py-2 rounded-lg bg-red-500 text-white text-sm font-medium hover:bg-red-600 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Suspend Business
+              </button>
             </div>
           </div>
         </div>
@@ -769,7 +857,22 @@ export default function BusinessListPage() {
             <input type="text" placeholder="Enter reason for reactivation" value={reactivateReason} onChange={(e) => setReactivateReason(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-700 dark:text-gray-300 mb-3 focus:outline-none focus:ring-2 focus:ring-orange-500/50" />
             <div className="flex gap-2 justify-end">
               <button onClick={() => setReactivateTarget(null)} className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-600 text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">Cancel</button>
-              <button disabled={!reactivateReason} onClick={() => { toast.success(`${reactivateTarget.name} reactivated`); setReactivateTarget(null) }} className="px-4 py-2 rounded-lg bg-green-500 text-white text-sm font-medium hover:bg-green-600 disabled:opacity-50 disabled:cursor-not-allowed">Reactivate Business</button>
+              <button
+                disabled={!reactivateReason}
+                onClick={async () => {
+                  try {
+                    await adminService.updateBusinessStatus(reactivateTarget.id, 'active')
+                    toast.success(`${reactivateTarget.name} reactivated`)
+                    setReactivateTarget(null)
+                    await loadBusinesses()
+                  } catch {
+                    toast.error('Failed to reactivate business')
+                  }
+                }}
+                className="px-4 py-2 rounded-lg bg-green-500 text-white text-sm font-medium hover:bg-green-600 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Reactivate Business
+              </button>
             </div>
           </div>
         </div>

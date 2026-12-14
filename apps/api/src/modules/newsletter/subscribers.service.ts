@@ -30,9 +30,22 @@ export class SubscribersService {
       qb.andWhere('s.status = :status', { status })
     }
 
+    const sortMap: Record<string, string> = {
+      created_at: 's.createdAt',
+      createdAt: 's.createdAt',
+      updated_at: 's.updatedAt',
+      updatedAt: 's.updatedAt',
+      email: 's.email',
+      name: 's.name',
+      status: 's.status',
+      id: 's.id',
+    }
+    const sortField = typeof sort === 'string' && Object.prototype.hasOwnProperty.call(sortMap, sort) ? sortMap[sort] : 's.createdAt'
+    const sortOrder: 'ASC' | 'DESC' = String(order).toUpperCase() === 'ASC' ? 'ASC' : 'DESC'
+
     const total = await qb.getCount()
     const data = await qb
-      .orderBy(`s.${sort}`, order)
+      .orderBy(sortField, sortOrder)
       .skip((page - 1) * limit)
       .take(limit)
       .getMany()

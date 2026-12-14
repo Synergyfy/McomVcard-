@@ -32,7 +32,7 @@ export default function RequireCustomer() {
   // is deliberately no email/password customer login path.
   if (identity !== 'CUSTOMER') {
     if (identity === 'ADMIN') return <Navigate to="/admin" replace />
-    if (identity === 'BUSINESS' || identity === 'BUSINESS_OWNER') {
+    if (identity === 'BUSINESS' || identity === 'BUSINESS_OWNER' || identity === 'STAFF') {
       return <Navigate to="/b/dashboard" replace />
     }
     return <Navigate to="/" replace />

@@ -122,7 +122,7 @@ export default function ActivityTimeline({ activity, limit = 8, showHeader = tru
                     if (items.length === 0) return null
                     return (
                         <div key={group}>
-                            <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-2 mt-5 first:mt-0">{group}</p>
+                            <p className="text-xs font-bold uppercase tracking-wider text-gray-400 mb-2 mt-5 first:mt-0">{group}</p>
                             <div className="divide-y divide-gray-50 dark:divide-gray-800">
                                 {items.map((a, i) => {
                                     const c = iconColors[a.type] || iconColors.profile
@@ -137,9 +137,9 @@ export default function ActivityTimeline({ activity, limit = 8, showHeader = tru
                                             <div className="min-w-0 flex-1">
                                                 <p className="text-sm text-gray-800 dark:text-gray-200 leading-snug line-clamp-2">{a.action}</p>
                                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5">
-                                                    <p className="text-[11px] text-gray-400">{formatTime(a.time)}</p>
-                                                    {a.value && <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">{a.value}</span>}
-                                                    {statusC && <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${statusC}`}>{a.status}</span>}
+                                                    <p className="text-xs text-gray-400">{formatTime(a.time)}</p>
+                                                    {a.value && <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">{a.value}</span>}
+                                                    {statusC && <span className={`text-xs font-semibold px-1.5 py-0.5 rounded-full ${statusC}`}>{a.status}</span>}
                                                 </div>
                                             </div>
                                             {a.detailTo && (

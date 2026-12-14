@@ -13,6 +13,21 @@ export class Template {
   @Column({ unique: true })
   slug!: string
 
+  /* Stable code used by the admin VCard template builder (BVT-000001,
+     CVT-000001, …). Optional for legacy/platform templates. */
+  @Column({ name: 'template_code', type: 'varchar', length: 80, nullable: true, unique: true })
+  code!: string | null
+
+  /* Full builder payload (sections, custom blocks, centre config, …).
+     The legacy `sections` column remains as an enabled/disabled map for
+     compatibility with older consumers. */
+  @Column({ type: 'jsonb', nullable: true })
+  content!: Record<string, unknown> | null
+
+  /* 'vcard' = long scrolling card, 'card' = short 85 × 55 mm card. */
+  @Column({ type: 'varchar', length: 20, default: 'vcard' })
+  kind!: string
+
   @Column({ type: 'text', nullable: true })
   path!: string | null
 

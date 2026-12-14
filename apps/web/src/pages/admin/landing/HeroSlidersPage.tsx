@@ -1,6 +1,7 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { Helmet } from 'react-helmet-async'
 import toast from 'react-hot-toast'
+import { adminApi } from '../../../services/adminAuth'
 import {
   loadAllLandingSlides,
   saveLandingSlide,
@@ -46,10 +47,11 @@ const labelCls = 'block text-xs font-semibold text-gray-500 dark:text-gray-400 m
 /* Rough cap for assets stored in localStorage (base64 inflates ~33%). */
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 
+let nextUid = 1
 function uid(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
-    : `x${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+    : `x${Date.now()}_${nextUid++}`
 }
 
 function readFileAsDataUrl(file: File): Promise<string> {
@@ -85,15 +87,72 @@ function emptySlide(pageId: LandingPageId): LandingSlide {
 export default function HeroSlidersPage() {
   const [pageId, setPageId] = useState<LandingPageId>('business')
   const [slides, setSlides] = useState<Record<LandingPageId, LandingSlide[]>>(() => loadAllLandingSlides())
+  const [saving, setSaving] = useState(false)
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const refresh = useCallback(() => {
     setSlides(loadAllLandingSlides())
   }, [])
 
-  const patchSlide = (s: LandingSlide, patch: Partial<LandingSlide>) => {
+  const persistSlides = useCallback(async (nextSlides: Record<LandingPageId, LandingSlide[]>, showToast = false) => {
+    setSaving(true)
+    try {
+      await adminApi.post('/admin/front-cms/bulk', {
+        group: 'landing',
+        items: [{ key: 'hero_sliders', value: JSON.stringify(nextSlides) }],
+      })
+      if (showToast) toast.success('Hero sliders saved to CMS')
+    } catch {
+      toast.error('Failed to persist hero sliders to server')
+    } finally {
+      setSaving(false)
+    }
+  }, [])
+
+  const schedulePersist = useCallback((nextSlides: Record<LandingPageId, LandingSlide[]>) => {
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+    saveTimerRef.current = setTimeout(() => {
+      void persistSlides(nextSlides, false)
+    }, 500)
+  }, [persistSlides])
+
+  useEffect(() => {
+    let cancelled = false
+    adminApi.get('/admin/front-cms', { params: { group: 'landing' } })
+      .then((res) => {
+        if (cancelled) return
+        const entries = Array.isArray(res.data) ? res.data : []
+        const entry = entries.find((e: { key?: string; value?: string }) => e.key === 'hero_sliders')
+        if (entry?.value) {
+          const parsed = JSON.parse(entry.value) as Partial<Record<LandingPageId, LandingSlide[]>>
+          if (parsed && typeof parsed === 'object') {
+            resetAllLandingSlides()
+            ;(['general', 'business', 'consumer'] as LandingPageId[]).forEach((pid) => {
+              const list = Array.isArray(parsed[pid]) ? parsed[pid] : []
+              list.forEach((s) => saveLandingSlide(pid, s))
+            })
+            refresh()
+          }
+        }
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+    }
+  }, [refresh])
+
+  const patchSlide = (s: LandingSlide, patch: Partial<LandingSlide>, immediate = false) => {
     const next = { ...s, ...patch }
     saveLandingSlide(pageId, next)
-    refresh()
+    const updated = loadAllLandingSlides()
+    setSlides(updated)
+    if (immediate) {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+      void persistSlides(updated, false)
+    } else {
+      schedulePersist(updated)
+    }
   }
 
   const moveSlide = (s: LandingSlide, dir: -1 | 1) => {
@@ -104,13 +163,18 @@ export default function HeroSlidersPage() {
     const a = list[idx]
     const b = list[swap]
     const aOrder = a.order
-    patchSlide(a, { order: b.order })
-    patchSlide(b, { order: aOrder })
+    saveLandingSlide(pageId, { ...a, order: b.order })
+    saveLandingSlide(pageId, { ...b, order: aOrder })
+    const updated = loadAllLandingSlides()
+    setSlides(updated)
+    void persistSlides(updated, false)
   }
 
   const addSlide = () => {
     saveLandingSlide(pageId, emptySlide(pageId))
-    refresh()
+    const updated = loadAllLandingSlides()
+    setSlides(updated)
+    void persistSlides(updated, false)
     toast.success('Slide added')
   }
 
@@ -128,10 +192,19 @@ export default function HeroSlidersPage() {
         </div>
         <div className="flex items-center gap-2">
           <button
+            onClick={() => { void persistSlides(slides, true) }}
+            disabled={saving}
+            className="px-4 py-2 border border-orange-200 dark:border-orange-500/30 text-orange-600 dark:text-orange-400 text-sm font-semibold rounded-lg hover:bg-orange-50 dark:hover:bg-orange-500/10 disabled:opacity-50"
+          >
+            {saving ? 'Saving...' : 'Save Changes'}
+          </button>
+          <button
             onClick={() => {
               if (confirm(`Reset "${PAGES.find((p) => p.id === pageId)?.label}" slides to defaults?`)) {
                 resetLandingSlides(pageId)
-                refresh()
+                const updated = loadAllLandingSlides()
+                setSlides(updated)
+                void persistSlides(updated, false)
                 toast.success('Slides reset to defaults')
               }
             }}
@@ -165,7 +238,9 @@ export default function HeroSlidersPage() {
           onClick={() => {
             if (confirm('Reset ALL landing pages to default slides?')) {
               resetAllLandingSlides()
-              refresh()
+              const updated = loadAllLandingSlides()
+              setSlides(updated)
+              void persistSlides(updated, false)
               toast.success('All slides reset to defaults')
             }
           }}
@@ -199,7 +274,7 @@ export default function HeroSlidersPage() {
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
                 </button>
                 <button
-                  onClick={() => patchSlide(s, { enabled: !s.enabled })}
+                  onClick={() => patchSlide(s, { enabled: !s.enabled }, true)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                     s.enabled
                       ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
@@ -212,7 +287,9 @@ export default function HeroSlidersPage() {
                   onClick={() => {
                     if (confirm('Delete this slide?')) {
                       deleteLandingSlide(pageId, s.id)
-                      refresh()
+                      const updated = loadAllLandingSlides()
+                      setSlides(updated)
+                      void persistSlides(updated, false)
                       toast.success('Slide deleted')
                     }
                   }}
@@ -314,7 +391,7 @@ export default function HeroSlidersPage() {
                     Reset to vector
                   </button>
                 </div>
-                <p className="text-[11px] text-gray-400 mt-1">Pick an image, GIF or video from your device. Stored in browser storage.</p>
+                <p className="text-xs text-gray-400 mt-1">Pick an image, GIF or video from your device. Persisted via Front CMS landing settings.</p>
               </div>
               {s.mediaType === 'vector' ? (
                 <div>

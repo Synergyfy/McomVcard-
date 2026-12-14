@@ -1,45 +1,39 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { cardProtectionService, isValidPasscode } from '../../services/cardProtection'
 import PasscodeInput from '../consumer/settings/PasscodeInput'
 
 interface ProtectedCardGateProps {
     cardId: string
-    onUnlock: () => void
+    hint?: string | null
+    onUnlock: (unlockedSections?: unknown[]) => void
 }
 
-const SESSION_KEY = (cardId: string) => `card_unlock_session:${cardId}`
-
-export default function ProtectedCardGate({ cardId, onUnlock }: ProtectedCardGateProps) {
+export default function ProtectedCardGate({ cardId, hint, onUnlock }: ProtectedCardGateProps) {
     const [passcode, setPasscode] = useState('')
     const [error, setError] = useState(false)
     const [checking, setChecking] = useState(false)
 
-    // Restore a previously unlocked card for this browser session, as long as
-    // protection is still active and any temporary access has not expired.
-    useEffect(() => {
-        let cancelled = false
-        cardProtectionService.getState(cardId).then((s) => {
-            if (cancelled || !s.enabled) return
-            const expired = s.expiresAt !== null && Date.now() > new Date(s.expiresAt).getTime()
-            if (!expired && sessionStorage.getItem(SESSION_KEY(cardId)) === '1') {
-                onUnlock()
-            }
-        })
-        return () => { cancelled = true }
-    }, [cardId, onUnlock])
-
     const handleOpen = async () => {
         if (!isValidPasscode(passcode) || checking) return
         setChecking(true)
-        const ok = await cardProtectionService.verify(cardId, passcode)
-        setChecking(false)
-        if (ok) {
-            setError(false)
-            sessionStorage.setItem(SESSION_KEY(cardId), '1')
-            onUnlock()
-        } else {
+        try {
+            const raw = (await cardProtectionService.unlockPublicCard(cardId, passcode)) as unknown as Record<string, unknown>
+            const payload = (raw && typeof raw === 'object' && 'data' in raw ? raw.data : raw) as {
+                unlocked?: boolean
+                sections?: unknown[]
+            }
+            if (payload?.unlocked) {
+                setError(false)
+                onUnlock(Array.isArray(payload.sections) ? payload.sections : undefined)
+            } else {
+                setError(true)
+                setPasscode('')
+            }
+        } catch {
             setError(true)
             setPasscode('')
+        } finally {
+            setChecking(false)
         }
     }
 
@@ -50,11 +44,14 @@ export default function ProtectedCardGate({ cardId, onUnlock }: ProtectedCardGat
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
                 </svg>
             </div>
-            <p className="text-[11px] font-bold uppercase tracking-widest text-amber-500 mb-2">Protected Card</p>
+            <p className="text-xs font-bold uppercase tracking-widest text-amber-600 dark:text-amber-400 mb-2">Protected Card</p>
             <h2 className="text-xl font-extrabold text-gray-900 dark:text-white">This card requires a passcode</h2>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-2">
+            <p className="text-sm text-gray-600 dark:text-gray-300 mt-2">
                 Ask the card owner for the 6-digit passcode to continue.
             </p>
+            {hint && (
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Hint: {hint}</p>
+            )}
 
             <div className="mt-6 max-w-xs mx-auto">
                 <PasscodeInput

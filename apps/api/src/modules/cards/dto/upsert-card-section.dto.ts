@@ -1,10 +1,15 @@
-import { IsArray, IsBoolean, IsInt, IsObject, IsOptional, IsString } from 'class-validator'
+import { IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString } from 'class-validator'
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
 
 export class UpsertCardSectionDto {
   @ApiProperty({ example: 'info', description: 'Schema ID of the section (info, services, products, gallery, etc.)' })
   @IsString()
   schema_id!: string
+
+  @ApiPropertyOptional({ enum: ['front', 'back'], example: 'front', description: 'Card face for short cards (front or back)' })
+  @IsOptional()
+  @IsIn(['front', 'back'])
+  face?: 'front' | 'back'
 
   @ApiProperty({ example: 'About Us', description: 'Display name of the section' })
   @IsString()

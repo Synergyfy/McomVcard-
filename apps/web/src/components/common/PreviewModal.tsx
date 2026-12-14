@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { Link } from 'react-router-dom'
 
 export interface PreviewCardData {
   id: string
@@ -63,7 +64,19 @@ export default function PreviewModal({ card, onClose }: Props) {
         <p className="text-center text-xs text-white/60 mb-3">Click card to flip</p>
 
         {/* Card container with perspective */}
-        <div className="perspective-[1200px] cursor-pointer" onClick={() => setFlipped(!flipped)}>
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label={flipped ? 'Show front of card' : 'Flip card to back'}
+          className="perspective-[1200px] cursor-pointer focus:outline-none focus:ring-2 focus:ring-orange-500"
+          onClick={() => setFlipped(!flipped)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              setFlipped(!flipped)
+            }
+          }}
+        >
           <div className={`relative w-full transition-transform duration-700 ease-in-out ${flipped ? '[transform:rotateY(180deg)]' : ''}`} style={{ transformStyle: 'preserve-3d' }}>
 
             {/* ── FRONT ── */}
@@ -120,7 +133,7 @@ export default function PreviewModal({ card, onClose }: Props) {
                       <div className="flex gap-1.5">
                         {['M', 'T', 'I'].map((l, i) => (
                           <div key={i} className="w-7 h-7 rounded-full bg-white/15 flex items-center justify-center">
-                            <span className="text-[10px] text-white/70 font-bold">{l}</span>
+                            <span className="text-xs text-white/70 font-bold">{l}</span>
                           </div>
                         ))}
                       </div>
@@ -183,7 +196,7 @@ export default function PreviewModal({ card, onClose }: Props) {
 
                   {/* Tagline */}
                   <div className="mt-8 pt-6 border-t border-white/10">
-                    <p className="text-white/30 text-[10px] tracking-widest uppercase">Powered by MCOM VCard</p>
+                    <p className="text-white/30 text-xs tracking-widest uppercase">Powered by MCOM VCard</p>
                   </div>
                 </div>
 
@@ -199,9 +212,9 @@ export default function PreviewModal({ card, onClose }: Props) {
 
         {/* Action buttons */}
         <div className="flex gap-3 mt-5">
-          <a href="/register" className="flex-1 py-3 bg-orange-500 text-white text-sm font-semibold rounded-xl text-center hover:bg-orange-600 transition-colors shadow-lg shadow-orange-200 dark:shadow-none">
+          <Link to={isTemplate ? '/login' : '/find-a-business'} onClick={onClose} className="flex-1 py-3 bg-orange-500 text-white text-sm font-semibold rounded-xl text-center hover:bg-orange-600 transition-colors shadow-lg shadow-orange-200 dark:shadow-none">
             {isTemplate ? 'Use Template' : 'Claim Card'}
-          </a>
+          </Link>
           <button onClick={onClose} className="px-6 py-3 border border-white/20 text-white text-sm font-medium rounded-xl hover:bg-white/10 transition-colors">
             Close
           </button>

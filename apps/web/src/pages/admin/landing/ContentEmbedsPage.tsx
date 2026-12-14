@@ -1,11 +1,13 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { Helmet } from 'react-helmet-async'
 import toast from 'react-hot-toast'
+import { adminApi } from '../../../services/adminAuth'
 import type { LandingPageId } from '../../../services/landingSlides'
 import {
   loadAllContentEmbeds,
   saveContentEmbed,
   deleteContentEmbed,
+  resetContentEmbeds,
   type ContentEmbed,
   type EmbedType,
   type EmbedRegion,
@@ -33,10 +35,11 @@ const inputCls =
   'w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-orange-500'
 const labelCls = 'block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1'
 
+let nextUid = 1
 function uid(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
-    : `x${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+    : `x${Date.now()}_${nextUid++}`
 }
 
 function emptyEmbed(pageId: LandingPageId): ContentEmbed {
@@ -58,20 +61,76 @@ function emptyEmbed(pageId: LandingPageId): ContentEmbed {
 export default function ContentEmbedsPage() {
   const [pageId, setPageId] = useState<LandingPageId>('business')
   const [embeds, setEmbeds] = useState<ContentEmbed[]>(() => loadAllContentEmbeds())
+  const [saving, setSaving] = useState(false)
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const refresh = useCallback(() => {
     setEmbeds(loadAllContentEmbeds())
   }, [])
 
+  const persistEmbeds = useCallback(async (nextEmbeds: ContentEmbed[], showToast = false) => {
+    setSaving(true)
+    try {
+      await adminApi.post('/admin/front-cms/bulk', {
+        group: 'landing',
+        items: [{ key: 'content_embeds', value: JSON.stringify(nextEmbeds) }],
+      })
+      if (showToast) toast.success('Content embeds saved to CMS')
+    } catch {
+      toast.error('Failed to persist content embeds to server')
+    } finally {
+      setSaving(false)
+    }
+  }, [])
+
+  const schedulePersist = useCallback((nextEmbeds: ContentEmbed[]) => {
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+    saveTimerRef.current = setTimeout(() => {
+      void persistEmbeds(nextEmbeds, false)
+    }, 500)
+  }, [persistEmbeds])
+
+  useEffect(() => {
+    let cancelled = false
+    adminApi.get('/admin/front-cms', { params: { group: 'landing' } })
+      .then((res) => {
+        if (cancelled) return
+        const entries = Array.isArray(res.data) ? res.data : []
+        const entry = entries.find((e: { key?: string; value?: string }) => e.key === 'content_embeds')
+        if (entry?.value) {
+          const parsed = JSON.parse(entry.value)
+          if (Array.isArray(parsed)) {
+            resetContentEmbeds()
+            parsed.forEach((embed) => saveContentEmbed(embed as ContentEmbed))
+            refresh()
+          }
+        }
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+    }
+  }, [refresh])
+
   const addEmbed = () => {
     saveContentEmbed(emptyEmbed(pageId))
-    refresh()
+    const updated = loadAllContentEmbeds()
+    setEmbeds(updated)
+    void persistEmbeds(updated, false)
     toast.success('Embed added')
   }
 
-  const patchEmbed = (e: ContentEmbed, patch: Partial<ContentEmbed>) => {
+  const patchEmbed = (e: ContentEmbed, patch: Partial<ContentEmbed>, immediate = false) => {
     saveContentEmbed({ ...e, ...patch })
-    refresh()
+    const updated = loadAllContentEmbeds()
+    setEmbeds(updated)
+    if (immediate) {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+      void persistEmbeds(updated, false)
+    } else {
+      schedulePersist(updated)
+    }
   }
 
   const moveEmbed = (e: ContentEmbed, dir: -1 | 1) => {
@@ -82,8 +141,11 @@ export default function ContentEmbedsPage() {
     const a = list[idx]
     const b = list[swap]
     const aOrder = a.order
-    patchEmbed(a, { order: b.order })
-    patchEmbed(b, { order: aOrder })
+    saveContentEmbed({ ...a, order: b.order })
+    saveContentEmbed({ ...b, order: aOrder })
+    const updated = loadAllContentEmbeds()
+    setEmbeds(updated)
+    void persistEmbeds(updated, false)
   }
 
   const pageEmbeds = embeds.filter((e) => e.pageId === pageId).sort((a, b) => a.order - b.order)
@@ -98,9 +160,18 @@ export default function ContentEmbedsPage() {
             Pull external widgets into each MCOM VCard landing page without touching code. Changes apply instantly.
           </p>
         </div>
-        <button onClick={addEmbed} className="px-4 py-2 bg-orange-600 text-white text-sm font-semibold rounded-lg hover:bg-orange-700">
-          + Add Embed
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => { void persistEmbeds(embeds, true) }}
+            disabled={saving}
+            className="px-4 py-2 border border-orange-200 dark:border-orange-500/30 text-orange-600 dark:text-orange-400 text-sm font-semibold rounded-lg hover:bg-orange-50 dark:hover:bg-orange-500/10 disabled:opacity-50"
+          >
+            {saving ? 'Saving...' : 'Save Changes'}
+          </button>
+          <button onClick={addEmbed} className="px-4 py-2 bg-orange-600 text-white text-sm font-semibold rounded-lg hover:bg-orange-700">
+            + Add Embed
+          </button>
+        </div>
       </div>
 
       {/* Landing page selector */}
@@ -123,7 +194,9 @@ export default function ContentEmbedsPage() {
           onClick={() => {
             if (confirm(`Clear all content embeds for "${PAGES.find((p) => p.id === pageId)?.label}"?`)) {
               loadAllContentEmbeds().filter((e) => e.pageId === pageId).forEach((e) => deleteContentEmbed(e.id))
-              refresh()
+              const updated = loadAllContentEmbeds()
+              setEmbeds(updated)
+              void persistEmbeds(updated, false)
               toast.success('Embeds cleared')
             }
           }}
@@ -164,7 +237,7 @@ export default function ContentEmbedsPage() {
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
                 </button>
                 <button
-                  onClick={() => patchEmbed(e, { enabled: !e.enabled })}
+                  onClick={() => patchEmbed(e, { enabled: !e.enabled }, true)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                     e.enabled
                       ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
@@ -177,7 +250,9 @@ export default function ContentEmbedsPage() {
                   onClick={() => {
                     if (confirm('Delete this embed?')) {
                       deleteContentEmbed(e.id)
-                      refresh()
+                      const updated = loadAllContentEmbeds()
+                      setEmbeds(updated)
+                      void persistEmbeds(updated, false)
                       toast.success('Embed deleted')
                     }
                   }}

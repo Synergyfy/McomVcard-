@@ -125,13 +125,13 @@ export default function SeasonalStoryPage({ kind, content, events }: SeasonalSto
               <div className="grid md:grid-cols-2 gap-4 text-sm text-gray-600 dark:text-gray-300 leading-relaxed">
                 {primaryEvent.eligibility && (
                   <div>
-                    <p className="font-semibold text-gray-500 dark:text-gray-400 uppercase text-[11px] tracking-wide mb-1">Eligibility</p>
+                    <p className="font-semibold text-gray-500 dark:text-gray-400 uppercase text-xs tracking-wide mb-1">Eligibility</p>
                     {primaryEvent.eligibility}
                   </div>
                 )}
                 {primaryEvent.membershipNote && (
                   <div>
-                    <p className="font-semibold text-gray-500 dark:text-gray-400 uppercase text-[11px] tracking-wide mb-1">Membership</p>
+                    <p className="font-semibold text-gray-500 dark:text-gray-400 uppercase text-xs tracking-wide mb-1">Membership</p>
                     {primaryEvent.membershipNote}
                   </div>
                 )}

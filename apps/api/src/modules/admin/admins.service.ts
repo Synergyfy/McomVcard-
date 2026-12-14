@@ -37,13 +37,13 @@ export class AdminsService {
       .where('r.name = :roleName', { roleName: 'ADMIN' })
 
     if (search) {
-      qb.andWhere('(u.email ILIKE :search OR u.first_name ILIKE :search OR u.last_name ILIKE :search)', {
+      qb.andWhere('(u.email ILIKE :search OR u.firstName ILIKE :search OR u.lastName ILIKE :search)', {
         search: `%${search}%`,
       })
     }
 
     const [users, total] = await qb
-      .orderBy('u.created_at', 'DESC')
+      .orderBy('u.createdAt', 'DESC')
       .skip((page - 1) * limit)
       .take(limit)
       .getManyAndCount()

@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import ScrollingVCard, { type ScrollingVCardHandle } from '../../../components/common/ScrollingVCard'
 import { businessService } from '../../../services/businessApi'
-import { saveVCardEditorContent, buildBusinessCentres, BIZ_SECTIONS, type BizSectionState, type BizCustomBlock, type BizCustomBlockType } from '../../../services/businessVCardEditorStore'
+import { buildBusinessCentres, BIZ_SECTIONS, type BizSectionState, type BizCustomBlock, type BizCustomBlockType } from '../../../services/businessVCardEditorStore'
 import { SectionCard } from './VCardContentEditorPage'
 
 type BizVCardTemplate = {
@@ -160,9 +160,6 @@ export default function ClaimTemplateModal({ template, onClose, onClaimed }: {
         content: { ...s.values },
       })))
 
-      // Also save to localStorage for the editor
-      saveVCardEditorContent(parseInt(claimed.id.slice(0, 8), 16) || 0, sections)
-
       toast.success(`"${template.name}" claimed — added to your VCards`)
       onClaimed(claimed.id)
     } catch {
@@ -179,7 +176,7 @@ export default function ClaimTemplateModal({ template, onClose, onClaimed }: {
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 dark:border-gray-700 shrink-0">
           <div className="min-w-0">
             <h4 className="text-sm font-bold text-gray-900 dark:text-white truncate">Claim & Customise — {template.name}</h4>
-            <p className="text-[10px] text-gray-400 mt-0.5">
+            <p className="text-xs text-gray-400 mt-0.5">
               {template.category} — edit only the fields your Admin allows, then it's added to your VCards.
             </p>
           </div>
@@ -195,21 +192,21 @@ export default function ClaimTemplateModal({ template, onClose, onClaimed }: {
             <div className="min-w-0">
               <div className="flex items-center justify-between mb-3">
                 <h5 className="text-xs font-semibold text-gray-700 dark:text-gray-300">Live Preview</h5>
-                <button onClick={() => scrollRef.current?.toggle()} className="px-2.5 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-[10px] font-medium hover:bg-gray-200">
+                <button onClick={() => scrollRef.current?.toggle()} className="px-2.5 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-xs font-medium hover:bg-gray-200">
                   {scrollActive ? 'Pause' : 'Resume'}
                 </button>
               </div>
               <div className="flex items-start justify-center bg-gradient-to-b from-gray-100 to-gray-200 dark:from-gray-800 dark:to-gray-900 rounded-xl py-8">
                 <ScrollingVCard ref={scrollRef} sections={sections} centres={buildBusinessCentres(sections)} heightClass="h-[58vh]" widthClass="w-[280px] sm:w-[300px]" onStateChange={setScrollActive} />
               </div>
-              <p className="text-[9px] text-gray-400 mt-2 text-center">Hover to scroll · tap to pause — exactly how it renders live.</p>
+              <p className="text-xs text-gray-400 mt-2 text-center">Hover to scroll · tap to pause — exactly how it renders live.</p>
             </div>
 
             {/* Editable fields */}
             <div className="min-w-0">
               <div className="flex items-center justify-between mb-3">
                 <h5 className="text-xs font-semibold text-gray-700 dark:text-gray-300">Card Components</h5>
-                <span className="text-[9px] text-gray-400">{sections.length} sections · {editableCount} editable fields</span>
+                <span className="text-xs text-gray-400">{sections.length} sections · {editableCount} editable fields</span>
               </div>
               <div className="space-y-3">
                 {sections.map(section => (
@@ -233,7 +230,7 @@ export default function ClaimTemplateModal({ template, onClose, onClaimed }: {
 
         {/* Footer */}
         <div className="flex items-center justify-between px-6 py-4 border-t border-gray-100 dark:border-gray-700 shrink-0">
-          <span className="text-[9px] text-gray-400">Grey sections are Admin-managed and fixed to the template — they're shown for reference.</span>
+          <span className="text-xs text-gray-400">Grey sections are Admin-managed and fixed to the template — they're shown for reference.</span>
           <div className="flex gap-2">
             <button onClick={onClose} disabled={claiming} className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-40">Cancel</button>
             <button onClick={handleClaim} disabled={claiming} className="px-4 py-2 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600 disabled:opacity-40">

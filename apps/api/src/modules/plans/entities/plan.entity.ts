@@ -40,8 +40,6 @@ export interface PlanTierPricing {
   quarterly: number
   semiannual: number
   annual: number
-  setupFee: number
-  trialDays: number
   description: string
   scope: RuleScope
 }
@@ -85,8 +83,6 @@ export interface PlanVariant {
   name: string
   durationDays: number
   price: number
-  setupFee: number
-  trialDays: number
   description: string
   features: PlanFeature[] | null
   rules: PlanRule[] | null
@@ -162,6 +158,15 @@ export class Plan {
 
   @Column({ name: 'is_default', default: false })
   isDefault!: boolean
+
+  @Column({ name: 'audience_rules', type: 'jsonb', default: '{}' })
+  audienceRules!: Record<string, unknown>
+
+  @Column({ name: 'is_purchasable_by_consumer', type: 'boolean', default: false })
+  isPurchasableByConsumer!: boolean
+
+  @Column({ name: 'display_order', type: 'int', default: 0 })
+  displayOrder!: number
 
   @Column({ name: 'stripe_monthly_price_id', type: 'varchar', nullable: true })
   stripeMonthlyPriceId!: string | null

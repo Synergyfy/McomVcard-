@@ -1,8 +1,10 @@
 /* ------------------------------------------------------------------ */
-/*  User-created Business VCard templates                              */
-/*  Persisted in localStorage so templates published/saved from the    */
-/*  form builder show up in the list immediately.                      */
+/*  Business & Consumer VCard templates                                */
+/*  Backed by `/admin/templates` & `/templates` with an in-memory      */
+/*  working buffer (zero localStorage).                                */
 /* ------------------------------------------------------------------ */
+
+import { currentApi } from './serviceClient'
 
 export interface StoredBlock {
   id: number
@@ -21,6 +23,7 @@ export interface StoredSection {
   items: Record<string, Record<string, string>[]>
   blocks: StoredBlock[]
   centre?: string
+  order?: string[]
 }
 
 /* Centre-level configuration — name, visibility, title size, password,
@@ -77,33 +80,59 @@ export interface StoredTemplate {
   builder: StoredBuilder
 }
 
-const KEY = 'mcom_vcard_templates'
+let userTemplatesMemory: StoredTemplate[] = []
 
-export function loadUserTemplates(): StoredTemplate[] {
+export async function fetchUserTemplates(type?: 'business' | 'consumer'): Promise<StoredTemplate[]> {
   try {
-    const raw = localStorage.getItem(KEY)
-    if (!raw) return []
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed : []
+    const res = await currentApi().get<any[]>('/templates')
+    const remote = Array.isArray(res.data) ? res.data : []
+    const mapped: StoredTemplate[] = remote
+      .filter((t) => (t.kind ?? 'vcard') === 'vcard')
+      .map((t, index) => ({
+        id: index + 21,
+        templateId: t.code || t.slug || t.id,
+        name: t.name,
+        version: 'v1.0',
+        description: t.description ?? '',
+        status: t.status === 'published' ? 'Published' : t.status === 'archived' ? 'Archived' : 'Draft',
+        targetType: t.is_consumer && !t.is_business ? 'consumer' : 'business',
+        category: t.category ?? 'Standard',
+        industry: 'General',
+        layout: 'template',
+        lastUpdated: 'Server',
+        createdDate: 'Server',
+        updatedBy: 'Admin',
+        createdBy: 'Admin',
+        builder: (t.content as StoredBuilder) ?? {
+          templateName: t.name,
+          templateCategory: t.category ?? 'Standard',
+          layoutPreset: 'preset-1',
+          sections: [],
+        },
+      }))
+    userTemplatesMemory = mapped
   } catch {
-    return []
+    // ignore if unauthenticated
   }
+  return type ? loadUserTemplatesByType(type) : loadUserTemplates()
 }
 
-/* Legacy entries created before the type split default to Business VCard. */
+export function loadUserTemplates(): StoredTemplate[] {
+  return userTemplatesMemory
+}
+
 export function loadUserTemplatesByType(type: 'business' | 'consumer'): StoredTemplate[] {
-  return loadUserTemplates().filter(t => (t.targetType ?? 'business') === type)
+  return loadUserTemplates().filter((t) => (t.targetType ?? 'business') === type)
 }
 
 function persist(list: StoredTemplate[]) {
-  try { localStorage.setItem(KEY, JSON.stringify(list)) } catch { /* ignore quota errors */ }
+  userTemplatesMemory = list
 }
 
 export function getUserTemplate(id: number): StoredTemplate | undefined {
-  return loadUserTemplates().find(t => t.id === id)
+  return loadUserTemplates().find((t) => t.id === id)
 }
 
-/* Platform templates use BVT-1..20 / CVT-1..10 ids, user templates start at 21. */
 export function nextTemplateId(): number {
   const list = loadUserTemplates()
   return list.reduce((m, t) => Math.max(m, t.id), 20) + 1
@@ -119,8 +148,8 @@ export function nextTemplateNumber(prefix: string): string {
 }
 
 export function upsertTemplate(input: StoredTemplate): StoredTemplate {
-  const list = loadUserTemplates()
-  const idx = list.findIndex(t => t.id === input.id)
+  const list = [...loadUserTemplates()]
+  const idx = list.findIndex((t) => t.id === input.id)
   if (idx >= 0) list[idx] = input
   else list.unshift(input)
   persist(list)
@@ -128,8 +157,8 @@ export function upsertTemplate(input: StoredTemplate): StoredTemplate {
 }
 
 export function archiveUserTemplate(id: number): boolean {
-  const list = loadUserTemplates()
-  const idx = list.findIndex(t => t.id === id)
+  const list = [...loadUserTemplates()]
+  const idx = list.findIndex((t) => t.id === id)
   if (idx < 0) return false
   list.splice(idx, 1)
   persist(list)
@@ -137,8 +166,8 @@ export function archiveUserTemplate(id: number): boolean {
 }
 
 export function deleteUserTemplate(id: number): boolean {
-  const list = loadUserTemplates()
-  const idx = list.findIndex(t => t.id === id)
+  const list = [...loadUserTemplates()]
+  const idx = list.findIndex((t) => t.id === id)
   if (idx < 0) return false
   list.splice(idx, 1)
   persist(list)

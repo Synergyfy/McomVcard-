@@ -24,14 +24,14 @@ function ColorPicker({ label, value, onChange, presets }: {
 }) {
   return (
     <div>
-      <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1.5">{label}</label>
+      <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1.5">{label}</label>
       <div className="flex items-center gap-2 flex-wrap">
         <label className="w-8 h-8 rounded-lg border border-gray-200 dark:border-gray-600 cursor-pointer overflow-hidden relative shrink-0">
           <span className="absolute inset-0" style={{ background: value }} />
           <input type="color" value={value} onChange={e => onChange(e.target.value)} className="absolute inset-0 opacity-0 cursor-pointer" />
         </label>
         <input type="text" value={value} onChange={e => onChange(e.target.value)}
-          className="w-24 border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-[10px] bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+          className="w-24 border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
         {presets.map(p => (
           <button key={p} type="button" onClick={() => onChange(p)}
             className={`w-6 h-6 rounded-md border-2 transition-transform hover:scale-110 ${value.toLowerCase() === p.toLowerCase() ? 'border-orange-500 scale-110' : 'border-white dark:border-gray-600 shadow-sm'}`}
@@ -45,7 +45,7 @@ function ColorPicker({ label, value, onChange, presets }: {
 function LogoPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
     <div>
-      <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1.5">Logo in the middle</label>
+      <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1.5">Logo in the middle</label>
       <div className="flex items-center gap-2">
         <div className="w-10 h-10 rounded-lg border border-dashed border-gray-300 dark:border-gray-600 overflow-hidden flex items-center justify-center bg-gray-50 dark:bg-gray-700 shrink-0">
           {value ? (
@@ -57,7 +57,7 @@ function LogoPicker({ value, onChange }: { value: string; onChange: (v: string) 
         <input type="text" value={value} onChange={e => onChange(e.target.value)} placeholder="Paste image URL…"
           className="flex-1 min-w-0 border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400" />
         <button type="button" onClick={() => { const el = document.querySelector<HTMLInputElement>('#qr-logo-file'); el?.click() }}
-          className="shrink-0 px-2.5 py-2 rounded-lg bg-orange-500 text-white text-[10px] font-semibold hover:bg-orange-600">Upload</button>
+          className="shrink-0 px-2.5 py-2 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600">Upload</button>
       </div>
     </div>
   )
@@ -108,12 +108,10 @@ export default function QrCustomizerPage() {
   const handleSave = () => {
     if (!cfg.qrDestination.trim()) { toast.error('Enter a destination link'); return }
     setSaving(true)
-    setTimeout(() => {
-      setQrCustomization(cfg)
-      setSaving(false)
-      setSaved(true)
-      toast.success('QR code customized and saved')
-    }, 500)
+    setQrCustomization(cfg)
+    setSaving(false)
+    setSaved(true)
+    toast.success('QR code customized and saved')
   }
 
   const goBack = () => navigate('/admin/vcard-management/template-builder?tab=content')
@@ -139,7 +137,7 @@ export default function QrCustomizerPage() {
           </div>
           <div>
             <h2 className="text-sm font-bold text-gray-900 dark:text-white">QR Code Customizer</h2>
-            <p className="text-[10px] text-gray-400">Control the link and design the QR — logo, colors and shape.</p>
+            <p className="text-xs text-gray-400">Control the link and design the QR — logo, colors and shape.</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -174,11 +172,11 @@ export default function QrCustomizerPage() {
             </div>
             <div>
               <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">QR code saved</p>
-              <p className="text-[10px] text-emerald-600 dark:text-emerald-400">Your customization is ready to use in the template builder.</p>
+              <p className="text-xs text-emerald-600 dark:text-emerald-400">Your customization is ready to use in the template builder.</p>
             </div>
           </div>
           <button onClick={goBack}
-            className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 inline-flex items-center gap-1.5">
+            className="px-4 py-2 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 inline-flex items-center gap-1.5">
             Go back to where it is being used in the template builder →
           </button>
         </div>
@@ -190,18 +188,18 @@ export default function QrCustomizerPage() {
           <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-5 sticky top-4">
             <h4 className="text-xs font-semibold text-gray-800 dark:text-white mb-3 flex items-center justify-between">
               Live preview
-              <span className="text-[9px] font-medium px-2 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600">Updates as you type</span>
+              <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600">Updates as you type</span>
             </h4>
             <div className="rounded-2xl bg-gradient-to-br from-gray-100 to-gray-200 dark:from-gray-700 dark:to-gray-800 p-8 flex items-center justify-center min-h-[320px]">
               <div className="bg-white dark:bg-gray-900 rounded-xl p-4 shadow-xl">
                 <QrCodeSvg value={cfg.qrDestination} fg={cfg.qrColor} bg={cfg.qrBgColor} style={cfg.qrStyle} logo={cfg.qrLogo} sizeClass="w-44 h-44" />
               </div>
             </div>
-            <p className="mt-3 flex items-center gap-1.5 text-[9px] text-gray-400">
+            <p className="mt-3 flex items-center gap-1.5 text-xs text-gray-400">
               <svg className="w-3 h-3 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>
               Ready to scan — point a phone camera at the code to open <span className="text-gray-500 truncate">{cfg.qrDestination}</span>
             </p>
-            <div className="mt-2 space-y-2 text-[10px]">
+            <div className="mt-2 space-y-2 text-xs">
               <div className="flex justify-between py-1.5 border-b border-gray-50 dark:border-gray-700">
                 <span className="text-gray-400">Routes to</span>
                 <span className="font-medium text-gray-700 dark:text-gray-200 max-w-[70%] truncate">{cfg.qrType} — {cfg.qrDestination}</span>
@@ -232,22 +230,22 @@ export default function QrCustomizerPage() {
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">What the QR does</label>
+                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">What the QR does</label>
                 <select value={cfg.qrType} onChange={e => set('qrType', e.target.value)}
                   className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
                   {['Open this VCard', 'Business Profile', 'Campaign', 'Membership Page', 'Custom Link', 'Download vCard'].map(o => <option key={o}>{o}</option>)}
                 </select>
               </div>
               <div>
-                <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">Destination link</label>
+                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Destination link</label>
                 <input type="text" value={cfg.qrDestination} onChange={e => set('qrDestination', e.target.value)} placeholder="https://…"
                   className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400" />
               </div>
             </div>
             <div className="mt-3 flex items-center justify-between bg-orange-50/60 dark:bg-orange-500/5 border border-orange-100 dark:border-orange-500/20 rounded-lg px-3 py-2.5">
               <div>
-                <p className="text-[11px] font-semibold text-gray-700 dark:text-gray-200">Dynamic content</p>
-                <p className="text-[9px] text-gray-400">Update the destination later without reprinting the card.</p>
+                <p className="text-xs font-semibold text-gray-700 dark:text-gray-200">Dynamic content</p>
+                <p className="text-xs text-gray-400">Update the destination later without reprinting the card.</p>
               </div>
               <button type="button" onClick={() => set('qrDynamic', cfg.qrDynamic === 'true' ? '' : 'true')}
                 className={`w-9 h-5 rounded-full transition-colors relative shrink-0 ${cfg.qrDynamic === 'true' ? 'bg-orange-500' : 'bg-gray-300 dark:bg-gray-600'}`}>
@@ -271,8 +269,8 @@ export default function QrCustomizerPage() {
                     <div className="flex justify-center mb-1.5">
                       <QrCodeSvg value={cfg.qrDestination || 'https://vcard.mcom/b/this-card'} fg="#111827" bg="#ffffff" style={s.id} sizeClass="w-10 h-10" />
                     </div>
-                    <p className={`text-[10px] font-semibold ${active ? 'text-orange-700 dark:text-orange-300' : 'text-gray-700 dark:text-gray-200'}`}>{s.name}</p>
-                    <p className="text-[8px] text-gray-400 leading-tight">{s.desc}</p>
+                    <p className={`text-xs font-semibold ${active ? 'text-orange-700 dark:text-orange-300' : 'text-gray-700 dark:text-gray-200'}`}>{s.name}</p>
+                    <p className="text-xs text-gray-400 leading-tight">{s.desc}</p>
                   </button>
                 )
               })}
@@ -307,7 +305,7 @@ export default function QrCustomizerPage() {
                 reader.readAsDataURL(file)
                 e.target.value = ''
               }} />
-            <p className="text-[8px] text-gray-400 mt-1.5">The logo sits in the center of the QR. Tip: use a small, simple logo so the code stays scannable.</p>
+            <p className="text-xs text-gray-400 mt-1.5">The logo sits in the center of the QR. Tip: use a small, simple logo so the code stays scannable.</p>
           </div>
         </div>
       </div>

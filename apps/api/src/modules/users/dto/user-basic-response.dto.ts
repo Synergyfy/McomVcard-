@@ -11,20 +11,12 @@ export class UserBasicResponseDto {
   @ApiProperty({ example: 'john@example.com' })
   email!: string
 
-  @ApiProperty({ example: 'active' })
-  status!: string
-
-  @ApiProperty({ example: '2024-01-01T00:00:00.000Z' })
-  created_at!: string
-
   static fromEntity(user: User): UserBasicResponseDto {
     const dto = new UserBasicResponseDto()
 
     dto.id = user.id
     dto.name = [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email
     dto.email = user.email
-    dto.status = user.status
-    dto.created_at = user.createdAt instanceof Date ? user.createdAt.toISOString() : user.createdAt
 
     return dto
   }

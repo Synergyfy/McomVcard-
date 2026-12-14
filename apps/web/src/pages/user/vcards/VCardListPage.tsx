@@ -5,9 +5,9 @@ import { userService } from '../../../services/user'
 import type { VCard } from '../../../types'
 import VCardPreviewModal from '../../../components/common/VCardPreviewModal'
 import { MembershipLimitCard } from '../../../components/membership/MembershipLimitCard'
-import { loadMembershipPricing } from '../../../services/membershipPricingStore'
+import { usePublicBusinessPlans } from '../../../components/public/PricingCards'
 import { getRuleValue, parseLimit, getPlanLevelFromName } from '../../../services/membershipEnforcement'
-import { mockBusinessProfile } from '../../../services/businessStore'
+import { useAuth } from '../../../contexts/AuthContext'
 import ScrollingVCard from '../../../components/common/ScrollingVCard'
 import { BIZ_VCARD_TEMPLATES, toBizTemplate, type BizVCardTemplate } from '../../admin/card-management/BusinessVCardTemplatesPage'
 import { buildPublishedSections } from '../../admin/card-management/BusinessVCardWorkspace'
@@ -16,6 +16,7 @@ import { loadUserTemplatesByType, type StoredSection } from '../../../services/v
 type MainTab = 'vcards' | 'templates'
 
 export default function VCardListPage() {
+  const { user } = useAuth()
   const [mainTab, setMainTab] = useState<MainTab>('vcards')
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('all')
@@ -28,8 +29,9 @@ export default function VCardListPage() {
   }, [])
 
   /* ── data ── */
-  const pricingState = loadMembershipPricing()
-  const planLevel = getPlanLevelFromName(mockBusinessProfile.membership)
+  const { state: pricingState } = usePublicBusinessPlans()
+  const currentMembership = user?.membership_level || 'Bronze'
+  const planLevel = getPlanLevelFromName(currentMembership)
   const bizVCardLimit = parseLimit(getRuleValue(pricingState, planLevel, 'Business VCards'))
   const atBizVCardLimit = bizVCardLimit !== null && bizVCardLimit !== Infinity && myVcards.length >= bizVCardLimit
 
@@ -42,7 +44,7 @@ export default function VCardListPage() {
     ...stored.map(toBizTemplate),
   ]
 
-  const businessPlanNames = [mockBusinessProfile.membership]
+  const businessPlanNames = [currentMembership]
   const availableTemplates = allTemplates.filter((t) => {
     if (t.status !== 'Published') return false
     if (!t.membershipSupport.some(m => businessPlanNames.some(b => m.toLowerCase().startsWith(b.toLowerCase())))) return false
@@ -171,7 +173,7 @@ export default function VCardListPage() {
                     <ScrollingVCard sections={sectionsFor(t)} heightClass="h-[300px]" widthClass="w-[170px]" />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
                     <div className="absolute top-3 left-3">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/90 text-gray-700">{t.category}</span>
+                      <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-white/90 text-gray-700">{t.category}</span>
                     </div>
                     <div className="absolute bottom-3 left-0 right-0 flex justify-center gap-2 px-3 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
                       <button onClick={() => setPreviewTemplate(t)} className="flex-1 text-center py-2 bg-white rounded-lg text-xs font-semibold text-gray-900 hover:bg-gray-100 transition-colors">
@@ -184,14 +186,14 @@ export default function VCardListPage() {
                   </div>
                   <div className="p-4">
                     <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-1">{t.name}</h3>
-                    <p className="text-[10px] text-gray-400 line-clamp-2 mb-2">{t.description}</p>
+                    <p className="text-xs text-gray-400 line-clamp-2 mb-2">{t.description}</p>
                     <div className="flex flex-wrap gap-1.5">
                       {t.features.slice(0, 3).map((f) => (
-                        <span key={f} className="px-1.5 py-0.5 rounded bg-orange-50 dark:bg-orange-900/20 text-orange-600 dark:text-orange-400 text-[9px] font-medium">{f}</span>
+                        <span key={f} className="px-1.5 py-0.5 rounded bg-orange-50 dark:bg-orange-900/20 text-orange-600 dark:text-orange-400 text-xs font-medium">{f}</span>
                       ))}
-                      {t.features.length > 3 && <span className="text-[9px] text-gray-400">+{t.features.length - 3}</span>}
+                      {t.features.length > 3 && <span className="text-xs text-gray-400">+{t.features.length - 3}</span>}
                     </div>
-                    <div className="flex items-center justify-between mt-3 text-[10px] text-gray-400">
+                    <div className="flex items-center justify-between mt-3 text-xs text-gray-400">
                       <span>{t.businessesUsing.toLocaleString()} businesses using</span>
                       <span>v{t.version}</span>
                     </div>
@@ -220,7 +222,7 @@ export default function VCardListPage() {
             <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700">
               <div>
                 <h4 className="text-sm font-bold text-gray-900 dark:text-white">{previewTemplate.name}</h4>
-                <p className="text-[10px] text-gray-400">{previewTemplate.templateId} · v{previewTemplate.version} · {previewTemplate.category}</p>
+                <p className="text-xs text-gray-400">{previewTemplate.templateId} · v{previewTemplate.version} · {previewTemplate.category}</p>
               </div>
               <button onClick={() => setPreviewTemplate(null)} className="w-7 h-7 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>

@@ -163,6 +163,9 @@ export class BusinessResponseDto {
   @ApiProperty({ example: 'active' })
   status!: string
 
+  @ApiProperty({ example: false })
+  is_featured!: boolean
+
   @ApiProperty({ type: [BusinessLocationResponseDto] })
   locations!: BusinessLocationResponseDto[]
 
@@ -192,11 +195,77 @@ export class BusinessResponseDto {
     dto.phone = business.phone ?? null
     dto.website = business.website ?? null
     dto.status = business.status
+    dto.is_featured = Boolean(business.isFeatured)
     dto.locations = (business.locations ?? []).map(BusinessLocationResponseDto.fromEntity)
     dto.hours = (business.hours ?? []).map(BusinessHourResponseDto.fromEntity)
     dto.brands = (business.brands ?? []).map(BrandResponseDto.fromEntity)
     dto.created_at = business.createdAt
     dto.updated_at = business.updatedAt
+
+    return dto
+  }
+}
+
+export class PublicBusinessResponseDto {
+  @ApiProperty({ example: 'd36e1d51-2c53-4b8c-9e6c-4f1b2a3c4d5e' })
+  id!: string
+
+  @ApiPropertyOptional({ example: 'd36e1d51-2c53-4b8c-9e6c-4f1b2a3c4d5e' })
+  category_id!: string | null
+
+  @ApiPropertyOptional({ type: BusinessCategoryResponseDto })
+  category!: BusinessCategoryResponseDto | null
+
+  @ApiProperty({ example: 'Acme Cafe' })
+  name!: string
+
+  @ApiProperty({ example: 'acme-cafe' })
+  slug!: string
+
+  @ApiPropertyOptional({ example: 'A cozy coffee shop downtown' })
+  description!: string | null
+
+  @ApiPropertyOptional({ example: '+15551234567' })
+  phone!: string | null
+
+  @ApiPropertyOptional({ example: 'https://acmecafe.com' })
+  website!: string | null
+
+  @ApiProperty({ example: 'active' })
+  status!: string
+
+  @ApiProperty({ example: false })
+  is_featured!: boolean
+
+  @ApiProperty({ type: [BusinessLocationResponseDto] })
+  locations!: BusinessLocationResponseDto[]
+
+  @ApiProperty({ type: [BusinessHourResponseDto] })
+  hours!: BusinessHourResponseDto[]
+
+  @ApiProperty({ type: [BrandResponseDto] })
+  brands!: BrandResponseDto[]
+
+  @ApiProperty({ example: '2024-01-01T00:00:00.000Z' })
+  created_at!: Date
+
+  static fromEntity(business: Business): PublicBusinessResponseDto {
+    const dto = new PublicBusinessResponseDto()
+
+    dto.id = business.id
+    dto.category_id = business.categoryId ?? null
+    dto.category = business.category ? BusinessCategoryResponseDto.fromEntity(business.category) : null
+    dto.name = business.name
+    dto.slug = business.slug
+    dto.description = business.description ?? null
+    dto.phone = business.phone ?? null
+    dto.website = business.website ?? null
+    dto.status = business.status
+    dto.is_featured = Boolean(business.isFeatured)
+    dto.locations = (business.locations ?? []).map(BusinessLocationResponseDto.fromEntity)
+    dto.hours = (business.hours ?? []).map(BusinessHourResponseDto.fromEntity)
+    dto.brands = (business.brands ?? []).map(BrandResponseDto.fromEntity)
+    dto.created_at = business.createdAt
 
     return dto
   }

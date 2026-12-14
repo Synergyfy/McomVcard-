@@ -3,8 +3,19 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import { useTranslation } from 'react-i18next'
 import { plansService, type Plan, type PlanPayload, type PlanVariantKey } from '../../../services/plans'
+import { PLAN_CAPABILITY_LABELS } from '../../../services/planCapabilitySchema'
 
 const VARIANT_ORDER: PlanVariantKey[] = ['standard', 'pro', 'pro_plus']
+
+function capabilityLabel(key: string): string {
+  return PLAN_CAPABILITY_LABELS[key] ?? key.replace(/([A-Z])/g, ' $1').replace(/^./, (char) => char.toUpperCase()).trim()
+}
+
+function quotaLabel(value: number | boolean): string {
+  if (value === -1 || value === true) return 'Unlimited'
+  if (value === false || value === 0) return 'Disabled'
+  return String(value)
+}
 
 function currencySymbol(currency?: string): string {
   return currency === 'USD' ? '$' : currency === 'EUR' ? '€' : '£'
@@ -62,8 +73,6 @@ export default function PlanDetailPage() {
       variants: plan.variants.map((variant) => ({
         key: variant.key,
         price: variant.price,
-        setupFee: variant.setupFee,
-        trialDays: variant.trialDays,
         description: variant.description,
         features: variant.features ?? undefined,
         rules: variant.rules ?? undefined,
@@ -168,31 +177,29 @@ export default function PlanDetailPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-bold text-gray-900 dark:text-white">{variant.name}</p>
-                <p className="text-[11px] text-gray-400">{durationLabel(variant.durationDays)}</p>
+                <p className="text-xs text-gray-400">{durationLabel(variant.durationDays)}</p>
               </div>
               {!variant.isActive && (
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-500">Inactive</span>
+                <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-500">Inactive</span>
               )}
             </div>
             <p className="text-2xl font-black text-gray-900 dark:text-white mt-3">
               {symbol}{variant.price.toLocaleString()}
             </p>
-            <div className="mt-2 space-y-1 text-[11px] text-gray-500">
-              <p>Setup fee: {symbol}{variant.setupFee.toLocaleString()}</p>
-              <p>Trial: {variant.trialDays > 0 ? `${variant.trialDays} days` : 'None'}</p>
+            <div className="mt-2 space-y-1 text-xs text-gray-500">
               {variant.description && <p className="text-gray-600 dark:text-gray-400">{variant.description}</p>}
             </div>
             {variant.configuration && (
-              <div className="mt-3 pt-3 border-t border-gray-100 dark:border-gray-700 text-[11px] text-gray-500 space-y-1">
+              <div className="mt-3 pt-3 border-t border-gray-100 dark:border-gray-700 text-xs text-gray-500 space-y-1">
                 {Object.entries(variant.configuration.quotas ?? {}).map(([key, value]) => (
                   <div key={`q-${key}`} className="flex justify-between gap-2">
-                    <span>{key}</span>
-                    <span className="font-medium text-gray-700 dark:text-gray-300">{String(value)}</span>
+                    <span>{capabilityLabel(key)}</span>
+                    <span className="font-medium text-gray-700 dark:text-gray-300">{quotaLabel(value)}</span>
                   </div>
                 ))}
                 {Object.entries(variant.configuration.featureFlags ?? {}).map(([key, value]) => (
                   <div key={`f-${key}`} className="flex justify-between gap-2">
-                    <span>{key}</span>
+                    <span>{capabilityLabel(key)}</span>
                     <span className={`font-medium ${value ? 'text-green-600' : 'text-gray-400'}`}>{value ? 'On' : 'Off'}</span>
                   </div>
                 ))}
@@ -214,7 +221,7 @@ export default function PlanDetailPage() {
                   <span className="text-green-500 mt-0.5">✓</span>
                   <span>
                     {feature.text}
-                    {feature.description && <span className="block text-[11px] text-gray-400">{feature.description}</span>}
+                    {feature.description && <span className="block text-xs text-gray-400">{feature.description}</span>}
                   </span>
                 </li>
               ))}
@@ -242,7 +249,7 @@ export default function PlanDetailPage() {
                     <tr key={rule.label} className="border-b border-gray-50 dark:border-gray-700/50">
                       <td className="py-2 pr-3 text-gray-700 dark:text-gray-300">
                         {rule.label}
-                        {rule.description && <span className="block text-[10px] text-gray-400">{rule.description}</span>}
+                        {rule.description && <span className="block text-xs text-gray-400">{rule.description}</span>}
                       </td>
                       <td className="py-2 text-gray-600 dark:text-gray-400">{rule.values?.Standard ?? rule.values?.Normal ?? '—'}</td>
                       <td className="py-2 text-gray-600 dark:text-gray-400">{rule.values?.Pro ?? '—'}</td>
@@ -267,8 +274,8 @@ export default function PlanDetailPage() {
               ) : (
                 Object.entries(plan.configuration.quotas ?? {}).map(([key, value]) => (
                   <div key={key} className="flex justify-between py-1 border-b border-gray-50 dark:border-gray-700/50">
-                    <span className="text-gray-500">{key}</span>
-                    <span className="font-medium text-gray-700 dark:text-gray-300">{String(value)}</span>
+                    <span className="text-gray-500">{capabilityLabel(key)}</span>
+                    <span className="font-medium text-gray-700 dark:text-gray-300">{quotaLabel(value)}</span>
                   </div>
                 ))
               )}
@@ -280,7 +287,7 @@ export default function PlanDetailPage() {
               ) : (
                 Object.entries(plan.configuration.featureFlags ?? {}).map(([key, value]) => (
                   <div key={key} className="flex justify-between py-1 border-b border-gray-50 dark:border-gray-700/50">
-                    <span className="text-gray-500">{key}</span>
+                    <span className="text-gray-500">{capabilityLabel(key)}</span>
                     <span className={`font-medium ${value ? 'text-green-600' : 'text-gray-400'}`}>{value ? 'On' : 'Off'}</span>
                   </div>
                 ))

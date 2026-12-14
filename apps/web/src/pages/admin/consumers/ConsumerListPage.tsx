@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useCallback } from 'react'
 import { Helmet } from 'react-helmet-async'
 import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
@@ -9,7 +9,6 @@ type SortKey = 'consumer' | 'membership' | 'status' | 'joined' | 'lastActivity'
 type SortDir = 'asc' | 'desc'
 
 const PER_PAGE_OPTIONS = [25, 50, 100] as const
-const MEMBERSHIPS = ['Bronze', 'Bronze Pro', 'Silver Pro', 'Gold', 'Gold Pro', 'Platinum Pro', 'Platinum Pro+']
 const BUSINESSES: string[] = []
 const SOURCES: string[] = []
 
@@ -26,18 +25,30 @@ export default function ConsumerListPage() {
   const [showFilters, setShowFilters] = useState(false)
   const [menuOpen, setMenuOpen] = useState<string | null>(null)
   const [consumers, setConsumers] = useState<User[]>([])
+  const [membershipTiers, setMembershipTiers] = useState<string[]>([])
+
+  const loadConsumers = useCallback(async () => {
+    setLoading(true)
+    setError(false)
+    try {
+      const [list, tiers] = await Promise.all([
+        adminService.getConsumers(),
+        adminService.getMembershipTiers().catch(() => []),
+      ])
+      // Central's CUSTOMER role is authoritative. Keep the defensive filter
+      // in case a stale role ever slips through the server-side filter.
+      setConsumers(list.filter((u) => !u.roles || u.roles.includes('CUSTOMER')))
+      setMembershipTiers(Array.isArray(tiers) ? tiers.map((t) => t.name).filter(Boolean) : [])
+    } catch {
+      setError(true)
+    } finally {
+      setLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
-    let cancelled = false
-    setLoading(true)
-    adminService.getUsers()
-      .then((res) => {
-        if (!cancelled) setConsumers(res.data ?? [])
-      })
-      .catch(() => { if (!cancelled) setError(true) })
-      .finally(() => { if (!cancelled) setLoading(false) })
-    return () => { cancelled = true }
-  }, [])
+    void loadConsumers()
+  }, [loadConsumers])
 
   // Filter state
   const [filters, setFilters] = useState({
@@ -58,7 +69,7 @@ export default function ConsumerListPage() {
     active: consumers.filter(c => c.status === 'active').length,
     withVCards: consumers.filter(c => c.status === 'active').length,
     withCards: consumers.filter(c => c.status === 'active').length,
-    activeMemberships: consumers.filter(c => c.status === 'active').length,
+    activeMemberships: consumers.filter(c => c.membership_status === 'active' || Boolean(c.membership_level)).length,
     addlCardsAllocated: 0,
     pendingEntitlements: 0,
   }), [consumers])
@@ -74,9 +85,11 @@ export default function ConsumerListPage() {
       )
     }
     if (filters.accountStatus !== 'All') items = items.filter(c => c.status === filters.accountStatus)
+    if (filters.membership !== 'All') items = items.filter(c => (c.membership_level ?? '') === filters.membership)
     items.sort((a, b) => {
       let cmp = 0
       if (sortKey === 'consumer') cmp = (a.name ?? a.email).localeCompare(b.name ?? b.email)
+      else if (sortKey === 'membership') cmp = (a.membership_level ?? '').localeCompare(b.membership_level ?? '')
       else if (sortKey === 'status') cmp = a.status.localeCompare(b.status)
       else if (sortKey === 'joined') cmp = (a.created_at ?? '').localeCompare(b.created_at ?? '')
       return sortDir === 'asc' ? cmp : -cmp
@@ -101,30 +114,84 @@ export default function ConsumerListPage() {
     setPage(0)
   }
 
-  const handleBulkAction = (action: string) => {
+  const exportConsumersCsv = (rows: User[], filename: string) => {
+    if (rows.length === 0) {
+      toast.error('No consumer records to export')
+      return
+    }
+    const headers = ['ID', 'Name', 'Email', 'Phone', 'Membership Level', 'Status', 'Registered']
+    const csvRows = rows.map((c) => [
+      c.id,
+      c.name ?? [c.first_name, c.last_name].filter(Boolean).join(' ') ?? '',
+      c.email,
+      c.phone ?? '',
+      c.membership_level ?? '',
+      c.status,
+      c.created_at ?? '',
+    ])
+    const csv = [
+      headers.join(','),
+      ...csvRows.map((r) => r.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(',')),
+    ].join('\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+    toast.success(`Exported ${rows.length} consumer record(s)`)
+  }
+
+  const handleBulkAction = async (action: string) => {
     if (selected.length === 0) { toast.error('Select consumers first'); return }
     if (action === 'export') {
-      toast.success(`Exporting ${selected.length} consumer records`)
+      exportConsumersCsv(consumers.filter((c) => selected.includes(c.id)), 'selected-consumers.csv')
       setSelected([])
       return
     }
-    const actionMap: Record<string, string> = {
-      suspend: 'Suspended',
-      reactivate: 'Reactivated',
-      notify: 'Notification sent to',
+    if (action === 'suspend' || action === 'reactivate') {
+      const nextStatus = action === 'suspend' ? 'suspended' : 'active'
+      try {
+        await Promise.all(selected.map((id) => adminService.updateUser(id, { status: nextStatus })))
+        toast.success(`${action === 'suspend' ? 'Suspended' : 'Reactivated'} ${selected.length} consumer(s)`)
+        setSelected([])
+        await loadConsumers()
+      } catch {
+        toast.error(`Failed to ${action} selected consumers`)
+      }
+      return
     }
-    const msg = actionMap[action] || action
-    toast.success(`${msg} ${selected.length} consumer(s)`)
-    setSelected([])
   }
 
-  const handleRowAction = (c: User, action: string) => {
+  const handleRowAction = async (c: User, action: string) => {
     setMenuOpen(null)
     switch (action) {
-      case 'viewDetails': navigate(`/admin/consumers/${c.id}`); break
-      case 'suspend': toast.success(`Consumer ${c.name ?? c.email} suspended`); break
-      case 'reactivate': toast.success(`Consumer ${c.name ?? c.email} reactivated`); break
-      default: break
+      case 'viewDetails':
+        navigate(`/admin/consumers/${c.id}`)
+        break
+      case 'suspend':
+        try {
+          await adminService.updateUser(c.id, { status: 'suspended' })
+          toast.success(`Consumer ${c.name ?? c.email} suspended`)
+          await loadConsumers()
+        } catch {
+          toast.error('Failed to suspend consumer')
+        }
+        break
+      case 'reactivate':
+        try {
+          await adminService.updateUser(c.id, { status: 'active' })
+          toast.success(`Consumer ${c.name ?? c.email} reactivated`)
+          await loadConsumers()
+        } catch {
+          toast.error('Failed to reactivate consumer')
+        }
+        break
+      default:
+        break
     }
   }
 
@@ -143,7 +210,7 @@ export default function ConsumerListPage() {
 
   const renderKpiCard = (label: string, value: string | number, active: boolean, onClick: () => void, color: string) => (
     <button onClick={onClick} className={`${active ? 'bg-white dark:bg-gray-800 border-orange-500 ring-1 ring-orange-500 shadow-sm' : 'bg-white dark:bg-gray-800 border-gray-100 dark:border-gray-700'} rounded-xl border p-3 text-left hover:shadow-sm transition-all`}>
-      <p className="text-[10px] text-gray-500 dark:text-gray-400 mb-0.5">{label}</p>
+      <p className="text-xs text-gray-500 dark:text-gray-400 mb-0.5">{label}</p>
       <p className={`text-lg font-bold ${color}`}>{value}</p>
     </button>
   )
@@ -167,8 +234,8 @@ export default function ConsumerListPage() {
         </div>
         <p className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">We couldn't load consumers.</p>
         <div className="flex gap-2">
-          <button onClick={() => { setError(false); setLoading(true); adminService.getUsers().then((res) => setConsumers(res.data ?? [])).catch(() => setError(true)).finally(() => setLoading(false)) }} className="px-4 py-2 rounded-lg bg-orange-500 text-white text-sm font-medium hover:bg-orange-600">Try Again</button>
-          <button onClick={() => toast.success('Opening system status')} className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-600 text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">Check System Status</button>
+          <button onClick={() => { void loadConsumers() }} className="px-4 py-2 rounded-lg bg-orange-500 text-white text-sm font-medium hover:bg-orange-600">Try Again</button>
+          <button onClick={() => navigate('/admin/system-status')} className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-600 text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">Check System Status</button>
         </div>
       </div>
     )
@@ -202,12 +269,12 @@ export default function ConsumerListPage() {
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">Manage and monitor all consumers using MCOMVCard, including their VCards, Cards, memberships, entitlements, allocations, and activity.</p>
         </div>
         <div className="flex gap-2">
-          <button onClick={() => toast.success('Opening invitation workflow')} className="px-4 py-2 rounded-lg bg-orange-500 text-white text-sm font-semibold hover:bg-orange-600">Add / Import Consumer</button>
+          <button onClick={() => navigate('/admin/users/create')} className="px-4 py-2 rounded-lg bg-orange-500 text-white text-sm font-semibold hover:bg-orange-600">Add / Import Consumer</button>
           <div className="relative">
             <button onClick={() => setShowFilters(true)} className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-600 text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 flex items-center gap-2">
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" /></svg>
               Filters
-              {activeFilterCount > 0 && <span className="bg-orange-500 text-white text-[10px] w-4 h-4 rounded-full flex items-center justify-center font-bold">{activeFilterCount}</span>}
+              {activeFilterCount > 0 && <span className="bg-orange-500 text-white text-xs w-4 h-4 rounded-full flex items-center justify-center font-bold">{activeFilterCount}</span>}
             </button>
           </div>
         </div>
@@ -219,7 +286,7 @@ export default function ConsumerListPage() {
         {renderKpiCard('Active', kpiTotals.active, filters.accountStatus === 'active', () => { setFilters(prev => ({ ...prev, accountStatus: prev.accountStatus === 'active' ? 'All' : 'active' })); setPage(0) }, 'text-green-600')}
         {renderKpiCard('With VCards', kpiTotals.withVCards, filters.vcardStatus === 'Active', () => { setFilters(prev => ({ ...prev, vcardStatus: prev.vcardStatus === 'Active' ? 'All' : 'Active' })); setPage(0) }, 'text-blue-600')}
         {renderKpiCard('With Cards', kpiTotals.withCards, filters.cardStatus === 'Active', () => { setFilters(prev => ({ ...prev, cardStatus: prev.cardStatus === 'Active' ? 'All' : 'Active' })); setPage(0) }, 'text-purple-600')}
-        {renderKpiCard('Active Memberships', kpiTotals.activeMemberships, filters.membership !== 'All', () => { setFilters(prev => ({ ...prev, membership: prev.membership !== 'All' ? 'All' : 'Silver Pro' })); setPage(0) }, 'text-orange-600')}
+        {renderKpiCard('Active Memberships', kpiTotals.activeMemberships, filters.membership !== 'All', () => { setFilters(prev => ({ ...prev, membership: prev.membership !== 'All' ? 'All' : (membershipTiers[0] ?? 'All') })); setPage(0) }, 'text-orange-600')}
         {renderKpiCard('Addl Cards Allocated', kpiTotals.addlCardsAllocated, filters.addlEntitlement === 'Fully allocated', () => { setFilters(prev => ({ ...prev, addlEntitlement: prev.addlEntitlement === 'Fully allocated' ? 'All' : 'Fully allocated' })); setPage(0) }, 'text-indigo-600')}
         {renderKpiCard('Pending Entitlements', kpiTotals.pendingEntitlements, filters.addlEntitlement === 'Has unused', () => { setFilters(prev => ({ ...prev, addlEntitlement: prev.addlEntitlement === 'Has unused' ? 'All' : 'Has unused' })); setPage(0) }, 'text-amber-600')}
       </div>
@@ -241,7 +308,7 @@ export default function ConsumerListPage() {
             </div>
           )}
           {selected.length === 0 && (
-            <button onClick={() => toast.success('Exporting all filtered consumers')} className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 flex items-center gap-1.5">
+            <button onClick={() => exportConsumersCsv(filtered, 'consumers.csv')} className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 flex items-center gap-1.5">
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
               Export
             </button>
@@ -253,14 +320,14 @@ export default function ConsumerListPage() {
       {activeFilterCount > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           {Object.entries(filters).filter(([, v]) => v !== 'All').map(([key, val]) => (
-            <span key={key} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600 dark:text-orange-400 text-[10px] font-medium">
+            <span key={key} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600 dark:text-orange-400 text-xs font-medium">
               {key.replace(/([A-Z])/g, ' $1').replace(/^./, s => s.toUpperCase())}: {val}
               <button onClick={() => { setFilters(prev => ({ ...prev, [key]: 'All' })); setPage(0) }} className="ml-0.5 hover:text-orange-800">
                 <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
               </button>
             </span>
           ))}
-          <button onClick={clearFilters} className="text-[10px] text-gray-500 hover:text-orange-600 underline">Clear all</button>
+          <button onClick={clearFilters} className="text-xs text-gray-500 hover:text-orange-600 underline">Clear all</button>
         </div>
       )}
 
@@ -269,7 +336,7 @@ export default function ConsumerListPage() {
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead>
-              <tr className="text-[11px] text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-gray-700">
+              <tr className="text-xs text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-gray-700">
                 <th className="px-3 py-3 w-10"><input type="checkbox" checked={paginated.length > 0 && selected.length === paginated.length} onChange={toggleAll} className="rounded border-gray-300 dark:border-gray-600 text-orange-500 focus:ring-orange-500" /></th>
                 <th className="text-left px-3 py-3 font-medium"><button onClick={() => toggleSort('consumer')} className="flex items-center gap-1 hover:text-gray-700 dark:hover:text-gray-200">Consumer {sortIcon('consumer')}</button></th>
                 <th className="text-left px-3 py-3 font-medium">Consumer ID</th>
@@ -298,7 +365,7 @@ export default function ConsumerListPage() {
                       <div className="w-8 h-8 rounded-full bg-gradient-to-br from-orange-400 to-orange-600 flex items-center justify-center text-white text-xs font-semibold shrink-0">{(c.name ?? c.email).charAt(0)}</div>
                       <div>
                         <p className="text-sm font-medium text-gray-900 dark:text-white">{c.name ?? c.email}</p>
-                        <p className="text-[10px] text-gray-400">Consumer</p>
+                        <p className="text-xs text-gray-400">Consumer</p>
                       </div>
                     </div>
                   </td>
@@ -307,10 +374,10 @@ export default function ConsumerListPage() {
                   </td>
                   <td className="px-3 py-3 hidden md:table-cell">
                     <p className="text-xs text-gray-700 dark:text-gray-300">{c.email}</p>
-                    <p className="text-[10px] text-gray-400">{c.phone ?? '—'}</p>
+                    <p className="text-xs text-gray-400">{c.phone ?? '—'}</p>
                   </td>
                   <td className="px-3 py-3">
-                    <span className="text-xs text-gray-500 dark:text-gray-400">—</span>
+                    <span className="text-xs text-gray-500 dark:text-gray-400">{c.membership_level || '—'}</span>
                   </td>
                   <td className="px-3 py-3 hidden lg:table-cell">
                     <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${c.status === 'active' ? 'text-green-600' : 'text-gray-500'}`}>
@@ -331,7 +398,7 @@ export default function ConsumerListPage() {
                     <span className="text-xs font-mono text-orange-600">0</span>
                   </td>
                   <td className="px-3 py-3 hidden xl:table-cell">
-                    <div className="text-[10px]"><span className="text-gray-400">—</span></div>
+                    <div className="text-xs"><span className="text-gray-400">—</span></div>
                   </td>
                   <td className="px-3 py-3 hidden lg:table-cell">
                     <span className="text-xs text-gray-400">—</span>
@@ -384,7 +451,7 @@ export default function ConsumerListPage() {
                         <svg className="w-10 h-10 text-gray-300 dark:text-gray-600 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
                         <p className="text-sm font-medium text-gray-500 dark:text-gray-400">No consumers yet</p>
                         <p className="text-xs text-gray-400 dark:text-gray-500 mt-1 max-w-md mx-auto">Consumers will appear here after they register through the MCOM Solutions centralized account system and are connected to MCOMVCard.</p>
-                        <button onClick={() => toast.success('Opening integration status')} className="mt-3 px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">View Integration Status</button>
+                        <button onClick={() => navigate('/admin/integration-activity')} className="mt-3 px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">View Integration Status</button>
                       </div>
                     )}
                   </td>
@@ -436,50 +503,50 @@ export default function ConsumerListPage() {
             <div className="p-5 space-y-5 text-xs">
               {/* Account Status */}
               <div>
-                <label className="text-[10px] text-gray-500 dark:text-gray-400 block mb-1 font-medium">Account Status</label>
+                <label className="text-xs text-gray-500 dark:text-gray-400 block mb-1 font-medium">Account Status</label>
                 <select value={filters.accountStatus} onChange={e => { setFilters(prev => ({ ...prev, accountStatus: e.target.value })); setPage(0) }} className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
                   {['All', 'active', 'suspended', 'inactive', 'pending'].map(s => <option key={s} value={s}>{s === 'All' ? 'All Statuses' : s.charAt(0).toUpperCase() + s.slice(1)}</option>)}
                 </select>
               </div>
               {/* Membership */}
               <div>
-                <label className="text-[10px] text-gray-500 dark:text-gray-400 block mb-1 font-medium">Membership</label>
+                <label className="text-xs text-gray-500 dark:text-gray-400 block mb-1 font-medium">Membership</label>
                 <select value={filters.membership} onChange={e => { setFilters(prev => ({ ...prev, membership: e.target.value })); setPage(0) }} className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
                   <option value="All">All Memberships</option>
-                  {MEMBERSHIPS.map(m => <option key={m} value={m}>{m}</option>)}
+                  {membershipTiers.map(m => <option key={m} value={m}>{m}</option>)}
                 </select>
               </div>
               {/* VCard Status */}
               <div>
-                <label className="text-[10px] text-gray-500 dark:text-gray-400 block mb-1 font-medium">VCard Status</label>
+                <label className="text-xs text-gray-500 dark:text-gray-400 block mb-1 font-medium">VCard Status</label>
                 <select value={filters.vcardStatus} onChange={e => { setFilters(prev => ({ ...prev, vcardStatus: e.target.value })); setPage(0) }} className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
                   {['All', 'Active', 'Inactive', 'Suspended', 'Not Assigned'].map(s => <option key={s} value={s}>{s === 'All' ? 'All Statuses' : s}</option>)}
                 </select>
               </div>
               {/* Card Status */}
               <div>
-                <label className="text-[10px] text-gray-500 dark:text-gray-400 block mb-1 font-medium">Card Status</label>
+                <label className="text-xs text-gray-500 dark:text-gray-400 block mb-1 font-medium">Card Status</label>
                 <select value={filters.cardStatus} onChange={e => { setFilters(prev => ({ ...prev, cardStatus: e.target.value })); setPage(0) }} className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
                   {['All', 'Active', 'Inactive', 'Suspended', 'Not Assigned'].map(s => <option key={s} value={s}>{s === 'All' ? 'All Statuses' : s}</option>)}
                 </select>
               </div>
               {/* Additional Card Entitlement */}
               <div>
-                <label className="text-[10px] text-gray-500 dark:text-gray-400 block mb-1 font-medium">Additional Card Entitlement</label>
+                <label className="text-xs text-gray-500 dark:text-gray-400 block mb-1 font-medium">Additional Card Entitlement</label>
                 <select value={filters.addlEntitlement} onChange={e => { setFilters(prev => ({ ...prev, addlEntitlement: e.target.value })); setPage(0) }} className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
                   {['All', 'Has unused', 'Fully allocated', 'No additional'].map(s => <option key={s} value={s}>{s}</option>)}
                 </select>
               </div>
               {/* Allocation Type */}
               <div>
-                <label className="text-[10px] text-gray-500 dark:text-gray-400 block mb-1 font-medium">Allocation Type</label>
+                <label className="text-xs text-gray-500 dark:text-gray-400 block mb-1 font-medium">Allocation Type</label>
                 <select value={filters.allocationType} onChange={e => { setFilters(prev => ({ ...prev, allocationType: e.target.value })); setPage(0) }} className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
                   {['All', 'Primary consumer only', 'Family', 'Friend', 'Mixed Family & Friends', 'Unallocated'].map(s => <option key={s} value={s}>{s}</option>)}
                 </select>
               </div>
               {/* Issuing Business */}
               <div>
-                <label className="text-[10px] text-gray-500 dark:text-gray-400 block mb-1 font-medium">Issuing / Origin Business</label>
+                <label className="text-xs text-gray-500 dark:text-gray-400 block mb-1 font-medium">Issuing / Origin Business</label>
                 <select value={filters.issuingBusiness} onChange={e => { setFilters(prev => ({ ...prev, issuingBusiness: e.target.value })); setPage(0) }} className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
                   <option value="All">All Businesses</option>
                   {BUSINESSES.map(b => <option key={b} value={b}>{b}</option>)}
@@ -487,7 +554,7 @@ export default function ConsumerListPage() {
               </div>
               {/* Registration Source */}
               <div>
-                <label className="text-[10px] text-gray-500 dark:text-gray-400 block mb-1 font-medium">Registration Source</label>
+                <label className="text-xs text-gray-500 dark:text-gray-400 block mb-1 font-medium">Registration Source</label>
                 <select value={filters.regSource} onChange={e => { setFilters(prev => ({ ...prev, regSource: e.target.value })); setPage(0) }} className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
                   <option value="All">All Sources</option>
                   {SOURCES.map(s => <option key={s} value={s}>{s}</option>)}
@@ -495,14 +562,14 @@ export default function ConsumerListPage() {
               </div>
               {/* Date Range */}
               <div>
-                <label className="text-[10px] text-gray-500 dark:text-gray-400 block mb-1 font-medium">Registration Date</label>
+                <label className="text-xs text-gray-500 dark:text-gray-400 block mb-1 font-medium">Registration Date</label>
                 <select value={filters.dateRange} onChange={e => { setFilters(prev => ({ ...prev, dateRange: e.target.value })); setPage(0) }} className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
                   {['All', 'Today', 'Last 7 days', 'Last 30 days', 'Last 90 days'].map(s => <option key={s} value={s}>{s}</option>)}
                 </select>
               </div>
               {/* Activity */}
               <div>
-                <label className="text-[10px] text-gray-500 dark:text-gray-400 block mb-1 font-medium">Activity</label>
+                <label className="text-xs text-gray-500 dark:text-gray-400 block mb-1 font-medium">Activity</label>
                 <select value={filters.activity} onChange={e => { setFilters(prev => ({ ...prev, activity: e.target.value })); setPage(0) }} className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
                   {['All', 'Active recently', 'No recent activity'].map(s => <option key={s} value={s}>{s}</option>)}
                 </select>

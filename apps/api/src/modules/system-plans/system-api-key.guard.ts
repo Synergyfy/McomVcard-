@@ -1,5 +1,6 @@
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
+import * as crypto from 'crypto'
 import { Request } from 'express'
 
 /**
@@ -25,9 +26,16 @@ export class SystemApiKeyGuard implements CanActivate {
     if (!validKey) {
       throw new UnauthorizedException('MCOM_API_KEY not configured on server')
     }
-    if (!apiKey || apiKey !== validKey) {
+    if (!apiKey) {
       throw new UnauthorizedException('Invalid or missing MCOM API key')
     }
+
+    const a = Buffer.from(String(apiKey), 'utf8')
+    const b = Buffer.from(String(validKey), 'utf8')
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      throw new UnauthorizedException('Invalid or missing MCOM API key')
+    }
+
     return true
   }
 }

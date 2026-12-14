@@ -50,6 +50,9 @@ export class Business {
   @Column({ default: 'active' })
   status!: string
 
+  @Column({ name: 'is_featured', type: 'boolean', default: false })
+  isFeatured!: boolean
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date
 

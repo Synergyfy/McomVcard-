@@ -147,13 +147,18 @@ export async function authenticateServiceRequest(
     throw new ServiceAuthError('Unauthorized: signing key not found', 401)
   }
 
+  const clientId = process.env.MCOM_CLIENT_ID?.trim()
+  if (!clientId) {
+    throw new ServiceAuthError('Unauthorized: MCOM_CLIENT_ID is not configured', 401)
+  }
+
   let payload: JwtPayload
   try {
     const publicKey = createPublicKey({ key: jwk as unknown as JsonWebKey, format: 'jwk' })
     payload = jwt.verify(token, publicKey, {
       algorithms: ['RS256'],
       issuer: 'mcom-solutions',
-      audience: process.env.MCOM_CLIENT_ID,
+      audience: clientId,
     }) as JwtPayload
   } catch (err) {
     logger.warn(`Service token verification failed: ${err instanceof Error ? err.message : String(err)}`)
@@ -169,8 +174,12 @@ export async function authenticateServiceRequest(
   }
 
   const allowed = await getAllowedCallers()
+  if (!Array.isArray(allowed) || allowed.length === 0) {
+    logger.warn(`Ingress blocked: allowedCallers is empty for ${clientId}`)
+    throw new ServiceAuthError('Forbidden: no allowed callers configured for this service', 403)
+  }
   if (!allowed.includes('*') && !allowed.includes(callerAppId)) {
-    logger.warn(`Ingress blocked: caller "${callerAppId}" is not in allowedCallers for ${process.env.MCOM_CLIENT_ID}`)
+    logger.warn(`Ingress blocked: caller "${callerAppId}" is not in allowedCallers for ${clientId}`)
     throw new ServiceAuthError(`Forbidden: caller "${callerAppId}" is not permitted to call this service`, 403)
   }
 

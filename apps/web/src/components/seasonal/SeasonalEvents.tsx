@@ -30,7 +30,7 @@ function EventCard({ event }: EventCardProps) {
         <FeatureIcon name={isGift ? 'present' : 'gift'} className="w-6 h-6" />
       </div>
       <span
-        className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide mb-3 ${
+        className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-extrabold uppercase tracking-wide mb-3 ${
           isGift
             ? 'bg-pink-50 dark:bg-pink-500/10 text-pink-600 dark:text-pink-400'
             : 'bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400'

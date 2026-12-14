@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { loadSeasons, activeSeason, splitSeasonIds, type Season } from '../../services/catalogStore'
+import { loadSeasons, seasonStatus, splitSeasonIds, type Season } from '../../services/catalogStore'
 
 /* ------------------------------------------------------------------ */
-/*  Season countdown — a live D : H : M : S countdown to the end of    */
-/*  the currently-active season. Used by the card previews and the     */
-/*  vcard phone preview. Renders nothing when no assigned season is    */
-/*  active (unless showIdle is set).                                   */
+/*  Season countdown — a live D : H : M : S countdown.                 */
+/*  Active seasons count down to the end date; upcoming seasons count  */
+/*  down to the start date. Ended seasons are ignored. Used by the      */
+/*  card previews, season settings and the vcard phone preview.        */
 /* ------------------------------------------------------------------ */
 
 function diffParts(target: number, now: number) {
@@ -31,43 +31,62 @@ export function SeasonCountdown({ seasonIds, label, color, size = 'sm', showIdle
     return () => window.clearInterval(t)
   }, [])
 
-  const active = activeSeason(splitSeasonIds(seasonIds), new Date(now))
-  if (!active) {
+  const nowDate = new Date(now)
+  const all = loadSeasons()
+  const selected = splitSeasonIds(seasonIds)
+    .map(id => all.find(s => s.id === id))
+    .filter((s): s is Season => Boolean(s))
+
+  /* Prefer a season that is running right now, then the soonest upcoming
+     season. Ended seasons never drive the countdown. */
+  const active = selected.find(s => seasonStatus(s, nowDate) === 'active')
+  const upcoming = selected
+    .filter(s => seasonStatus(s, nowDate) === 'upcoming')
+    .sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime())
+  const chosen = active ?? upcoming[0]
+
+  if (!chosen) {
     if (!showIdle) return null
     return (
-      <div className={`w-full flex items-center justify-center gap-1 ${size === 'xs' ? 'text-[7px]' : 'text-[10px]'} text-gray-400`}>
-        No active season
+      <div className="w-full flex items-center justify-center gap-1 text-xs text-gray-600 dark:text-gray-300">
+        No season selected
       </div>
     )
   }
 
-  const { days, hours, minutes, seconds } = diffParts(new Date(active.endDate).getTime(), now)
+  const status = seasonStatus(chosen, nowDate)
+  const target = status === 'active' ? chosen.endDate : chosen.startDate
+  const { days, hours, minutes, seconds } = diffParts(new Date(target).getTime(), now)
   const cells = [
     { v: days, l: 'd' },
     { v: hours, l: 'h' },
     { v: minutes, l: 'm' },
     { v: seconds, l: 's' },
   ]
-  const accent = color || '#F97316'
+  const accent = color || chosen.color || '#F97316'
+  const displayLabel = label?.trim() || (status === 'active' ? 'Season ends in' : 'Season starts in')
 
   return (
     <div className="w-full">
-      {label && (
-        <p className={`truncate font-semibold ${size === 'xs' ? 'text-[6.5px]' : 'text-[9px]'}`} style={{ color: accent }}>
-          {label}
+      <div className="flex items-center justify-between gap-1">
+        <p className="truncate font-semibold text-xs" style={{ color: accent }}>
+          {displayLabel}
         </p>
-      )}
-      <div className="flex items-center gap-0.5 mt-0.5">
+        <p className="truncate font-semibold opacity-80 text-xs" style={{ color: accent }} title={chosen.name}>
+          {chosen.name}
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-0.5 mt-0.5">
         {cells.map((c, i) => (
           <span key={c.l} className="flex items-center gap-0.5">
             <span
-              className={`rounded-[2px] font-mono font-bold text-white flex items-center justify-center ${size === 'xs' ? 'w-4 h-3.5 text-[7px]' : 'w-6 h-5 text-[10px]'}`}
+              className={`rounded-[2px] font-mono font-bold text-white flex items-center justify-center text-xs ${size === 'xs' ? 'min-w-5 h-4 px-0.5' : 'w-6 h-5'}`}
               style={{ backgroundColor: accent }}
             >
               {String(c.v).padStart(2, '0')}
             </span>
-            <span className={`${size === 'xs' ? 'text-[6px]' : 'text-[8px]'} text-current opacity-60`}>{c.l}</span>
-            {i < cells.length - 1 && <span className="mx-0.5 opacity-40">:</span>}
+            <span className="text-xs text-current opacity-80">{c.l}</span>
+            {i < cells.length - 1 && <span className="mx-0.5 opacity-60">:</span>}
           </span>
         ))}
       </div>
@@ -77,15 +96,15 @@ export function SeasonCountdown({ seasonIds, label, color, size = 'sm', showIdle
 
 /* ------------------------------------------------------------------ */
 /*  Countdown section editor — used by the card and vcard builders.    */
-/*  Lets the admin pick which seasons drive the countdown, plus a      */
-/*  label and accent colour, with a live mini preview.                 */
+/*  Only upcoming seasons can be selected; running and ended seasons   */
+/*  are intentionally unavailable.                                     */
 /* ------------------------------------------------------------------ */
 
 export function CountdownSectionBody({ values, setValue }: {
   values: Record<string, string>
   setValue: (key: string, value: string) => void
 }) {
-  const seasons = loadSeasons()
+  const seasons = loadSeasons().filter(s => seasonStatus(s) === 'upcoming')
   const selected = splitSeasonIds(values.seasonIds)
 
   const toggle = (id: string) => {
@@ -98,10 +117,10 @@ export function CountdownSectionBody({ values, setValue }: {
   return (
     <div className="space-y-3">
       <div>
-        <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1.5">Seasons to count down</label>
+        <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1.5">Upcoming seasons to count down</label>
         {seasons.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-gray-200 dark:border-gray-600 px-3 py-2 text-[10px] text-gray-400">
-            No seasons yet — create one under{' '}
+          <p className="rounded-lg border border-dashed border-gray-200 dark:border-gray-600 px-3 py-2 text-xs text-gray-400">
+            No upcoming seasons yet — create a future season under{' '}
             <span className="font-semibold text-orange-500">Settings → Seasons</span> to enable a countdown.
           </p>
         ) : (
@@ -114,7 +133,7 @@ export function CountdownSectionBody({ values, setValue }: {
                   type="button"
                   onClick={() => toggle(s.id)}
                   title={s.description || `${s.name} · ${new Date(s.startDate).toLocaleDateString()} → ${new Date(s.endDate).toLocaleDateString()}`}
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[10px] font-semibold transition-colors ${on ? 'text-white border-transparent' : 'bg-gray-50 dark:bg-gray-700/50 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-600 hover:border-orange-300'}`}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${on ? 'text-white border-transparent' : 'bg-gray-50 dark:bg-gray-700/50 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-600 hover:border-orange-300'}`}
                   style={on ? { backgroundColor: s.color } : undefined}
                 >
                   <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: on ? '#fff' : s.color }} />
@@ -124,33 +143,27 @@ export function CountdownSectionBody({ values, setValue }: {
             })}
           </div>
         )}
+        <p className="text-xs text-gray-400 mt-1.5">Running and ended seasons can’t be selected. Upcoming seasons count down to their start date.</p>
       </div>
 
       <div>
-        <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">Label (optional)</label>
+        <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Label (optional)</label>
         <input
           type="text"
           value={values.label ?? ''}
           onChange={e => setValue('label', e.target.value)}
-          placeholder="e.g. Season ends in"
+          placeholder="e.g. Season starts in"
           className={inputCls}
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-2.5">
-        <div>
-          <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">Accent colour</label>
-          <input type="color" value={values.color || '#F97316'} onChange={e => setValue('color', e.target.value)} className="w-10 h-10 rounded cursor-pointer border border-gray-200 dark:border-gray-600" />
-        </div>
-      </div>
-
       {selected.length > 0 && (
         <div className="rounded-lg bg-gray-50 dark:bg-gray-700/30 border border-gray-100 dark:border-gray-700 p-3">
-          <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1.5">Live preview</label>
+          <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1.5">Live preview</label>
           <div className="rounded-md bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-700 p-2">
-            <SeasonCountdown seasonIds={values.seasonIds ?? ''} label={values.label || 'Season ends in'} color={values.color || '#F97316'} size="sm" showIdle />
+            <SeasonCountdown seasonIds={values.seasonIds ?? ''} label={values.label || 'Season starts in'} size="sm" showIdle />
           </div>
-          <p className="text-[9px] text-gray-400 mt-1.5">Countdown appears only while one of the selected seasons is active.</p>
+          <p className="text-xs text-gray-400 mt-1.5">The selected season appears on the card until its countdown finishes.</p>
         </div>
       )}
     </div>

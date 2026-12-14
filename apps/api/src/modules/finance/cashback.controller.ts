@@ -1,10 +1,11 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common'
+import { Body, Controller, Delete, ForbiddenException, Get, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common'
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiBody,
   ApiCreatedResponse,
   ApiExtraModels,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -13,6 +14,8 @@ import {
   getSchemaPath,
 } from '@nestjs/swagger'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
+import { RolesGuard } from '../roles/guards/roles.guard'
+import { Roles } from '../roles/decorators/roles.decorator'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { UserResponseDto } from '../../lib/utils/dto/user-response.dto'
 import { ApiResponse } from '../../lib/utils/api-response'
@@ -24,7 +27,7 @@ import { CreateCashbackTransactionDto } from './dto/create-cashback-transaction.
 
 @ApiTags('finance')
 @ApiExtraModels(ApiResponse, CashbackAccountResponseDto, CashbackRuleResponseDto, CashbackTransactionResponseDto)
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller()
 export class CashbackController {
   constructor(private readonly cashbackService: CashbackService) {}
@@ -32,8 +35,9 @@ export class CashbackController {
   // --- Rules (platform-wide) ---
 
   @Post('cashback/rules')
+  @Roles('ADMIN')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Create a cashback rule', description: 'Creates a platform-wide cashback rule. Any authenticated user can manage rules.' })
+  @ApiOperation({ summary: 'Create a cashback rule (Admin only)', description: 'Creates a platform-wide cashback rule. Restricted to ADMIN.' })
   @ApiBody({ type: CreateCashbackRuleDto, examples: { default: { summary: '5% rule', value: { percentage: 5, minimum_amount: 10, maximum_amount: 50, starts_at: '2026-08-19T00:00:00.000Z', ends_at: '2027-08-19T00:00:00.000Z' } } } })
   @ApiCreatedResponse({
     description: 'Cashback rule created',
@@ -90,8 +94,9 @@ export class CashbackController {
   }
 
   @Patch('cashback/rules/:id')
+  @Roles('ADMIN')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Update a cashback rule', description: 'Updates a platform-wide cashback rule. Any authenticated user can manage rules.' })
+  @ApiOperation({ summary: 'Update a cashback rule (Admin only)', description: 'Updates a platform-wide cashback rule. Restricted to ADMIN.' })
   @ApiBody({ type: UpdateCashbackRuleDto, examples: { default: { summary: 'Raise percentage', value: { percentage: 7 } } } })
   @ApiOkResponse({
     description: 'Cashback rule updated',
@@ -110,8 +115,9 @@ export class CashbackController {
   }
 
   @Delete('cashback/rules/:id')
+  @Roles('ADMIN')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Delete a cashback rule', description: 'Deletes a cashback rule. Any authenticated user can manage rules.' })
+  @ApiOperation({ summary: 'Delete a cashback rule (Admin only)', description: 'Deletes a cashback rule. Restricted to ADMIN.' })
   @ApiOkResponse({
     description: 'Cashback rule deleted',
     schema: {
@@ -188,8 +194,8 @@ export class CashbackController {
 
   @Post('cashback/transactions')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Create a cashback transaction', description: 'Records an EARN/REDEEM/ADJUST cashback transaction. Each writes a ledger row and updates the balance atomically. Transactions that would drive the balance below zero are rejected. Per-user scoped.' })
-  @ApiBody({ type: CreateCashbackTransactionDto, examples: { default: { summary: 'Earn cashback', value: { type: 'EARN', amount: 5, description: 'Cashback from purchase' } } } })
+  @ApiOperation({ summary: 'Create a cashback transaction', description: 'Records a cashback transaction. EARN/ADJUST require ADMIN; authenticated users may REDEEM their own balance.' })
+  @ApiBody({ type: CreateCashbackTransactionDto, examples: { default: { summary: 'Redeem cashback', value: { type: 'REDEEM', amount: 5, description: 'Cashback redemption' } } } })
   @ApiCreatedResponse({
     description: 'Cashback transaction recorded',
     schema: {
@@ -200,9 +206,14 @@ export class CashbackController {
     },
   })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
+  @ApiForbiddenResponse({ description: 'Only administrators can credit or adjust cashback' })
   @ApiNotFoundResponse({ description: 'Cashback account not found' })
   @ApiBadRequestResponse({ description: 'Invalid input, inactive account, or insufficient balance' })
-  async createTransaction(@CurrentUser() user: UserResponseDto, @Body() body: CreateCashbackTransactionDto) {
+  async createTransaction(@CurrentUser() user: UserResponseDto & { roles?: string[] }, @Body() body: CreateCashbackTransactionDto) {
+    const isAdmin = Array.isArray(user.roles) && user.roles.some((r) => String(r).toUpperCase() === 'ADMIN')
+    if ((body.type === 'EARN' || body.type === 'ADJUST') && !isAdmin) {
+      throw new ForbiddenException('Only administrators can credit or adjust cashback')
+    }
     return this.cashbackService.createTransaction(user.id, body)
   }
 

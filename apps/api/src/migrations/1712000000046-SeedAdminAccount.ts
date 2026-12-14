@@ -20,13 +20,7 @@ export class SeedAdminAccount1712000000046 implements MigrationInterface {
          "status", "is_verified", "email_verified_at", "language", "theme_mode"
        )
        VALUES ($1, $2, 'Central Hub', 'Administrator', 'active', true, now(), 'en', 'light')
-       ON CONFLICT ("email") DO UPDATE SET
-         "password_hash" = EXCLUDED."password_hash",
-         "first_name" = EXCLUDED."first_name",
-         "last_name" = EXCLUDED."last_name",
-         "status" = 'active',
-         "is_verified" = true,
-         "email_verified_at" = COALESCE("users"."email_verified_at", now())`,
+       ON CONFLICT ("email") DO NOTHING`,
       [this.adminEmail, this.adminPasswordHash],
     )
 

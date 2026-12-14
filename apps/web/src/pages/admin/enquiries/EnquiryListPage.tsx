@@ -66,6 +66,13 @@ export default function EnquiryListPage() {
                       <div>
                         <p className="font-medium text-gray-900 dark:text-white">{e.name}</p>
                         <p className="text-xs text-gray-400">{e.email}</p>
+                        <button
+                          type="button"
+                          onClick={(ev) => { ev.stopPropagation(); setSelected(e) }}
+                          className="mt-1 text-xs font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400"
+                        >
+                          View enquiry
+                        </button>
                       </div>
                       <div className="flex items-center gap-3">
                         <span className="text-xs text-gray-400">{new Date(e.created_at).toLocaleDateString()}</span>

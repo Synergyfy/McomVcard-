@@ -1,10 +1,11 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common'
+import { Body, Controller, ForbiddenException, Get, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common'
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiBody,
   ApiCreatedResponse,
   ApiExtraModels,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -13,6 +14,8 @@ import {
   getSchemaPath,
 } from '@nestjs/swagger'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
+import { CapabilityGuard } from '../capabilities/capability.guard'
+import { RequireCapability } from '../capabilities/require-capability.decorator'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { UserResponseDto } from '../../lib/utils/dto/user-response.dto'
 import { ApiResponse } from '../../lib/utils/api-response'
@@ -22,7 +25,8 @@ import { CreateRewardTransactionDto } from './dto/create-reward-transaction.dto'
 
 @ApiTags('finance')
 @ApiExtraModels(ApiResponse, RewardBalanceResponseDto, RewardTransactionResponseDto)
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, CapabilityGuard)
+@RequireCapability('rewards')
 @Controller()
 export class RewardsController {
   constructor(private readonly rewardsService: RewardsService) {}
@@ -86,8 +90,8 @@ export class RewardsController {
 
   @Post('rewards/transactions')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Create a reward transaction', description: 'Records an EARN/REDEEM/EXPIRE/ADJUST reward transaction. Each writes a ledger row and updates the balance atomically. Transactions that would drive the balance below zero are rejected. Per-user scoped.' })
-  @ApiBody({ type: CreateRewardTransactionDto, examples: { default: { summary: 'Earn points', value: { type: 'EARN', amount: 100, description: 'Points from purchase' } } } })
+  @ApiOperation({ summary: 'Create a reward transaction', description: 'Records a reward transaction. EARN/ADJUST require ADMIN; authenticated users may REDEEM or EXPIRE their own points.' })
+  @ApiBody({ type: CreateRewardTransactionDto, examples: { default: { summary: 'Redeem points', value: { type: 'REDEEM', amount: 100, description: 'Points redemption' } } } })
   @ApiCreatedResponse({
     description: 'Reward transaction recorded',
     schema: {
@@ -98,9 +102,14 @@ export class RewardsController {
     },
   })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
+  @ApiForbiddenResponse({ description: 'Only administrators can issue or adjust reward points' })
   @ApiNotFoundResponse({ description: 'Reward balance not found' })
   @ApiBadRequestResponse({ description: 'Invalid input, inactive balance, or insufficient balance' })
-  async createTransaction(@CurrentUser() user: UserResponseDto, @Body() body: CreateRewardTransactionDto) {
+  async createTransaction(@CurrentUser() user: UserResponseDto & { roles?: string[] }, @Body() body: CreateRewardTransactionDto) {
+    const isAdmin = Array.isArray(user.roles) && user.roles.some((r) => String(r).toUpperCase() === 'ADMIN')
+    if ((body.type === 'EARN' || body.type === 'ADJUST') && !isAdmin) {
+      throw new ForbiddenException('Only administrators can issue or adjust reward points')
+    }
     return this.rewardsService.createTransaction(user.id, body)
   }
 

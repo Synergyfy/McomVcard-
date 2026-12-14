@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
+import toast from 'react-hot-toast'
 import { familyService } from '../../services/familyCards'
 import { consumerService } from '../../services/consumer'
 import type { FamilyCardMember } from '../../services/familyCards'
+import type { ECardItem } from '../../types'
 import FamilyCardPreview from '../../components/consumer/family/FamilyCardPreview'
 import ShareFamilyCardSheet from '../../components/consumer/family/ShareFamilyCardSheet'
 import TransferMoneySheet from '../../components/consumer/family/TransferMoneySheet'
@@ -15,6 +17,7 @@ import AvatarPickerSheet from '../../components/consumer/family/AvatarPickerShee
 import WishListSection from '../../components/consumer/family/WishListSection'
 import CardProtectionPanel from '../../components/consumer/settings/CardProtectionPanel'
 import ErrorState from '../../components/common/ErrorState'
+import BottomSheet from '../../components/business/primitives/BottomSheet'
 
 function formatDate(value: string): string {
     if (!value) return '—'
@@ -36,14 +39,25 @@ export default function ConsumerFamilyMemberPage() {
     const [suspendOpen, setSuspendOpen] = useState(false)
     const [removeOpen, setRemoveOpen] = useState(false)
     const [avatarOpen, setAvatarOpen] = useState(false)
+    const [lockModalOpen, setLockModalOpen] = useState(false)
+    const [unlockModalOpen, setUnlockModalOpen] = useState(false)
+    const [unlockReason, setUnlockReason] = useState('')
+    const [lockBusy, setLockBusy] = useState(false)
+    const [myECards, setMyECards] = useState<ECardItem[]>([])
+    const [ecardBusyId, setEcardBusyId] = useState<string | null>(null)
 
     const memberId = String(id || '')
 
     const loadMember = () => {
         setLoading(true)
         setError(false)
-        Promise.all([familyService.getMember(memberId), consumerService.getProfile()])
-            .then(([m, profile]) => {
+        Promise.all([
+            familyService.getMember(memberId),
+            consumerService.getProfile(),
+            consumerService.getMyECards().catch(() => []),
+        ])
+            .then(([m, profile, ecards]) => {
+                setMyECards(ecards)
                 if (!m) {
                     setMember(null)
                     return
@@ -89,6 +103,73 @@ export default function ConsumerFamilyMemberPage() {
 
     const handleUpdated = (m: FamilyCardMember) => setMember(m)
     const handleRemoved = () => navigate('/c/family')
+
+    const handleConfirmLock = async () => {
+        if (!member || lockBusy) return
+        setLockBusy(true)
+        try {
+            const locked = await familyService.lockSubcard(member.id)
+            if (locked) setMember({ ...member, ...locked, isLocked: true })
+            else setMember({ ...member, isLocked: true })
+            setLockModalOpen(false)
+            toast.success('Allocation confirmed and locked')
+        } catch (err: any) {
+            toast.error(err?.response?.data?.message || 'Could not lock allocation')
+        } finally {
+            setLockBusy(false)
+        }
+    }
+
+    const handleRequestUnlock = async () => {
+        if (!member || !unlockReason.trim() || lockBusy) return
+        setLockBusy(true)
+        try {
+            const updated = await familyService.requestSubcardUnlock(member.id, unlockReason.trim())
+            if (updated) setMember({ ...member, ...updated })
+            else setMember({ ...member, unlockStatus: 'requested', unlockReason: unlockReason.trim() })
+            setUnlockModalOpen(false)
+            setUnlockReason('')
+            toast.success('Admin unlock request submitted')
+        } catch (err: any) {
+            toast.error(err?.response?.data?.message || 'Could not submit unlock request')
+        } finally {
+            setLockBusy(false)
+        }
+    }
+
+    const handleAttachECard = async (ecardId: string) => {
+        if (!member) return
+        setEcardBusyId(ecardId)
+        try {
+            await familyService.attachECard(ecardId, member.id)
+            toast.success('eCard attached to subcard')
+            loadMember()
+        } catch (err: any) {
+            toast.error(err?.response?.data?.message || 'Could not attach eCard')
+        } finally {
+            setEcardBusyId(null)
+        }
+    }
+
+    const handleDetachECard = async (ecardId: string) => {
+        setEcardBusyId(ecardId)
+        try {
+            await familyService.detachECard(ecardId)
+            toast.success('eCard detached from subcard')
+            loadMember()
+        } catch (err: any) {
+            toast.error(err?.response?.data?.message || 'Could not detach eCard')
+        } finally {
+            setEcardBusyId(null)
+        }
+    }
+
+    const eligibleUnattachedECards = myECards.filter((e) => {
+        if (e.assigned_child_card_id) return false
+        const status = String(e.status || '').toLowerCase()
+        if (status !== 'available' && status !== 'active' && status !== 'partially_redeemed' && status !== 'assigned') return false
+        return member.relationshipType === 'FRIEND' ? e.allow_friend_subcard : e.allow_family_subcard
+    })
 
     const scrollToWishlist = () => {
         document.getElementById('wishlist')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -199,19 +280,124 @@ export default function ConsumerFamilyMemberPage() {
                     </button>
                 )}
                 <div className="grid grid-cols-3 gap-2.5">
-                    {actions.map((action) => (
-                        <button
-                            key={action.key}
-                            onClick={action.onClick}
-                            className={`flex flex-col items-center gap-2 py-3.5 rounded-2xl min-h-[76px] transition-colors ${action.color}`}
-                        >
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={action.icon} />
-                            </svg>
-                            <span className="text-[11px] font-semibold">{action.label}</span>
-                        </button>
-                    ))}
+                    {actions.map((action) => {
+                        const isBlocked = member.isLocked && (action.key === 'edit' || action.key === 'rename' || action.key === 'remove')
+                        return (
+                            <button
+                                key={action.key}
+                                disabled={isBlocked}
+                                title={isBlocked ? 'Locked subcards require Admin unlock before editing or removing' : action.label}
+                                onClick={() => !isBlocked && action.onClick()}
+                                className={`flex flex-col items-center gap-2 py-3.5 rounded-2xl min-h-[76px] transition-colors ${
+                                    isBlocked ? 'opacity-40 cursor-not-allowed bg-gray-100 dark:bg-gray-800 text-gray-400' : action.color
+                                }`}
+                            >
+                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={action.icon} />
+                                </svg>
+                                <span className="text-xs font-semibold">{action.label}</span>
+                            </button>
+                        )
+                    })}
                 </div>
+            </section>
+
+            {/* Allocation Locking & Controlled Admin Unlock */}
+            <section className="bg-white dark:bg-gray-900 rounded-3xl border border-gray-100 dark:border-gray-800 shadow-sm p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                    <div>
+                        <h2 className="text-base font-bold text-gray-900 dark:text-white">Allocation Lock &amp; Category Rules</h2>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                            {member.relationshipType === 'FRIEND'
+                                ? 'FRIEND subcard: receives gift eCards & offers only; cash wallet sharing disabled by default.'
+                                : 'FAMILY subcard: shares your membership wallet allocation and eligible eCards.'}
+                        </p>
+                    </div>
+                    <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase ${
+                        member.isLocked
+                            ? 'bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200'
+                            : 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'
+                    }`}>
+                        {member.isLocked ? 'Locked' : 'Unlocked'}
+                    </span>
+                </div>
+
+                {member.unlockStatus !== 'none' && (
+                    <div className="rounded-2xl bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/30 p-3 text-xs text-blue-800 dark:text-blue-200">
+                        <span className="font-bold">Unlock request status:</span> <span className="capitalize">{member.unlockStatus}</span>
+                        {member.unlockReason && <span className="block mt-1 text-blue-700 dark:text-blue-300">Reason: {member.unlockReason}</span>}
+                    </div>
+                )}
+
+                {!member.isLocked ? (
+                    <button
+                        type="button"
+                        onClick={() => setLockModalOpen(true)}
+                        className="w-full py-3 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold transition-colors"
+                    >
+                        Confirm &amp; Lock Allocation
+                    </button>
+                ) : (
+                    <button
+                        type="button"
+                        disabled={member.unlockStatus === 'requested'}
+                        onClick={() => setUnlockModalOpen(true)}
+                        className="w-full py-3 rounded-2xl border border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-200 text-sm font-bold hover:bg-amber-50 dark:hover:bg-amber-500/10 disabled:opacity-50 transition-colors"
+                    >
+                        {member.unlockStatus === 'requested' ? 'Admin Unlock Request Pending' : 'Request Admin Unlock / Reassignment'}
+                    </button>
+                )}
+            </section>
+
+            {/* Attached & Eligible eCards */}
+            <section className="bg-white dark:bg-gray-900 rounded-3xl border border-gray-100 dark:border-gray-800 shadow-sm p-5 space-y-3">
+                <h2 className="text-base font-bold text-gray-900 dark:text-white">Attached eCards</h2>
+                {member.attachedECards.length === 0 ? (
+                    <p className="text-xs text-gray-500 dark:text-gray-400">No eCards attached to this subcard yet.</p>
+                ) : (
+                    <div className="space-y-2">
+                        {member.attachedECards.map((ec) => (
+                            <div key={ec.id} className="flex items-center justify-between gap-3 rounded-2xl bg-gray-50 dark:bg-gray-800/60 p-3">
+                                <div className="min-w-0">
+                                    <p className="text-sm font-bold text-gray-900 dark:text-white truncate">{ec.title}</p>
+                                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                                        {ec.code} · £{Number(ec.remainingBalance ?? ec.faceValue).toFixed(2)} remaining
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    disabled={ecardBusyId === ec.id}
+                                    onClick={() => handleDetachECard(ec.id)}
+                                    className="px-3 py-1.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-700 dark:text-gray-200"
+                                >
+                                    Detach
+                                </button>
+                            </div>
+                        ))}
+                    </div>
+                )}
+
+                {eligibleUnattachedECards.length > 0 && (
+                    <div className="pt-2 border-t border-gray-100 dark:border-gray-800 space-y-2">
+                        <p className="text-xs font-bold text-gray-600 dark:text-gray-300">Attach an eligible eCard</p>
+                        {eligibleUnattachedECards.map((ec) => (
+                            <div key={ec.id} className="flex items-center justify-between gap-3 rounded-2xl border border-gray-100 dark:border-gray-800 p-3">
+                                <div className="min-w-0">
+                                    <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">{ec.title}</p>
+                                    <p className="text-xs text-gray-500 dark:text-gray-400">£{Number(ec.remaining_balance ?? ec.value).toFixed(2)} · {ec.code}</p>
+                                </div>
+                                <button
+                                    type="button"
+                                    disabled={ecardBusyId === ec.id}
+                                    onClick={() => handleAttachECard(ec.id)}
+                                    className="px-3 py-1.5 rounded-xl bg-accent-500 text-white text-xs font-bold hover:bg-accent-600"
+                                >
+                                    Attach
+                                </button>
+                            </div>
+                        ))}
+                    </div>
+                )}
             </section>
 
             {/* Card Protection */}
@@ -220,6 +406,7 @@ export default function ConsumerFamilyMemberPage() {
                     cardId={member.cardId}
                     title={`Protect ${member.name}'s Card`}
                     description={`Require a passcode to open ${member.name}'s shared card`}
+                    sectionKeys={['wallet', 'rewards', 'redeem']}
                 />
             </section>
 
@@ -257,6 +444,64 @@ export default function ConsumerFamilyMemberPage() {
             <SuspendSheet open={suspendOpen} onClose={() => setSuspendOpen(false)} member={member} onToggled={handleUpdated} />
             <RemoveSheet open={removeOpen} onClose={() => setRemoveOpen(false)} member={member} onRemoved={handleRemoved} />
             <AvatarPickerSheet open={avatarOpen} onClose={() => setAvatarOpen(false)} member={member} onUpdated={handleUpdated} />
+
+            <BottomSheet open={lockModalOpen} onClose={() => setLockModalOpen(false)} title="Confirm & Lock Allocation">
+                <div className="space-y-4">
+                    <div className="rounded-2xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 p-4 text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
+                        <p className="font-bold mb-1">Irreversible Category Lock Warning</p>
+                        Once locked, this <span className="font-bold">{member.relationshipType}</span> subcard category, wallet allocation, and removal cannot be changed without submitting an Admin Unlock / Reassignment request.
+                    </div>
+                    <div className="flex gap-3">
+                        <button
+                            type="button"
+                            onClick={() => setLockModalOpen(false)}
+                            className="flex-1 py-3 rounded-2xl border border-gray-200 dark:border-gray-700 text-sm font-semibold text-gray-700 dark:text-gray-200"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="button"
+                            disabled={lockBusy}
+                            onClick={handleConfirmLock}
+                            className="flex-1 py-3 rounded-2xl bg-amber-600 text-white text-sm font-bold hover:bg-amber-700 disabled:opacity-50"
+                        >
+                            {lockBusy ? 'Locking…' : 'Confirm & Lock'}
+                        </button>
+                    </div>
+                </div>
+            </BottomSheet>
+
+            <BottomSheet open={unlockModalOpen} onClose={() => setUnlockModalOpen(false)} title="Request Admin Unlock / Reassignment">
+                <div className="space-y-4">
+                    <p className="text-xs text-gray-600 dark:text-gray-300">
+                        Explain why you need an Admin to unlock or reassign {member.name}&apos;s locked {member.relationshipType} subcard.
+                    </p>
+                    <textarea
+                        rows={3}
+                        value={unlockReason}
+                        onChange={(e) => setUnlockReason(e.target.value)}
+                        placeholder="e.g. Need to reassign subcard slot or update relationship category"
+                        className="w-full rounded-2xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 p-3 text-sm text-gray-900 dark:text-white"
+                    />
+                    <div className="flex gap-3">
+                        <button
+                            type="button"
+                            onClick={() => setUnlockModalOpen(false)}
+                            className="flex-1 py-3 rounded-2xl border border-gray-200 dark:border-gray-700 text-sm font-semibold text-gray-700 dark:text-gray-200"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="button"
+                            disabled={lockBusy || !unlockReason.trim()}
+                            onClick={handleRequestUnlock}
+                            className="flex-1 py-3 rounded-2xl bg-accent-500 text-white text-sm font-bold hover:bg-accent-600 disabled:opacity-50"
+                        >
+                            {lockBusy ? 'Submitting…' : 'Submit Request'}
+                        </button>
+                    </div>
+                </div>
+            </BottomSheet>
         </div>
     )
 }

@@ -27,7 +27,7 @@ function Toggle({ on, onClick, disabled }: { on: boolean; onClick: () => void; d
 
 function LockTag({ className = '' }: { className?: string }) {
   return (
-    <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[8px] font-semibold bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 ${className}`}>
+    <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-xs font-semibold bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 ${className}`}>
       <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
       Admin-managed
     </span>
@@ -36,7 +36,7 @@ function LockTag({ className = '' }: { className?: string }) {
 
 function EditableTag() {
   return (
-    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[8px] font-semibold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600">
+    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-xs font-semibold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600">
       <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
       Editable
     </span>
@@ -68,7 +68,7 @@ function ImageUploadField({ label, value, onChange, placeholder, disabled }: {
 
   return (
     <div>
-      <label className="flex items-center text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">{label}<InfoTooltip text="Choose an image URL or upload a file. Uploaded images are stored with this card." /></label>
+      <label className="flex items-center text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{label}<InfoTooltip text="Choose an image URL or upload a file. Uploaded images are stored with this card." /></label>
       {disabled ? (
         <div className="flex items-center gap-2">
           <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0 border border-dashed border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 flex items-center justify-center">
@@ -78,13 +78,13 @@ function ImageUploadField({ label, value, onChange, placeholder, disabled }: {
               <svg className="w-4 h-4 text-gray-300 dark:text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
             )}
           </div>
-          <p className="text-[9px] text-gray-400">Managed by Admin</p>
+          <p className="text-xs text-gray-400">Managed by Admin</p>
         </div>
       ) : (
         <div className="flex items-center gap-2">
           <input type="text" value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} className={`${cls} flex-1 min-w-0`} />
           <button type="button" onClick={() => fileRef.current?.click()} title="Upload from file manager"
-            className="shrink-0 px-2.5 py-2 rounded-lg bg-orange-500 text-white text-[10px] font-semibold flex items-center gap-1 hover:bg-orange-600 transition-colors">
+            className="shrink-0 px-2.5 py-2 rounded-lg bg-orange-500 text-white text-xs font-semibold flex items-center gap-1 hover:bg-orange-600 transition-colors">
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
             Upload
           </button>
@@ -99,7 +99,7 @@ function ImageUploadField({ label, value, onChange, placeholder, disabled }: {
           </button>
         </div>
       )}
-      {!disabled && <p className="text-[8px] text-gray-400 mt-1">Click Upload or the thumbnail to pick from file manager — or paste an image link</p>}
+      {!disabled && <p className="text-xs text-gray-400 mt-1">Click Upload or the thumbnail to pick from file manager — or paste an image link</p>}
     </div>
   )
 }
@@ -109,7 +109,7 @@ const inputCls = 'w-full border border-gray-200 dark:border-gray-600 rounded-lg 
 function LockedValue({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <label className="flex items-center justify-between text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">
+      <label className="flex items-center justify-between text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
         <span>{label}</span>
         <LockTag />
       </label>
@@ -139,7 +139,7 @@ function FieldEditor({ field, value, onChange }: {
   if (field.type === 'select') {
     return (
       <div>
-        <label className="flex items-center text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">{field.label}<InfoTooltip text={field.placeholder ? `e.g. ${field.placeholder}` : "This value appears in the selected card section."} /></label>
+        <label className="flex items-center text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{field.label}<InfoTooltip text={field.placeholder ? `e.g. ${field.placeholder}` : "This value appears in the selected card section."} /></label>
         <select value={value} onChange={e => onChange(e.target.value)} className={inputCls}>
           {field.options?.map(o => <option key={o}>{o}</option>)}
         </select>
@@ -150,7 +150,7 @@ function FieldEditor({ field, value, onChange }: {
   if (field.type === 'toggle') {
     return (
       <div className="flex items-center justify-between bg-gray-50 dark:bg-gray-700/40 border border-gray-100 dark:border-gray-700 rounded-lg px-3 py-2">
-        <span className="text-[10px] font-medium text-gray-500 dark:text-gray-400">{field.label}</span>
+        <span className="text-xs font-medium text-gray-500 dark:text-gray-400">{field.label}</span>
         <Toggle on={value === 'true'} onClick={() => onChange(value === 'true' ? '' : 'true')} />
       </div>
     )
@@ -158,7 +158,7 @@ function FieldEditor({ field, value, onChange }: {
 
   return (
     <div>
-      <label className="flex items-center text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">{field.label}<InfoTooltip text={field.placeholder ? `e.g. ${field.placeholder}` : "This value appears in the selected card section."} /></label>
+      <label className="flex items-center text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{field.label}<InfoTooltip text={field.placeholder ? `e.g. ${field.placeholder}` : "This value appears in the selected card section."} /></label>
       {field.type === 'textarea' ? (
         <textarea rows={2} value={value} onChange={e => onChange(e.target.value)} placeholder={field.placeholder} className={`${inputCls} resize-none`} />
       ) : (
@@ -196,19 +196,19 @@ function ListItemEditor({ field, item, onUpdate }: {
               <ImageUploadField label={ifd.label} value={val} onChange={v => onUpdate(ifd.key, v)} placeholder={ifd.placeholder} />
             ) : ifd.type === 'toggle' ? (
               <div className="flex items-center justify-between bg-gray-50 dark:bg-gray-700/40 border border-gray-100 dark:border-gray-700 rounded-lg px-3 py-2">
-                <span className="text-[10px] font-medium text-gray-500 dark:text-gray-400">{ifd.label}</span>
+                <span className="text-xs font-medium text-gray-500 dark:text-gray-400">{ifd.label}</span>
                 <Toggle on={val === 'true'} onClick={() => onUpdate(ifd.key, val === 'true' ? '' : 'true')} />
               </div>
             ) : ifd.type === 'select' ? (
               <div>
-                <label className="flex items-center text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">{ifd.label}<InfoTooltip text={ifd.placeholder ? `e.g. ${ifd.placeholder}` : "This value appears inside the list item."} /></label>
+                <label className="flex items-center text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{ifd.label}<InfoTooltip text={ifd.placeholder ? `e.g. ${ifd.placeholder}` : "This value appears inside the list item."} /></label>
                 <select value={val} onChange={e => onUpdate(ifd.key, e.target.value)} className={inputCls}>
                   {ifd.options?.map(o => <option key={o}>{o}</option>)}
                 </select>
               </div>
             ) : (
               <div>
-                <label className="flex items-center text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">{ifd.label}<InfoTooltip text={ifd.placeholder ? `e.g. ${ifd.placeholder}` : "This value appears inside the list item."} /></label>
+                <label className="flex items-center text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{ifd.label}<InfoTooltip text={ifd.placeholder ? `e.g. ${ifd.placeholder}` : "This value appears inside the list item."} /></label>
                 {ifd.type === 'textarea' ? (
                   <textarea rows={2} value={val} onChange={e => onUpdate(ifd.key, e.target.value)} placeholder={ifd.placeholder} className={`${inputCls} resize-none`} />
                 ) : (
@@ -263,7 +263,7 @@ function SectionCard({ section, expanded, onToggle, onField, onList, onListAdd, 
       {expanded && (
         <div className="border-t border-gray-100 dark:border-gray-700 px-3 py-3 space-y-3">
           {locked && (
-            <p className="text-[9px] text-gray-400 flex items-center gap-1.5 bg-gray-50 dark:bg-gray-700/40 rounded-lg px-2.5 py-2">
+            <p className="text-xs text-gray-400 flex items-center gap-1.5 bg-gray-50 dark:bg-gray-700/40 rounded-lg px-2.5 py-2">
               <svg className="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
               This section is fixed by your Admin template. You can view it but not change it.
             </p>
@@ -276,12 +276,12 @@ function SectionCard({ section, expanded, onToggle, onField, onList, onListAdd, 
               return (
                 <div key={field.key}>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-[10px] font-medium text-gray-500 dark:text-gray-400">{field.label}</label>
+                    <label className="text-xs font-medium text-gray-500 dark:text-gray-400">{field.label}</label>
                     {fieldLocked ? (
                       <LockTag />
                     ) : (
                       <button onClick={() => onListAdd(field.key)}
-                        className="text-[9px] font-semibold px-2 py-1 rounded-md bg-orange-50 dark:bg-orange-500/10 text-orange-600 hover:bg-orange-100 flex items-center gap-1">
+                        className="text-xs font-semibold px-2 py-1 rounded-md bg-orange-50 dark:bg-orange-500/10 text-orange-600 hover:bg-orange-100 flex items-center gap-1">
                         <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
                         Add {field.itemLabel ?? 'item'}
                       </button>
@@ -291,7 +291,7 @@ function SectionCard({ section, expanded, onToggle, onField, onList, onListAdd, 
                     {items.map((item, itemIndex) => (
                       <div key={itemIndex} className="border border-gray-100 dark:border-gray-700 rounded-lg p-2.5">
                         <div className="flex items-center justify-between mb-2">
-                          <span className="text-[9px] font-semibold text-gray-400 uppercase tracking-wide">{field.itemLabel ?? 'Item'} {itemIndex + 1}</span>
+                          <span className="text-xs font-semibold text-gray-400 uppercase tracking-wide">{field.itemLabel ?? 'Item'} {itemIndex + 1}</span>
                           {!fieldLocked && (
                             <div className="flex items-center gap-1">
                               <button onClick={() => onListMove(field.key, itemIndex, -1)} disabled={itemIndex === 0}
@@ -313,12 +313,12 @@ function SectionCard({ section, expanded, onToggle, onField, onList, onListAdd, 
                       </div>
                     ))}
                     {items.length === 0 && !fieldLocked && (
-                      <button onClick={() => onListAdd(field.key)} className="w-full border border-dashed border-gray-200 dark:border-gray-600 rounded-lg py-2 text-[10px] text-gray-400 hover:text-orange-500 hover:border-orange-300">
+                      <button onClick={() => onListAdd(field.key)} className="w-full border border-dashed border-gray-200 dark:border-gray-600 rounded-lg py-2 text-xs text-gray-400 hover:text-orange-500 hover:border-orange-300">
                         + Add {field.itemLabel ?? 'item'}
                       </button>
                     )}
                     {items.length === 0 && fieldLocked && (
-                      <p className="text-[9px] text-gray-400">No items set by Admin yet.</p>
+                      <p className="text-xs text-gray-400">No items set by Admin yet.</p>
                     )}
                   </div>
                 </div>
@@ -344,9 +344,18 @@ function BizCardFlipPreview({ sections }: { sections: BizCardSectionState[] }) {
   return (
     <div style={{ perspective: '1200px' }}>
       <div
-        className="relative w-[340px] max-w-full aspect-[85/55] cursor-pointer transition-transform duration-700 select-none mx-auto"
+        role="button"
+        tabIndex={0}
+        aria-label={flipped ? 'Show front of card' : 'Flip card to back'}
+        className="relative w-[340px] max-w-full aspect-[85/55] cursor-pointer transition-transform duration-700 select-none mx-auto focus:outline-none focus:ring-2 focus:ring-orange-500"
         style={{ transformStyle: 'preserve-3d', transform: flipped ? 'rotateY(180deg)' : 'rotateY(0deg)' }}
         onClick={() => setFlipped(!flipped)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            setFlipped(!flipped)
+          }
+        }}
         title="Click to flip"
       >
         <div className="absolute inset-0 rounded-[10px] overflow-hidden shadow-lg" style={{ backfaceVisibility: 'hidden' }}>
@@ -356,7 +365,7 @@ function BizCardFlipPreview({ sections }: { sections: BizCardSectionState[] }) {
           <LayoutFaceContent face="back" sections={faces.back} />
         </div>
       </div>
-      <p className="text-center text-[10px] font-medium text-gray-500 dark:text-gray-300 mt-2">
+      <p className="text-center text-xs font-medium text-gray-500 dark:text-gray-300 mt-2">
         {flipped ? 'Back' : 'Front'} · click the card to flip · 85 × 55 mm
       </p>
     </div>
@@ -371,25 +380,26 @@ type CardFace = 'front' | 'back'
 
 /* API sections → editor state, merged with the client-side section schema */
 function apiToEditorSections(apiSections: VCardSection[]): BizCardSectionState[] {
-  return BIZ_CARD_SECTIONS.map(def => {
-    const apiSec = apiSections.find(a => a.schema_id === def.id)
-    const raw = (apiSec?.content ?? {}) as Record<string, unknown>
+  return apiSections.map(apiSec => {
+    const def = BIZ_CARD_SECTIONS.find(candidate => candidate.id === apiSec.schema_id)
+    const raw = (apiSec.content ?? {}) as Record<string, unknown>
     const values = (((raw.values ?? raw) as Record<string, string>) || {})
     const items = (((raw.items ?? {}) as Record<string, Record<string, string>[]>) || {})
-    def.fields.forEach(f => {
+    def?.fields.forEach(f => {
       if (f.type === 'list' && f.itemFields && !items[f.key]) items[f.key] = []
     })
     return {
-      uid: `${def.face}-${def.id}`,
-      face: def.face,
-      schemaId: def.id,
-      name: apiSec?.name ?? def.name,
-      enabled: apiSec?.enabled ?? true,
+      uid: apiSec.id,
+      face: (apiSec.face as 'front' | 'back' | undefined) ?? (raw.face as 'front' | 'back' | undefined) ?? def?.face ?? 'front',
+      schemaId: apiSec.schema_id,
+      name: apiSec.name ?? def?.name ?? apiSec.schema_id,
+      enabled: apiSec.enabled !== false,
       values,
       items,
-      blocks: [],
-      locked: apiSec?.locked ?? def.locked,
+      blocks: (Array.isArray(raw.blocks) ? raw.blocks : []) as BizCardSectionState['blocks'],
+      locked: apiSec.locked ?? def?.locked ?? false,
       blocksAllowed: false,
+      fontSize: typeof raw.fontSize === 'number' ? raw.fontSize : undefined,
     }
   })
 }
@@ -492,11 +502,12 @@ export default function CardContentEditorPage() {
     try {
       const result = await businessService.upsertVCardSections(id, sections.map((s, i) => ({
         schema_id: s.schemaId,
+        face: s.face,
         name: s.name,
         locked: s.locked,
         enabled: s.enabled,
         sort_order: i,
-        content: { values: s.values, items: s.items },
+        content: { values: s.values, items: s.items, face: s.face },
       })))
       return result.length > 0
     } finally {
@@ -511,13 +522,20 @@ export default function CardContentEditorPage() {
   }
 
   const handlePublish = async () => {
+    if (!id) return
     const ok = await persistSections()
-    if (ok) {
-      toast.success('Card published — new version created')
-      navigate(`/b/cards/${id}`)
-    } else {
+    if (!ok) {
       toast.error('Could not publish card content')
+      return
     }
+    const updated = await businessService.updateCard(id, { status: 'active' })
+    if (!updated) {
+      toast.error('Card content saved, but could not publish card')
+      return
+    }
+    setCard(updated)
+    toast.success('Card published — new version created')
+    navigate(`/b/cards/${id}`)
   }
 
   const handleReset = async () => {
@@ -577,23 +595,23 @@ export default function CardContentEditorPage() {
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h1 className="text-sm font-bold text-gray-900 dark:text-white truncate">{card.name ?? card.slug}</h1>
-              <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-medium ${statusCls}`}>{isActive ? 'Active' : card.status}</span>
+              <span className={`px-1.5 py-0.5 rounded-full text-xs font-medium ${statusCls}`}>{isActive ? 'Active' : card.status}</span>
             </div>
-            <p className="text-[10px] text-gray-400 truncate">{card.template?.name ?? 'No template'} · {card.category ?? 'Uncategorised'} · 85 × 55 mm</p>
+            <p className="text-xs text-gray-400 truncate">{card.template?.name ?? 'No template'} · {card.category ?? 'Uncategorised'} · 85 × 55 mm</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <button onClick={handleReset} className="px-2.5 py-1.5 rounded-lg text-[10px] font-medium text-gray-400 border border-gray-200 dark:border-gray-600 hover:text-gray-600">Reset</button>
-          <button onClick={handleSave} disabled={saving} className="px-2.5 py-1.5 rounded-lg text-[10px] font-semibold border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 flex items-center gap-1 hover:bg-gray-50 disabled:opacity-50">
+          <button onClick={handleReset} className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-gray-400 border border-gray-200 dark:border-gray-600 hover:text-gray-600">Reset</button>
+          <button onClick={handleSave} disabled={saving} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 flex items-center gap-1 hover:bg-gray-50 disabled:opacity-50">
             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" /></svg>
             Save Draft
           </button>
-          <button onClick={handlePublish} disabled={saving} className="px-2.5 py-1.5 rounded-lg text-[10px] font-semibold bg-orange-500 text-white flex items-center gap-1 hover:bg-orange-600 disabled:opacity-50">
+          <button onClick={handlePublish} disabled={saving} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-orange-500 text-white flex items-center gap-1 hover:bg-orange-600 disabled:opacity-50">
             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
             Publish
           </button>
           <div className="w-px h-6 bg-gray-200 dark:bg-gray-600 mx-1" />
-          <Link to={`/b/cards/${card.id}`} className="px-2 py-1.5 rounded-lg text-[10px] font-medium text-gray-400 hover:text-gray-600">Cancel</Link>
+          <Link to={`/b/cards/${card.id}`} className="px-2 py-1.5 rounded-lg text-xs font-medium text-gray-400 hover:text-gray-600">Cancel</Link>
         </div>
       </div>
 
@@ -603,13 +621,13 @@ export default function CardContentEditorPage() {
           <svg className="w-4 h-4 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" /></svg>
         </div>
         <div className="min-w-0">
-          <p className="text-[11px] text-orange-700 dark:text-orange-300">
+          <p className="text-xs text-orange-700 dark:text-orange-300">
             <span className="font-semibold">Structure from your Admin template.</span> The layout, section order and locked fields are fixed by Admin — you can only edit the <span className="font-semibold">{editableCount} approved fields</span> (marked <span className="font-semibold">Editable</span>). Locked sections show their current values for reference.
           </p>
         </div>
         <div className="ml-auto flex items-center gap-3 shrink-0">
-          <span className="flex items-center gap-1 text-[9px] text-gray-400"><span className="w-2 h-2 rounded-full bg-emerald-500" /> Editable</span>
-          <span className="flex items-center gap-1 text-[9px] text-gray-400"><span className="w-2 h-2 rounded-full bg-gray-300 dark:bg-gray-600" /> Admin-managed</span>
+          <span className="flex items-center gap-1 text-xs text-gray-400"><span className="w-2 h-2 rounded-full bg-emerald-500" /> Editable</span>
+          <span className="flex items-center gap-1 text-xs text-gray-400"><span className="w-2 h-2 rounded-full bg-gray-300 dark:bg-gray-600" /> Admin-managed</span>
         </div>
       </div>
 
@@ -619,13 +637,13 @@ export default function CardContentEditorPage() {
         <div className="space-y-3 min-w-0">
           <div className="flex items-center justify-between gap-2">
             <h4 className="text-xs font-semibold text-gray-700 dark:text-gray-300">Card Components</h4>
-            <span className="text-[9px] text-gray-400">{sections.length} sections · {editableCount} editable fields</span>
+            <span className="text-xs text-gray-400">{sections.length} sections · {editableCount} editable fields</span>
           </div>
 
           <div className="flex bg-gray-100 dark:bg-gray-700 rounded-lg p-0.5 w-fit">
             {(['front', 'back'] as const).map(f => (
               <button key={f} onClick={() => { setFace(f); setExpanded(`${f}-${f === 'front' ? 'branding' : 'signature'}`) }}
-                className={`px-3 py-1.5 rounded text-[10px] font-semibold transition-colors ${face === f ? 'bg-white dark:bg-gray-600 text-gray-900 dark:text-white shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>
+                className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${face === f ? 'bg-white dark:bg-gray-600 text-gray-900 dark:text-white shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>
                 {f === 'front' ? 'Front Face' : 'Back Face'}
               </button>
             ))}
@@ -652,13 +670,13 @@ export default function CardContentEditorPage() {
             <div className="p-3 border-b border-gray-100 dark:border-gray-700 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <h4 className="text-xs font-semibold text-gray-700 dark:text-gray-300">Live Preview</h4>
-                <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-500 shrink-0">Auto-updates</span>
+                <span className="text-xs px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-500 shrink-0">Auto-updates</span>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <div className="flex bg-gray-100 dark:bg-gray-700 rounded-lg p-0.5">
                   {(['front', 'back'] as const).map(f => (
                     <button key={f} onClick={() => setPreviewFace(f)}
-                      className={`px-2 py-1 rounded text-[9px] font-medium transition-colors ${previewFace === f ? 'bg-white dark:bg-gray-600 text-gray-900 dark:text-white shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>
+                      className={`px-2 py-1 rounded text-xs font-medium transition-colors ${previewFace === f ? 'bg-white dark:bg-gray-600 text-gray-900 dark:text-white shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>
                       {f.charAt(0).toUpperCase() + f.slice(1)}
                     </button>
                   ))}
@@ -669,7 +687,7 @@ export default function CardContentEditorPage() {
             <div className="p-6 flex justify-center bg-gradient-to-b from-gray-50 to-gray-100 dark:from-gray-800 dark:to-gray-900">
               <BizCardFlipPreview sections={sections} />
             </div>
-            <p className="text-center text-[9px] text-gray-400 pb-4 -mt-1">
+            <p className="text-center text-xs text-gray-400 pb-4 -mt-1">
               Click the card to flip between front and back — edits update instantly
             </p>
           </div>
@@ -677,7 +695,7 @@ export default function CardContentEditorPage() {
           {/* Template info card */}
           <div className="mt-4 bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
             <h4 className="text-xs font-semibold text-gray-800 dark:text-white mb-3">Template from Admin</h4>
-            <div className="space-y-2 text-[10px]">
+            <div className="space-y-2 text-xs">
               <div className="flex justify-between py-1 border-b border-gray-50 dark:border-gray-700"><span className="text-gray-400">Template</span><span className="font-medium text-gray-700 dark:text-gray-200 truncate max-w-[60%]">{card.template?.name ?? 'No template'}</span></div>
               <div className="flex justify-between py-1 border-b border-gray-50 dark:border-gray-700"><span className="text-gray-400">Category</span><span className="font-medium text-gray-700 dark:text-gray-200">{card.category ?? '—'}</span></div>
               <div className="flex justify-between py-1 border-b border-gray-50 dark:border-gray-700"><span className="text-gray-400">Last Admin Update</span><span className="font-medium text-gray-700 dark:text-gray-200">{card.last_admin_update ? new Date(card.last_admin_update).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</span></div>

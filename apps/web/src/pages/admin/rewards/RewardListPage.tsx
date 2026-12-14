@@ -1,18 +1,84 @@
+import { useEffect, useState } from 'react'
 import { Helmet } from 'react-helmet-async'
+import { Link } from 'react-router-dom'
+import { adminApi } from '../../../services/adminAuth'
+import { adminService } from '../../../services/admin'
+import type { ComingSoonModuleConfig } from '../../../types'
+
+interface RewardRow {
+  id: number
+  user_id?: number
+  points?: number
+  description?: string
+  created_at?: string
+}
 
 export default function RewardListPage() {
+  const [rewards, setRewards] = useState<RewardRow[]>([])
+  const [mod, setMod] = useState<ComingSoonModuleConfig | null>(null)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    Promise.all([
+      adminApi.get('/admin/finance/rewards').then((r) => r.data).catch(() => ({ data: [] })),
+      adminService.getComingSoonModules().catch(() => []),
+    ]).then(([rRes, csRes]) => {
+      const list = Array.isArray(rRes?.data) ? rRes.data : Array.isArray(rRes) ? rRes : []
+      setRewards(list)
+      const cs = Array.isArray(csRes) ? csRes.find((m) => m.key === 'mcom_rewards') || null : null
+      setMod(cs)
+    }).finally(() => setLoading(false))
+  }, [])
+
   return (
-    <div className="flex items-center justify-center min-h-[60vh]">
-      <Helmet><title>Rewards - MCOM VCard Social Bio</title></Helmet>
-      <div className="text-center max-w-md">
-        <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-amber-500 to-yellow-600 flex items-center justify-center mx-auto mb-6 shadow-lg shadow-amber-500/20">
-          <svg className="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
-          </svg>
+    <div className="space-y-6">
+      <Helmet><title>Rewards Ledger - MCOM VCard</title></Helmet>
+
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-5 flex items-center justify-between gap-4">
+        <div>
+          <h1 className="text-base font-bold text-gray-900 dark:text-white">MCOM Rewards Ledger</h1>
+          <p className="text-xs text-gray-500 dark:text-gray-400">Live reward transactions from `/admin/finance/rewards`.</p>
         </div>
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">Rewards</h1>
-        <p className="text-gray-500 dark:text-gray-400 mb-2">This feature is powered by <strong className="text-gray-700 dark:text-gray-300">MCOM Reward Platform</strong>.</p>
-        <p className="text-sm text-gray-400 dark:text-gray-500">Integration coming soon. You will be able to manage coupons, cashback, gift cards, vouchers, points, and tickets once connected.</p>
+        <Link to="/admin/integrations/coming-soon" className="px-3.5 py-2 rounded-lg bg-orange-500 text-white text-xs font-semibold">
+          Configure Rewards Banner
+        </Link>
+      </div>
+
+      {mod && mod.is_visible && (
+        <div className="bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-xl p-4 text-xs text-amber-800 dark:text-amber-300">
+          <span className="font-bold">{mod.title} ({mod.badge_text}):</span> {mod.custom_message}
+        </div>
+      )}
+
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
+        {loading ? (
+          <div className="py-12 text-center text-xs text-gray-400">Loading reward events...</div>
+        ) : rewards.length === 0 ? (
+          <div className="py-12 text-center text-xs text-gray-500">No reward ledger entries recorded yet.</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="text-gray-400 border-b border-gray-100 dark:border-gray-700 text-left">
+                  <th className="py-2 px-2">ID</th>
+                  <th className="py-2 px-2">Points</th>
+                  <th className="py-2 px-2">Description</th>
+                  <th className="py-2 px-2">Date</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rewards.map((r) => (
+                  <tr key={r.id} className="border-b border-gray-50 dark:border-gray-700/50">
+                    <td className="py-2 px-2 font-mono">#{r.id}</td>
+                    <td className="py-2 px-2 font-bold text-orange-600">{r.points ?? 0}</td>
+                    <td className="py-2 px-2">{r.description || '—'}</td>
+                    <td className="py-2 px-2 text-gray-500">{r.created_at ? new Date(r.created_at).toLocaleString() : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   )

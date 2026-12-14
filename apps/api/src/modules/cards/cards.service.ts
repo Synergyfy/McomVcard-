@@ -1,9 +1,11 @@
-import { Injectable, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common'
+import { Injectable, BadRequestException, ForbiddenException, NotFoundException, Optional, UnauthorizedException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Repository, LessThanOrEqual, MoreThanOrEqual } from 'typeorm'
+import { Repository, LessThanOrEqual, MoreThanOrEqual, ILike } from 'typeorm'
 import * as bcrypt from 'bcryptjs'
-import { randomBytes } from 'crypto'
+import { createHmac, randomBytes } from 'crypto'
+import { JwtService } from '@nestjs/jwt'
 import { BusinessesService } from '../businesses/businesses.service'
+import { CapabilitiesService } from '../capabilities/capabilities.service'
 import { Card, CardType, CardProduct, CardAudience } from './entities/card.entity'
 import { CardProfile } from './entities/card-profile.entity'
 import { CardCustomization } from './entities/card-customization.entity'
@@ -15,13 +17,19 @@ import { Template } from './entities/template.entity'
 import { AnalyticsEvent } from '../analytics/entities/analytics-event.entity'
 import { ActivityLog } from '../activity/entities/activity-log.entity'
 import { Membership } from '../memberships/entities/membership.entity'
+import { isMembershipActive } from '../memberships/utils/tier-resolver'
 import { MembershipTier } from '../memberships/entities/membership-tier.entity'
 import { MembershipBenefit } from '../memberships/entities/membership-benefit.entity'
 import { Benefit } from '../memberships/entities/benefit.entity'
 import { Season } from '../seasons/entities/season.entity'
 import { Wallet } from '../finance/entities/wallet.entity'
 import { RewardBalance } from '../finance/entities/reward-balance.entity'
-import { CreateCardDto } from './dto/create-card.dto'
+import { Campaign, CampaignStatus } from '../campaigns/entities/campaign.entity'
+import { Offer } from '../campaigns/entities/offer.entity'
+import { FamilyInvitation } from '../consumer/entities/family-invitation.entity'
+import { ConsumerProgressionEvent } from '../consumer/entities/consumer-progression-event.entity'
+import { Voucher } from '../vouchers/entities/voucher.entity'
+import { CreateCardDto, AcquisitionSource } from './dto/create-card.dto'
 import { UpdateCardDto } from './dto/update-card.dto'
 import { CreateCardProfileDto } from './dto/create-card-profile.dto'
 import { UpdateCardProfileDto } from './dto/update-card-profile.dto'
@@ -36,6 +44,7 @@ import { UpsertCentreControlDto } from './dto/upsert-centre-controls.dto'
 import { ApiResponse } from '../../lib/utils/api-response'
 import {
   CardResponseDto,
+  PublicCardResponseDto,
   CardProfileResponseDto,
   CardCustomizationResponseDto,
   SocialLinkResponseDto,
@@ -45,6 +54,7 @@ import {
 import { CardSectionResponseDto } from './dto/card-section-response.dto'
 import { CardCentreControlResponseDto } from './dto/card-centre-control-response.dto'
 import { CardActivityResponseDto } from './dto/card-activity-response.dto'
+import { buildPersonalizationContext, resolvePersonalizationDeep } from './personalization.util'
 
 const CARD_RELATIONS = {
   profile: true,
@@ -54,6 +64,13 @@ const CARD_RELATIONS = {
   sections: true,
   centreControls: true,
   template: { fields: true },
+} as const
+
+/* Relations needed to personalise an issued card. */
+const RESOLVED_CARD_RELATIONS = {
+  ...CARD_RELATIONS,
+  owner: true,
+  business: { locations: true, category: true },
 } as const
 
 @Injectable()
@@ -77,13 +94,274 @@ export class CardsService {
     @InjectRepository(Wallet) private walletsRepo: Repository<Wallet>,
     @InjectRepository(RewardBalance) private rewardBalancesRepo: Repository<RewardBalance>,
     private readonly businessesService: BusinessesService,
+    private readonly capabilities: CapabilitiesService,
+    @Optional() private readonly jwtService?: JwtService,
   ) {}
+
+  /**
+   * Enforce the plan quota before a business card/VCard is created.
+   * Consumer card types are not quota-bound here.
+   */
+  private async assertCardQuota(
+    ownerId: string,
+    type: CardType,
+    businessId?: string | null,
+  ): Promise<void> {
+    if (type === CardType.BUSINESS_VCARD) {
+      const used = await this.cardsRepo.count({
+        where: { ownerId, type: CardType.BUSINESS_VCARD },
+      })
+      await this.capabilities.assertQuota(ownerId, 'maxVCards', used)
+      return
+    }
+
+    if (type === CardType.BUSINESS_CARD) {
+      const used = await this.cardsRepo.count({
+        where: businessId
+          ? { businessId, type: CardType.BUSINESS_CARD }
+          : { ownerId, type: CardType.BUSINESS_CARD },
+      })
+      await this.capabilities.assertQuota(ownerId, 'maxBusinessCards', used)
+    }
+  }
+
+  private getRepo<T extends object>(entity: new () => T): Repository<T> | null {
+    if (typeof this.cardsRepo?.manager?.getRepository === 'function') {
+      return this.cardsRepo.manager.getRepository(entity)
+    }
+    return null
+  }
+
+  private async verifyConsumerAcquisition(
+    ownerId: string,
+    dto: {
+      acquisition_source?: AcquisitionSource | string | null
+      acquisition_reference_id?: string | null
+      business_id?: string | null
+    },
+  ): Promise<{ issuedByBusinessId: string | null; acquisitionReferenceId: string | null }> {
+    if (!dto.acquisition_source) {
+      throw new ForbiddenException(
+        'Consumers cannot self-create cards directly; cards must be issued via a business, campaign, loyalty milestone, competition, or family invitation',
+      )
+    }
+    if (dto.acquisition_source === 'admin_grant') {
+      throw new ForbiddenException('Admin grant acquisition requires ADMIN privileges')
+    }
+
+    const now = Date.now()
+
+    if (dto.acquisition_source === 'campaign') {
+      if (!dto.acquisition_reference_id) {
+        throw new BadRequestException('acquisition_reference_id is required for consumer card acquisition')
+      }
+      const campaignsRepo = this.getRepo(Campaign)
+      const campaign = campaignsRepo
+        ? await campaignsRepo.findOne({ where: { id: dto.acquisition_reference_id } })
+        : null
+      if (
+        !campaign ||
+        campaign.status !== CampaignStatus.ACTIVE ||
+        (campaign.startsAt && campaign.startsAt.getTime() > now) ||
+        (campaign.endsAt && campaign.endsAt.getTime() < now)
+      ) {
+        throw new ForbiddenException('Campaign acquisition requires a valid active campaign')
+      }
+      if (dto.business_id && campaign.businessId !== dto.business_id) {
+        throw new ForbiddenException('Campaign does not belong to the specified business')
+      }
+      return { issuedByBusinessId: campaign.businessId, acquisitionReferenceId: campaign.id }
+    }
+
+    if (dto.acquisition_source === 'family_invitation') {
+      if (!dto.acquisition_reference_id) {
+        throw new BadRequestException('acquisition_reference_id is required for consumer card acquisition')
+      }
+      const invitationsRepo = this.getRepo(FamilyInvitation)
+      const invitation = invitationsRepo
+        ? await invitationsRepo.findOne({
+            where: {
+              id: dto.acquisition_reference_id,
+              status: 'accepted',
+              acceptedBy: ownerId,
+            },
+          })
+        : null
+      if (!invitation) {
+        throw new ForbiddenException('Family invitation acquisition requires an accepted invitation for your account')
+      }
+      return { issuedByBusinessId: null, acquisitionReferenceId: invitation.id }
+    }
+
+    if (dto.acquisition_source === 'loyalty_milestone') {
+      if (!dto.acquisition_reference_id) {
+        throw new BadRequestException('acquisition_reference_id is required for consumer card acquisition')
+      }
+      const progressionRepo = this.getRepo(ConsumerProgressionEvent)
+      const progression = progressionRepo
+        ? await progressionRepo.findOne({ where: { id: dto.acquisition_reference_id, userId: ownerId } })
+        : null
+      const membership = progression
+        ? null
+        : await this.membershipsRepo.findOne({
+            where: { id: dto.acquisition_reference_id, userId: ownerId, status: 'active' },
+          })
+      if (!progression && !membership) {
+        throw new ForbiddenException(
+          'Loyalty milestone acquisition requires a verified progression or membership record',
+        )
+      }
+      return { issuedByBusinessId: null, acquisitionReferenceId: dto.acquisition_reference_id }
+    }
+
+    if (dto.acquisition_source === 'competition') {
+      if (!dto.acquisition_reference_id) {
+        throw new BadRequestException('acquisition_reference_id is required for consumer card acquisition')
+      }
+      const vouchersRepo = this.getRepo(Voucher)
+      const voucher = vouchersRepo
+        ? await vouchersRepo.findOne({ where: { id: dto.acquisition_reference_id, assignedToUserId: ownerId } })
+        : null
+      const campaignsRepo = this.getRepo(Campaign)
+      const campaign =
+        !voucher && campaignsRepo
+          ? await campaignsRepo.findOne({ where: { id: dto.acquisition_reference_id } })
+          : null
+      const activeCampaign =
+        campaign &&
+        campaign.status === CampaignStatus.ACTIVE &&
+        (!campaign.startsAt || campaign.startsAt.getTime() <= now) &&
+        (!campaign.endsAt || campaign.endsAt.getTime() >= now)
+          ? campaign
+          : null
+      if (!voucher && !activeCampaign) {
+        throw new ForbiddenException(
+          'Competition acquisition requires a verified active competition or awarded voucher',
+        )
+      }
+      return {
+        issuedByBusinessId: voucher?.businessId ?? activeCampaign?.businessId ?? null,
+        acquisitionReferenceId: dto.acquisition_reference_id,
+      }
+    }
+
+    if (dto.acquisition_source === 'business_issuance') {
+      if (!dto.business_id && !dto.acquisition_reference_id) {
+        throw new BadRequestException('business_id or acquisition_reference_id is required for business issuance')
+      }
+
+      const offersRepo = this.getRepo(Offer)
+      const campaignsRepo = this.getRepo(Campaign)
+      const vouchersRepo = this.getRepo(Voucher)
+
+      let businessId = dto.business_id ?? null
+      let verifiedRefId: string | null = null
+
+      if (dto.acquisition_reference_id) {
+        const offer = offersRepo
+          ? await offersRepo.findOne({
+              where: { id: dto.acquisition_reference_id, isActive: true },
+              relations: { campaign: true },
+            })
+          : null
+        if (
+          offer &&
+          (!offer.campaign ||
+            (offer.campaign.status === CampaignStatus.ACTIVE &&
+              (!offer.campaign.startsAt || offer.campaign.startsAt.getTime() <= now) &&
+              (!offer.campaign.endsAt || offer.campaign.endsAt.getTime() >= now)))
+        ) {
+          if (!businessId) businessId = offer.businessId
+          if (offer.businessId === businessId) verifiedRefId = offer.id
+        }
+
+        if (!verifiedRefId && campaignsRepo) {
+          const campaign = await campaignsRepo.findOne({ where: { id: dto.acquisition_reference_id } })
+          if (
+            campaign &&
+            campaign.status === CampaignStatus.ACTIVE &&
+            (!campaign.startsAt || campaign.startsAt.getTime() <= now) &&
+            (!campaign.endsAt || campaign.endsAt.getTime() >= now)
+          ) {
+            if (!businessId) businessId = campaign.businessId
+            if (campaign.businessId === businessId) verifiedRefId = campaign.id
+          }
+        }
+
+        if (!verifiedRefId && vouchersRepo) {
+          const voucher = await vouchersRepo.findOne({
+            where: { id: dto.acquisition_reference_id, assignedToUserId: ownerId },
+          })
+          if (voucher && voucher.businessId) {
+            if (!businessId) businessId = voucher.businessId
+            if (voucher.businessId === businessId) verifiedRefId = voucher.id
+          }
+        }
+
+        if (!verifiedRefId) {
+          throw new ForbiddenException(
+            'Business issuance acquisition_reference_id does not match a verified active offer, campaign, or issued entitlement',
+          )
+        }
+      }
+
+      if (!businessId) {
+        throw new ForbiddenException(
+          'Business issuance requires a business issuer role or a verified active offer, campaign, or issued entitlement',
+        )
+      }
+
+      const issuingBusiness = await this.businessesService.findOne(businessId)
+      if (issuingBusiness.status !== 'active') {
+        throw new BadRequestException('Issuing business is not active')
+      }
+
+      if (!verifiedRefId) {
+        const voucher = vouchersRepo
+          ? await vouchersRepo.findOne({
+              where: { assignedToUserId: ownerId, businessId: issuingBusiness.id },
+            })
+          : null
+        if (voucher) {
+          verifiedRefId = voucher.id
+        } else {
+          const activeOffer = offersRepo
+            ? await offersRepo.findOne({ where: { businessId: issuingBusiness.id, isActive: true } })
+            : null
+          const activeCampaign =
+            !activeOffer && campaignsRepo
+              ? await campaignsRepo.findOne({
+                  where: { businessId: issuingBusiness.id, status: CampaignStatus.ACTIVE },
+                })
+              : null
+          if (activeOffer) {
+            verifiedRefId = activeOffer.id
+          } else if (
+            activeCampaign &&
+            (!activeCampaign.startsAt || activeCampaign.startsAt.getTime() <= now) &&
+            (!activeCampaign.endsAt || activeCampaign.endsAt.getTime() >= now)
+          ) {
+            verifiedRefId = activeCampaign.id
+          }
+        }
+      }
+
+      if (!verifiedRefId) {
+        throw new ForbiddenException(
+          'Business issuance requires a business issuer role or a verified active offer, campaign, or issued entitlement',
+        )
+      }
+
+      return { issuedByBusinessId: issuingBusiness.id, acquisitionReferenceId: verifiedRefId }
+    }
+
+    throw new ForbiddenException('Unsupported consumer card acquisition source')
+  }
 
   // --- Cards ---
 
-  async create(ownerId: string, dto: CreateCardDto) {
+  async create(ownerId: string, dto: CreateCardDto, callerContext?: { roles?: string[] }) {
     if (dto.template_id) await this.assertTemplateExists(dto.template_id)
-    if (dto.business_id) await this.businessesService.findOwned(dto.business_id, ownerId)
 
     const type = dto.type ?? CardType.CONSUMER_VCARD
     const cardProduct = dto.card_product ?? CardProduct.VCARD
@@ -91,7 +369,36 @@ export class CardsService {
 
     this.validateCardTypeConsistency(type, cardProduct, audience)
 
-    if (type === CardType.CONSUMER_STORE_CARD && !dto.business_id) {
+    const roles = (callerContext?.roles ?? []).map((r) => String(r).toUpperCase())
+    const isAdmin = roles.includes('ADMIN')
+    const isBusiness = roles.includes('BUSINESS_OWNER') || roles.includes('STAFF') || roles.includes('BUSINESS')
+    let issuedByBusinessId: string | null = null
+    let verifiedAcquisitionRefId: string | null = dto.acquisition_reference_id ?? null
+
+    if (callerContext?.roles && !isAdmin && !isBusiness) {
+      if (
+        type === CardType.BUSINESS_VCARD ||
+        type === CardType.BUSINESS_CARD ||
+        type === CardType.EVENT ||
+        audience === CardAudience.BUSINESS
+      ) {
+        throw new ForbiddenException('Only business accounts or administrators can create business or event cards')
+      }
+
+      if (type === CardType.CONSUMER_VCARD || type === CardType.CONSUMER_STORE_CARD || audience === CardAudience.CONSUMER) {
+        const verified = await this.verifyConsumerAcquisition(ownerId, dto)
+        issuedByBusinessId = verified.issuedByBusinessId
+        verifiedAcquisitionRefId = verified.acquisitionReferenceId
+      }
+    }
+
+    if (dto.business_id && !issuedByBusinessId) {
+      await this.businessesService.findOwned(dto.business_id, ownerId)
+    }
+
+    await this.assertCardQuota(ownerId, type, dto.business_id ?? null)
+
+    if (type === CardType.CONSUMER_STORE_CARD && !dto.business_id && !issuedByBusinessId) {
       throw new BadRequestException('Consumer store cards must be linked to a business')
     }
 
@@ -104,7 +411,10 @@ export class CardsService {
         cardProduct,
         audience,
         templateId: dto.template_id ?? null,
-        businessId: dto.business_id ?? null,
+        businessId: dto.business_id ?? issuedByBusinessId ?? null,
+        acquisitionSource: dto.acquisition_source ?? (isAdmin ? 'admin_grant' : isBusiness ? 'business_issuance' : null),
+        acquisitionReferenceId: verifiedAcquisitionRefId,
+        issuedByBusinessId: issuedByBusinessId ?? (isBusiness ? (dto.business_id ?? null) : null),
         status: 'active',
       }),
     )
@@ -124,10 +434,184 @@ export class CardsService {
     return card
   }
 
+  private isAdminUser(user?: { id: string; roles?: string[] }): boolean {
+    return Array.isArray(user?.roles) && user.roles.some((r) => String(r).toUpperCase() === 'ADMIN')
+  }
+
+  async findOwnedOrAdmin(id: string, user: { id: string; roles?: string[] }) {
+    const card = await this.findOne(id)
+    if (!this.isAdminUser(user) && card.ownerId !== user.id) {
+      throw new ForbiddenException('You do not have access to this card')
+    }
+    return card
+  }
+
   async findBySlug(slug: string) {
     const card = await this.cardsRepo.findOne({ where: { slug }, relations: { ...CARD_RELATIONS } })
     if (!card) throw new NotFoundException('Card not found')
     return card
+  }
+
+  async findBySlugOwnedOrAdmin(slug: string, user: { id: string; roles?: string[] }) {
+    const card = await this.findBySlug(slug)
+    if (!this.isAdminUser(user) && card.ownerId !== user.id) {
+      throw new ForbiddenException('You do not have access to this card')
+    }
+    return card
+  }
+
+  /* Resolve {placeholders} using the card owner, business, profile, card
+     metadata and the active season. Used by public/private card endpoints
+     so every issued card shows real recipient data. */
+  private async resolveCardPayload(card: Card, includeContext = false, isPublic = false) {
+    const now = new Date()
+    /* Prefer the season running today, otherwise the next upcoming one. */
+    const season = (await this.seasonsRepo.createQueryBuilder('s')
+      .where('s.starts_at <= :now', { now })
+      .andWhere('s.ends_at >= :now', { now })
+      .orderBy('s.starts_at', 'DESC')
+      .getOne()) ?? (await this.seasonsRepo.createQueryBuilder('s')
+      .where('s.starts_at > :now', { now })
+      .orderBy('s.starts_at', 'ASC')
+      .getOne())
+
+    const context = buildPersonalizationContext(card, season)
+    const dto = isPublic ? PublicCardResponseDto.fromEntity(card) : CardResponseDto.fromEntity(card)
+    if (!isPublic && includeContext) {
+      ;(dto as CardResponseDto).personalization = context
+    }
+    return resolvePersonalizationDeep(dto, context)
+  }
+
+  private isCardAccessActive(access: CardAccess | null | undefined): boolean {
+    if (!access || !access.isEnabled) return false
+    if (access.accessExpiry === 'until' && access.expiresAt) {
+      return new Date(access.expiresAt).getTime() > Date.now()
+    }
+    return true
+  }
+
+  private stripProtectedSections(resolved: PublicCardResponseDto, access: CardAccess): PublicCardResponseDto {
+    const protectedIds = new Set(access.protectedSectionIds ?? [])
+    const protectedMap = access.protectedSections ?? {}
+    const publicSet = new Set(access.publicSections ?? [])
+    const hasExplicitProtection = protectedIds.size > 0 || Object.values(protectedMap).some(Boolean)
+
+    resolved.sections = (resolved.sections ?? []).map((sec: any) => {
+      const schemaId = sec.schema_id ?? sec.schemaId
+      const id = sec.id
+      const isPublic = publicSet.has(schemaId) || publicSet.has(id)
+      const isProtected = !isPublic && (
+        hasExplicitProtection
+          ? protectedIds.has(schemaId) || protectedIds.has(id) || Boolean(protectedMap[schemaId]) || Boolean(protectedMap[id])
+          : true
+      )
+      if (!isProtected) return sec
+      return {
+        ...sec,
+        locked: true,
+        protected: true,
+        content: {},
+      }
+    })
+    return resolved
+  }
+
+  async findResolvedOne(id: string, user?: { id: string; roles?: string[] }) {
+    const card = await this.cardsRepo.findOne({ where: { id }, relations: { ...RESOLVED_CARD_RELATIONS } })
+    if (!card) throw new NotFoundException('Card not found')
+    if (user && !this.isAdminUser(user) && card.ownerId !== user.id) {
+      throw new ForbiddenException('You do not have access to this card')
+    }
+    const resolved = await this.resolveCardPayload(card, true, false)
+    return ApiResponse.success(resolved, 'Card retrieved', 200)
+  }
+
+  async findResolvedBySlug(slug: string) {
+    const card = await this.cardsRepo.findOne({ where: { slug }, relations: { ...RESOLVED_CARD_RELATIONS } })
+    if (!card || card.status !== 'active') throw new NotFoundException('Card not found')
+    const resolved = (await this.resolveCardPayload(card, false, true)) as PublicCardResponseDto
+    resolved.membership_level = await this.resolveOwnerMembershipLevel(card)
+    if (card.access && this.isCardAccessActive(card.access)) {
+      this.stripProtectedSections(resolved, card.access)
+    }
+    return ApiResponse.success(resolved, 'Card retrieved', 200)
+  }
+
+  /**
+   * Resolve the owner's consumer VCard level for the public card badge. Reads
+   * the persisted tier first, then falls back to the Central Hub membership
+   * level mirrored onto the user. Never exposes the membership record itself.
+   */
+  private async resolveOwnerMembershipLevel(card: Card): Promise<string | null> {
+    if (!card.ownerId) return null
+    const membership = await this.membershipsRepo.findOne({
+      where: { userId: card.ownerId, status: 'active' },
+      relations: { tier: true },
+      order: { startedAt: 'DESC' },
+    })
+    const level =
+      (isMembershipActive(membership) ? membership?.tier?.name : null) ??
+      card.owner?.mcomMembershipLevel ??
+      card.owner?.mcomMembershipTier ??
+      null
+    if (level) return String(level)
+
+    // A business-issued consumer card starts at the Admin-defined entry level
+    // even before Central assigns a membership. Business cards are unaffected.
+    if (card.audience === CardAudience.CONSUMER) {
+      const fallback = await this.tiersRepo.findOne({
+        where: { isActive: true },
+        order: { displayOrder: 'ASC', sortOrder: 'ASC', createdAt: 'ASC' },
+      })
+      if (fallback?.name) return fallback.name
+    }
+    return null
+  }
+
+  async unlockPublicCard(slug: string, password: string) {
+    const card = await this.cardsRepo.findOne({ where: { slug }, relations: { ...RESOLVED_CARD_RELATIONS } })
+    if (!card || card.status !== 'active') throw new NotFoundException('Card not found')
+    if (!card.access || !this.isCardAccessActive(card.access)) {
+      throw new BadRequestException('Card passcode protection is not enabled')
+    }
+    if (!card.access.passwordHash) {
+      throw new UnauthorizedException('Invalid passcode')
+    }
+
+    const ok = await bcrypt.compare(password, card.access.passwordHash)
+    if (!ok) {
+      throw new UnauthorizedException('Invalid passcode')
+    }
+
+    const resolved = (await this.resolveCardPayload(card, false, true)) as PublicCardResponseDto
+    const unlockToken = this.jwtService
+      ? this.jwtService.sign({ type: 'card_unlock', cardId: card.id, slug: card.slug }, { expiresIn: '15m' })
+      : createHmac('sha256', process.env.JWT_SECRET || 'unlock-secret')
+          .update(`${card.id}:${card.slug}:${Math.floor(Date.now() / 60000)}`)
+          .digest('hex')
+
+    return ApiResponse.success(
+      {
+        unlocked: true,
+        unlock_token: unlockToken,
+        expires_in: 900,
+        sections: resolved.sections,
+      },
+      'Card unlocked',
+      200,
+    )
+  }
+
+  async findPublicTemplateByCode(code: string) {
+    const template = await this.templatesRepo.findOne({
+      where: { code },
+      relations: { fields: true },
+    })
+    if (!template || template.status !== 'published') {
+      throw new NotFoundException('Template not found')
+    }
+    return ApiResponse.success(TemplateResponseDto.fromEntity(template), 'Template retrieved', 200)
   }
 
   async listForOwner(ownerId: string) {
@@ -141,7 +625,24 @@ export class CardsService {
     return ApiResponse.success(cards.map(CardResponseDto.fromEntity), 'Business cards retrieved', 200)
   }
 
-  async update(id: string, ownerId: string, dto: UpdateCardDto) {
+  /**
+   * Consumer VCards this business has issued to its customers. Business owners
+   * use this for the distribution screen (quota, claim link and issued list).
+   */
+  async listConsumerCardsForBusiness(businessId: string, ownerId: string) {
+    await this.businessesService.findOwned(businessId, ownerId)
+    const cards = await this.cardsRepo.find({
+      where: [
+        { issuedByBusinessId: businessId, audience: CardAudience.CONSUMER },
+        { businessId, audience: CardAudience.CONSUMER },
+      ],
+      order: { createdAt: 'DESC' },
+      relations: { ...CARD_RELATIONS, owner: true },
+    })
+    return ApiResponse.success(cards.map(CardResponseDto.fromEntity), 'Issued consumer cards retrieved', 200)
+  }
+
+  async update(id: string, ownerId: string, dto: UpdateCardDto, callerContext?: { roles?: string[] }) {
     const existing = await this.findOwned(id, ownerId)
     if (dto.template_id) await this.assertTemplateExists(dto.template_id)
     if (dto.business_id) await this.businessesService.findOwned(dto.business_id, ownerId)
@@ -149,6 +650,8 @@ export class CardsService {
     const patch: Partial<Card> = {}
     if (dto.slug !== undefined) patch.slug = await this.generateUniqueSlug(dto.slug, id)
     if (dto.type !== undefined) patch.type = dto.type
+    if (dto.card_product !== undefined) patch.cardProduct = dto.card_product
+    if (dto.audience !== undefined) patch.audience = dto.audience
     if (dto.template_id !== undefined) patch.templateId = dto.template_id
     if (dto.business_id !== undefined) patch.businessId = dto.business_id
     if (dto.name !== undefined) patch.name = dto.name
@@ -157,9 +660,47 @@ export class CardsService {
     if (dto.status !== undefined) patch.status = dto.status
 
     const finalType = patch.type ?? existing.type
-    const finalProduct = dto.card_product ?? existing.cardProduct
-    const finalAudience = dto.audience ?? existing.audience
+    const finalProduct = patch.cardProduct ?? existing.cardProduct
+    const finalAudience = patch.audience ?? existing.audience
+    const finalBusinessId = patch.businessId ?? existing.businessId
     this.validateCardTypeConsistency(finalType, finalProduct, finalAudience)
+
+    if (dto.type !== undefined && dto.type !== existing.type) {
+      const roles = (callerContext?.roles ?? []).map((r) => String(r).toUpperCase())
+      const isAdmin = roles.includes('ADMIN')
+      const isBusiness = roles.includes('BUSINESS_OWNER') || roles.includes('STAFF') || roles.includes('BUSINESS')
+
+      if (callerContext?.roles && !isAdmin && !isBusiness) {
+        if (
+          finalType === CardType.BUSINESS_VCARD ||
+          finalType === CardType.BUSINESS_CARD ||
+          finalType === CardType.EVENT ||
+          finalAudience === CardAudience.BUSINESS
+        ) {
+          throw new ForbiddenException('Only business accounts or administrators can convert to business or event cards')
+        }
+        if (
+          finalType === CardType.CONSUMER_VCARD ||
+          finalType === CardType.CONSUMER_STORE_CARD ||
+          finalAudience === CardAudience.CONSUMER
+        ) {
+          const verified = await this.verifyConsumerAcquisition(ownerId, {
+            acquisition_source: dto.acquisition_source ?? existing.acquisitionSource,
+            acquisition_reference_id: dto.acquisition_reference_id ?? existing.acquisitionReferenceId,
+            business_id: dto.business_id ?? existing.businessId,
+          })
+          if (verified.issuedByBusinessId && !patch.businessId) {
+            patch.issuedByBusinessId = verified.issuedByBusinessId
+          }
+        }
+      }
+
+      if (finalType === CardType.CONSUMER_STORE_CARD && !finalBusinessId && !existing.issuedByBusinessId) {
+        throw new BadRequestException('Consumer store cards must be linked to a business')
+      }
+
+      await this.assertCardQuota(ownerId, finalType, finalBusinessId ?? null)
+    }
 
     await this.cardsRepo.update({ id }, patch as any)
     return ApiResponse.success(CardResponseDto.fromEntity(await this.findOne(id)), 'Card updated', 200)
@@ -173,13 +714,84 @@ export class CardsService {
 
   // --- Template Claiming ---
 
-  async claimTemplate(ownerId: string, businessId: string, templateId: string, customSlug?: string) {
+  /* Materialise the builder payload into card sections. Newly stored
+     templates carry full field values, list items, custom blocks and order;
+     legacy platform templates fall back to their enabled-section map. */
+  private templateSectionRows(template: Template) {
+    const content = template.content as { sections?: Record<string, unknown>[] } | null
+    const builderSections = Array.isArray(content?.sections) ? content.sections : []
+    const rows = builderSections.length
+      ? builderSections
+          .filter(section => section.enabled !== false)
+          .map((section, index) => ({
+            schemaId: String(section.schemaId ?? section.id ?? ''),
+            name: String(section.name ?? section.schemaId ?? section.id ?? 'Section'),
+            locked: Boolean(section.locked),
+            sortOrder: index,
+            content: {
+              values: (section.values as Record<string, unknown>) ?? {},
+              items: (section.items as Record<string, unknown>) ?? {},
+              blocks: Array.isArray(section.blocks) ? section.blocks : [],
+              order: Array.isArray(section.order) ? section.order : [],
+              centre: section.centre ?? null,
+              face: section.face ?? null,
+              layout: section.layout ?? null,
+              fontSize: section.fontSize ?? null,
+            },
+          }))
+      : Object.entries((template.sections ?? {}) as Record<string, boolean>)
+          .filter(([, enabled]) => enabled)
+          .map(([schemaId], index) => ({
+            schemaId,
+            name: schemaId.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
+            locked: false,
+            sortOrder: index,
+            content: { values: {}, items: {}, blocks: [], order: [] },
+          }))
+
+    return rows.filter(row => !!row.schemaId)
+  }
+
+  private templateCentreRows(template: Template) {
+    const content = template.content as { centres?: Record<string, unknown>[] } | null
+    const centres = Array.isArray(content?.centres) ? content.centres : []
+    if (centres.length === 0) {
+      return ['share', 'exchange', 'redeem'].map(centreId => ({
+        centreId,
+        enabled: true,
+        editAllowed: true,
+        settings: {} as Record<string, unknown>,
+      }))
+    }
+    return centres
+      .filter(centre => !!centre.id)
+      .map(centre => ({
+        centreId: String(centre.id),
+        enabled: centre.enabled !== false,
+        editAllowed: centre.editAllowed !== false && centre.edit_allowed !== false,
+        settings: centre,
+      }))
+  }
+
+  async claimTemplate(
+    ownerId: string,
+    businessId: string,
+    templateId: string,
+    customSlug?: string,
+    type: CardType = CardType.BUSINESS_VCARD,
+  ) {
     await this.businessesService.findOwned(businessId, ownerId)
     await this.assertTemplateExists(templateId)
 
     const template = await this.templatesRepo.findOne({ where: { id: templateId }, relations: { fields: true } })
     if (!template) throw new NotFoundException('Template not found')
     if (template.status !== 'published') throw new BadRequestException('Template is not published')
+
+    const cardType = type === CardType.BUSINESS_CARD ? CardType.BUSINESS_CARD : CardType.BUSINESS_VCARD
+    const cardProduct = cardType === CardType.BUSINESS_CARD ? CardProduct.CARD : CardProduct.VCARD
+    this.validateCardTypeConsistency(cardType, cardProduct, CardAudience.BUSINESS)
+    await this.assertTemplateClaimable(ownerId, template, cardType)
+    await this.assertCardQuota(ownerId, cardType, businessId)
 
     const slug = await this.generateUniqueSlug(customSlug ?? template.slug)
 
@@ -189,8 +801,8 @@ export class CardsService {
         businessId,
         templateId,
         slug,
-        type: CardType.BUSINESS_VCARD,
-        cardProduct: CardProduct.VCARD,
+        type: cardType,
+        cardProduct,
         audience: CardAudience.BUSINESS,
         name: template.name,
         category: template.category,
@@ -202,36 +814,32 @@ export class CardsService {
     // Increment template usage
     await this.templatesRepo.increment({ id: templateId }, 'usage', 1)
 
-    // Create default sections from template
-    if (template.sections) {
-      const sectionsObj = template.sections as Record<string, boolean>
-      const sectionEntries = Object.entries(sectionsObj)
-        .filter(([, enabled]) => enabled)
-        .map(([schemaId], index) => ({
+    // Materialise the template builder content onto the new card. Placeholders
+    // remain as tokens and are resolved whenever the card is rendered.
+    const sectionRows = this.templateSectionRows(template)
+    if (sectionRows.length) {
+      await this.sectionsRepo.save(
+        sectionRows.map(row => this.sectionsRepo.create({
           cardId: card.id,
-          schemaId,
-          name: schemaId.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
-          locked: false,
+          schemaId: row.schemaId,
+          name: row.name,
+          locked: row.locked,
           enabled: true,
-          sortOrder: index,
-          content: {} as Record<string, unknown>,
-        }))
-
-      if (sectionEntries.length) {
-        await this.sectionsRepo.save(sectionEntries.map(s => this.sectionsRepo.create(s)))
-      }
+          sortOrder: row.sortOrder,
+          content: row.content,
+        })),
+      )
     }
 
-    // Create default centre controls
-    const defaultCentres = ['share', 'exchange', 'redeem']
+    // Create centre controls from the template's centre configuration.
     await this.centreControlsRepo.save(
-      defaultCentres.map(centreId =>
+      this.templateCentreRows(template).map(centre =>
         this.centreControlsRepo.create({
           cardId: card.id,
-          centreId,
-          enabled: true,
-          editAllowed: true,
-          settings: {},
+          centreId: centre.centreId,
+          enabled: centre.enabled,
+          editAllowed: centre.editAllowed,
+          settings: centre.settings,
         }),
       ),
     )
@@ -242,10 +850,12 @@ export class CardsService {
   // --- Apply template to an existing card ---
 
   async applyTemplate(cardId: string, ownerId: string, templateId: string) {
-    await this.findOwned(cardId, ownerId)
+    const card = await this.findOwned(cardId, ownerId)
     const template = await this.templatesRepo.findOne({ where: { id: templateId } })
     if (!template) throw new NotFoundException('Template not found')
     if (template.status !== 'published') throw new BadRequestException('Template is not published')
+
+    await this.assertTemplateClaimable(ownerId, template, card.type)
 
     // Swap the linked template and mirror its identity onto the card.
     await this.cardsRepo.update({ id: cardId }, {
@@ -256,26 +866,30 @@ export class CardsService {
     })
 
     const existing = await this.sectionsRepo.find({ where: { cardId } })
-    const sectionsMap = (template.sections ?? {}) as Record<string, boolean>
-    const enabledIds = Object.entries(sectionsMap).filter(([, on]) => on).map(([schemaId]) => schemaId)
+    const rows = this.templateSectionRows(template)
+    const faceOf = (content: Record<string, unknown> | null | undefined) =>
+      typeof content?.face === 'string' ? content.face : 'front'
+    const enabledKeys = rows.map(row => `${row.schemaId}:${faceOf(row.content as Record<string, unknown>)}`)
 
-    // Enable/upsert every section the template enables — saved content is kept.
-    for (const [index, schemaId] of enabledIds.entries()) {
-      const match = existing.find(s => s.schemaId === schemaId)
+    // Enable/upsert every section the template enables. Content the business
+    // already saved is preserved; only empty sections inherit template content.
+    for (const row of rows) {
+      const rowFace = faceOf(row.content as Record<string, unknown>)
+      const match = existing.find(s => s.schemaId === row.schemaId && faceOf(s.content as Record<string, unknown>) === rowFace)
       if (match) {
-        if (!match.enabled || match.sortOrder !== index) {
-          await this.sectionsRepo.update({ id: match.id }, { enabled: true, sortOrder: index })
-        }
+        const patch: Partial<CardSection> = { enabled: true, sortOrder: row.sortOrder, name: row.name }
+        if (!match.content || Object.keys(match.content).length === 0) patch.content = row.content
+        await this.sectionsRepo.update({ id: match.id }, patch as any)
       } else {
         await this.sectionsRepo.save(
           this.sectionsRepo.create({
             cardId,
-            schemaId,
-            name: schemaId.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
-            locked: false,
+            schemaId: row.schemaId,
+            name: row.name,
+            locked: row.locked,
             enabled: true,
-            sortOrder: index,
-            content: {} as Record<string, unknown>,
+            sortOrder: row.sortOrder,
+            content: row.content,
           }),
         )
       }
@@ -284,24 +898,105 @@ export class CardsService {
     // Sections that are no longer part of the template are disabled, not deleted,
     // so nothing the business typed is silently destroyed.
     for (const sec of existing) {
-      if (!enabledIds.includes(sec.schemaId) && sec.enabled) {
+      const key = `${sec.schemaId}:${faceOf(sec.content as Record<string, unknown>)}`
+      if (!enabledKeys.includes(key) && sec.enabled) {
         await this.sectionsRepo.update({ id: sec.id }, { enabled: false })
       }
     }
 
-    // Ensure the default centre controls exist (same defaults as claiming).
+    // Ensure template centre controls exist and inherit their configuration.
     const controls = await this.centreControlsRepo.find({ where: { cardId } })
     const have = new Set(controls.map(c => c.centreId))
-    const missing = ['share', 'exchange', 'redeem'].filter(c => !have.has(c))
-    if (missing.length) {
-      await this.centreControlsRepo.save(
-        missing.map(centreId =>
-          this.centreControlsRepo.create({ cardId, centreId, enabled: true, editAllowed: true, settings: {} }),
-        ),
-      )
+    const centreRows = this.templateCentreRows(template)
+    for (const centre of centreRows) {
+      if (!have.has(centre.centreId)) {
+        await this.centreControlsRepo.save(
+          this.centreControlsRepo.create({
+            cardId,
+            centreId: centre.centreId,
+            enabled: centre.enabled,
+            editAllowed: centre.editAllowed,
+            settings: centre.settings,
+          }),
+        )
+      }
     }
 
     return ApiResponse.success(CardResponseDto.fromEntity(await this.findOne(cardId)), 'Template applied', 200)
+  }
+
+  /**
+   * Push a published template update to every card linked to it.
+   *
+   * Admin-managed structure (name, order, lock state, new fields/items) is
+   * refreshed, while values the business already saved win. This keeps an
+   * Admin design change visible without wiping approved content.
+   */
+  async refreshCardsForTemplate(templateId: string): Promise<{ updated: number }> {
+    const template = await this.templatesRepo.findOne({ where: { id: templateId } })
+    if (!template || template.status !== 'published') return { updated: 0 }
+
+    const cards = await this.cardsRepo.find({ where: { templateId } })
+    if (cards.length === 0) return { updated: 0 }
+
+    const rows = this.templateSectionRows(template)
+    const faceOf = (content: Record<string, unknown> | null | undefined) =>
+      typeof content?.face === 'string' ? content.face : 'front'
+    const enabledKeys = rows.map(row => `${row.schemaId}:${faceOf(row.content as Record<string, unknown>)}`)
+
+    for (const card of cards) {
+      const existing = await this.sectionsRepo.find({ where: { cardId: card.id } })
+
+      for (const row of rows) {
+        const rowFace = faceOf(row.content as Record<string, unknown>)
+        const match = existing.find(s => s.schemaId === row.schemaId && faceOf(s.content as Record<string, unknown>) === rowFace)
+        const templateContent = (row.content ?? {}) as Record<string, unknown>
+        const templateValues = (templateContent.values ?? {}) as Record<string, unknown>
+        const templateItems = (templateContent.items ?? {}) as Record<string, unknown>
+
+        if (match) {
+          const current = (match.content ?? {}) as Record<string, unknown>
+          const currentValues = (current.values ?? current) as Record<string, unknown>
+          const currentItems = (current.items ?? {}) as Record<string, unknown>
+          await this.sectionsRepo.update({ id: match.id }, {
+            name: row.name,
+            locked: row.locked,
+            sortOrder: row.sortOrder,
+            enabled: true,
+            content: {
+              ...templateContent,
+              ...current,
+              values: { ...templateValues, ...currentValues },
+              items: { ...templateItems, ...currentItems },
+              face: rowFace,
+            },
+          } as any)
+        } else {
+          await this.sectionsRepo.save(
+            this.sectionsRepo.create({
+              cardId: card.id,
+              schemaId: row.schemaId,
+              name: row.name,
+              locked: row.locked,
+              enabled: true,
+              sortOrder: row.sortOrder,
+              content: row.content,
+            }),
+          )
+        }
+      }
+
+      for (const section of existing) {
+        const key = `${section.schemaId}:${faceOf(section.content as Record<string, unknown>)}`
+        if (!enabledKeys.includes(key) && section.enabled) {
+          await this.sectionsRepo.update({ id: section.id }, { enabled: false })
+        }
+      }
+
+      await this.cardsRepo.update({ id: card.id }, { lastAdminUpdate: new Date() })
+    }
+
+    return { updated: cards.length }
   }
 
   // --- Duplicate a card ---
@@ -309,6 +1004,7 @@ export class CardsService {
   async duplicate(cardId: string, ownerId: string) {
     await this.findOwned(cardId, ownerId)
     const source = await this.findOne(cardId)
+    await this.assertCardQuota(ownerId, source.type, source.businessId)
 
     const slug = await this.generateUniqueSlug(`${source.slug}-copy`)
     const copyName = `${source.name ?? 'Card'} (Copy)`.slice(0, 200)
@@ -373,8 +1069,8 @@ export class CardsService {
 
   // --- Card Stats ---
 
-  async getCardStats(cardId: string) {
-    const card = await this.findOne(cardId)
+  async getCardStats(cardId: string, user?: { id: string; roles?: string[] }) {
+    const card = user ? await this.findOwnedOrAdmin(cardId, user) : await this.findOne(cardId)
 
     const result = await this.analyticsRepo
       .createQueryBuilder('e')
@@ -447,7 +1143,8 @@ export class CardsService {
     return ApiResponse.success(CardProfileResponseDto.fromEntity(saved), 'Card profile created', 201)
   }
 
-  async getProfile(cardId: string) {
+  async getProfile(cardId: string, user?: { id: string; roles?: string[] }) {
+    if (user) await this.findOwnedOrAdmin(cardId, user)
     const profile = await this.profilesRepo.findOne({ where: { cardId } })
     if (!profile) throw new NotFoundException('Card profile not found')
     return ApiResponse.success(CardProfileResponseDto.fromEntity(profile), 'Card profile retrieved', 200)
@@ -499,7 +1196,8 @@ export class CardsService {
     return ApiResponse.success(CardCustomizationResponseDto.fromEntity(saved), 'Card customization created', 201)
   }
 
-  async getCustomization(cardId: string) {
+  async getCustomization(cardId: string, user?: { id: string; roles?: string[] }) {
+    if (user) await this.findOwnedOrAdmin(cardId, user)
     const customization = await this.customizationsRepo.findOne({ where: { cardId } })
     if (!customization) throw new NotFoundException('Card customization not found')
     return ApiResponse.success(CardCustomizationResponseDto.fromEntity(customization), 'Card customization retrieved', 200)
@@ -550,7 +1248,8 @@ export class CardsService {
     return ApiResponse.success(SocialLinkResponseDto.fromEntity(saved), 'Social link created', 201)
   }
 
-  async listSocialLinks(cardId: string) {
+  async listSocialLinks(cardId: string, user?: { id: string; roles?: string[] }) {
+    if (user) await this.findOwnedOrAdmin(cardId, user)
     const links = await this.socialLinksRepo.find({ where: { cardId }, order: { displayOrder: 'ASC' } })
     return ApiResponse.success(links.map(SocialLinkResponseDto.fromEntity), 'Social links retrieved', 200)
   }
@@ -601,7 +1300,8 @@ export class CardsService {
     return ApiResponse.success(CardAccessResponseDto.fromEntity(saved), 'Card access created', 201)
   }
 
-  async getAccess(cardId: string) {
+  async getAccess(cardId: string, user?: { id: string; roles?: string[] }) {
+    if (user) await this.findOwnedOrAdmin(cardId, user)
     const access = await this.accessRepo.findOne({ where: { cardId } })
     if (!access) throw new NotFoundException('Card access not found')
     return ApiResponse.success(CardAccessResponseDto.fromEntity(access), 'Card access retrieved', 200)
@@ -648,8 +1348,8 @@ export class CardsService {
 
   // --- Card Activity Feed ---
 
-  async getCardActivity(cardId: string) {
-    const card = await this.findOne(cardId)
+  async getCardActivity(cardId: string, user?: { id: string; roles?: string[] }) {
+    const card = user ? await this.findOwnedOrAdmin(cardId, user) : await this.findOne(cardId)
     if (!card.businessId) {
       return ApiResponse.success([], 'Card activity retrieved', 200)
     }
@@ -665,7 +1365,8 @@ export class CardsService {
 
   // --- Sections ---
 
-  async listSections(cardId: string) {
+  async listSections(cardId: string, user?: { id: string; roles?: string[] }) {
+    if (user) await this.findOwnedOrAdmin(cardId, user)
     const sections = await this.sectionsRepo.find({ where: { cardId }, order: { sortOrder: 'ASC' } })
     return ApiResponse.success(sections.map(CardSectionResponseDto.fromEntity), 'Sections retrieved', 200)
   }
@@ -675,14 +1376,23 @@ export class CardsService {
 
     const results: CardSection[] = []
     for (const dto of dtos) {
-      const existing = await this.sectionsRepo.findOne({ where: { cardId, schemaId: dto.schema_id } })
+      const face = dto.face === 'back' || dto.content?.face === 'back' ? 'back' : 'front'
+      const existing = await this.sectionsRepo.findOne({ where: { cardId, schemaId: dto.schema_id, face } })
       if (existing) {
-        const patch: Partial<CardSection> = {}
+        /* Admin-locked sections are immutable to the business. Editors send the
+           full section list back on every save, so preserve the stored values
+           instead of rejecting the request. */
+        if (existing.locked) {
+          results.push(existing)
+          continue
+        }
+
+        const patch: Partial<CardSection> = { face }
         if (dto.name !== undefined) patch.name = dto.name
         if (dto.locked !== undefined) patch.locked = dto.locked
         if (dto.enabled !== undefined) patch.enabled = dto.enabled
         if (dto.sort_order !== undefined) patch.sortOrder = dto.sort_order
-        if (dto.content !== undefined) patch.content = dto.content
+        if (dto.content !== undefined) patch.content = { ...dto.content, face }
         await this.sectionsRepo.update({ id: existing.id }, patch as any)
         results.push(await this.sectionsRepo.findOneBy({ id: existing.id }) as CardSection)
       } else {
@@ -690,11 +1400,12 @@ export class CardsService {
           this.sectionsRepo.create({
             cardId,
             schemaId: dto.schema_id,
+            face,
             name: dto.name,
             locked: dto.locked ?? false,
             enabled: dto.enabled ?? true,
             sortOrder: dto.sort_order ?? 0,
-            content: dto.content ?? {},
+            content: { ...(dto.content ?? {}), face },
           }),
         )
         results.push(saved)
@@ -708,13 +1419,15 @@ export class CardsService {
     const section = await this.sectionsRepo.findOne({ where: { id: sectionId } })
     if (!section) throw new NotFoundException('Section not found')
     await this.findOwned(section.cardId, ownerId)
+    if (section.locked) throw new ForbiddenException('Locked sections cannot be removed')
     await this.sectionsRepo.delete({ id: sectionId })
     return ApiResponse.message('Section deleted', 200)
   }
 
   // --- Centre Controls ---
 
-  async listCentreControls(cardId: string) {
+  async listCentreControls(cardId: string, user?: { id: string; roles?: string[] }) {
+    if (user) await this.findOwnedOrAdmin(cardId, user)
     const controls = await this.centreControlsRepo.find({ where: { cardId } })
     return ApiResponse.success(controls.map(CardCentreControlResponseDto.fromEntity), 'Centre controls retrieved', 200)
   }
@@ -726,6 +1439,13 @@ export class CardsService {
     for (const dto of dtos) {
       const existing = await this.centreControlsRepo.findOne({ where: { cardId, centreId: dto.centre_id } })
       if (existing) {
+        /* A centre marked non-editable by Admin cannot be changed by the
+           business, including re-enabling itself. Preserve the stored row. */
+        if (existing.editAllowed === false) {
+          results.push(existing)
+          continue
+        }
+
         const patch: Partial<CardCentreControl> = {}
         if (dto.enabled !== undefined) patch.enabled = dto.enabled
         if (dto.edit_allowed !== undefined) patch.editAllowed = dto.edit_allowed
@@ -764,8 +1484,8 @@ export class CardsService {
 
   // --- Consumer Store Card ---
 
-  async getStoreData(cardId: string) {
-    const card = await this.findOne(cardId)
+  async getStoreData(cardId: string, user?: { id: string; roles?: string[] }) {
+    const card = user ? await this.findOwnedOrAdmin(cardId, user) : await this.findOne(cardId)
 
     if (card.type !== CardType.CONSUMER_STORE_CARD) {
       throw new BadRequestException('This endpoint is only available for consumer store cards')
@@ -834,37 +1554,87 @@ export class CardsService {
 
   // --- Template membership gating ---
 
+  /* Template kinds are different products: a short card template must never be
+     claimed as a VCard and vice versa. The web UI filters this, but the API is
+     the trust boundary, so enforce it here too. */
+  private assertTemplateKind(template: Template, type: CardType) {
+    const wantsCard = type === CardType.BUSINESS_CARD
+    const kind = String(template.kind ?? 'vcard').toLowerCase()
+
+    if (wantsCard && kind !== 'card') {
+      throw new BadRequestException('This is a VCard template and cannot be used for a business card')
+    }
+
+    if (!wantsCard && kind === 'card') {
+      throw new BadRequestException('This is a card template and cannot be used for a business VCard')
+    }
+
+    if (template.isConsumer && !template.isBusiness) {
+      throw new BadRequestException('This template is assigned to consumers and cannot be claimed by a business')
+    }
+  }
+
+  /* Resolve the membership gate on a template. Returns null when the template
+     is open to every tier. Unknown required tiers are denied rather than
+     silently allowed, and tiers are compared by their configured sort order so
+     arbitrary tier names (Bronze/Silver/Gold/…) work without a hard-coded list. */
+  private async resolveTemplateMembership(userId: string, template: Template) {
+    const required = template.requiredMembershipLevel?.trim()
+    if (!required) return null
+
+    const membership = await this.membershipsRepo.findOne({
+      where: { userId, status: 'active' },
+      relations: { tier: true },
+    })
+
+    if (!membership?.tier || !isMembershipActive(membership)) {
+      throw new ForbiddenException(`This template requires a ${required} membership`)
+    }
+
+    const requiredTier = await this.tiersRepo.findOne({
+      where: { name: ILike(required) },
+      order: { sortOrder: 'ASC' },
+    })
+
+    if (!requiredTier) {
+      throw new ForbiddenException(`This template is restricted to the ${required} membership tier`)
+    }
+
+    const userRank = Number(membership.tier.sortOrder ?? 0)
+    const requiredRank = Number(requiredTier.sortOrder ?? 0)
+
+    if (userRank < requiredRank) {
+      throw new ForbiddenException(
+        `This template requires ${requiredTier.name} membership or higher. Your current tier: ${membership.tier.name}`,
+      )
+    }
+
+    return { membership, requiredTier }
+  }
+
+  private async assertTemplateClaimable(userId: string, template: Template, type: CardType) {
+    this.assertTemplateKind(template, type)
+    await this.resolveTemplateMembership(userId, template)
+  }
+
   async checkTemplateAccess(templateId: string, userId: string) {
     const template = await this.templatesRepo.findOne({ where: { id: templateId } })
     if (!template) throw new NotFoundException('Template not found')
 
-    if (!template.requiredMembershipLevel) {
-      return ApiResponse.success({ allowed: true, reason: 'no_membership_required' }, 'Template access checked', 200)
-    }
+    const gate = await this.resolveTemplateMembership(userId, template)
 
-    const membership = await this.membershipsRepo.findOne({
-      where: { userId, status: 'active' },
-      relations: ['tier'],
-    })
-
-    if (!membership || !membership.tier) {
-      throw new ForbiddenException(`This template requires a ${template.requiredMembershipLevel} membership`)
-    }
-
-    const tierHierarchy = ['standard', 'pro', 'pro_plus']
-    const userTierIndex = tierHierarchy.indexOf(membership.tier.name.toLowerCase())
-    const requiredTierIndex = tierHierarchy.indexOf(template.requiredMembershipLevel.toLowerCase())
-
-    if (userTierIndex < requiredTierIndex) {
-      throw new ForbiddenException(`This template requires ${template.requiredMembershipLevel} membership or higher. Your current tier: ${membership.tier.name}`)
-    }
-
-    return ApiResponse.success({
-      allowed: true,
-      reason: 'membership_sufficient',
-      user_tier: membership.tier.name,
-      required_tier: template.requiredMembershipLevel,
-    }, 'Template access checked', 200)
+    return ApiResponse.success(
+      gate
+        ? {
+            allowed: true,
+            reason: 'membership_sufficient',
+            user_tier: gate.membership.tier.name,
+            required_tier: gate.requiredTier.name,
+          }
+        : { allowed: true, reason: 'no_membership_required' },
+      'Template access checked',
+      200,
+    )
   }
 
   // --- Helpers ---

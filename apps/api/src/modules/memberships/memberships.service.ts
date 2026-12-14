@@ -35,6 +35,8 @@ export class MembershipsService {
         discountType: dto.discount_type ?? 'percentage',
         discountValue: dto.discount_value ?? 0,
         sortOrder: dto.sort_order ?? 0,
+        familyCardLimit: dto.family_card_limit ?? 0,
+        friendCardLimit: dto.friend_card_limit ?? 0,
         status: 'active',
       }),
     )
@@ -76,6 +78,8 @@ export class MembershipsService {
     if (dto.discount_type !== undefined) patch.discountType = dto.discount_type
     if (dto.discount_value !== undefined) patch.discountValue = dto.discount_value
     if (dto.sort_order !== undefined) patch.sortOrder = dto.sort_order
+    if (dto.family_card_limit !== undefined) patch.familyCardLimit = dto.family_card_limit
+    if (dto.friend_card_limit !== undefined) patch.friendCardLimit = dto.friend_card_limit
 
     await this.tiersRepo.update({ id }, patch as any)
 
@@ -200,9 +204,9 @@ export class MembershipsService {
 
   // --- Memberships (per-user) ---
 
-  private async findOneMembership(userId: string, id: string) {
+  private async findOneMembership(userId: string, id: string, allowAnyOwner = false) {
     const membership = await this.membershipsRepo.findOne({
-      where: { id, userId },
+      where: allowAnyOwner ? { id } : { id, userId },
       relations: { tier: true },
     })
 
@@ -248,8 +252,8 @@ export class MembershipsService {
     return ApiResponse.success(MembershipResponseDto.fromEntity(await this.findOneMembership(userId, id)), 'Membership retrieved', 200)
   }
 
-  async updateMembership(userId: string, id: string, dto: UpdateMembershipDto) {
-    const membership = await this.findOneMembership(userId, id)
+  async updateMembership(userId: string, id: string, dto: UpdateMembershipDto, allowAnyOwner = false) {
+    const membership = await this.findOneMembership(userId, id, allowAnyOwner)
 
     const patch: Partial<Membership> = {}
 
@@ -274,11 +278,11 @@ export class MembershipsService {
 
     await this.membershipsRepo.update({ id }, patch as any)
 
-    return ApiResponse.success(MembershipResponseDto.fromEntity(await this.findOneMembership(userId, id)), 'Membership updated', 200)
+    return ApiResponse.success(MembershipResponseDto.fromEntity(await this.findOneMembership(userId, id, allowAnyOwner)), 'Membership updated', 200)
   }
 
-  async removeMembership(userId: string, id: string) {
-    await this.findOneMembership(userId, id)
+  async removeMembership(userId: string, id: string, allowAnyOwner = false) {
+    await this.findOneMembership(userId, id, allowAnyOwner)
 
     await this.membershipsRepo.delete({ id })
 

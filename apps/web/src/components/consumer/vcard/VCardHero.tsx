@@ -9,17 +9,17 @@ interface VCardHeroProps {
 function getMembershipGradient(membership: string): string {
     const m = membership.toLowerCase()
     if (m.includes('platinum')) return 'from-slate-700 via-slate-800 to-slate-950'
-    if (m.includes('gold')) return 'from-amber-400 via-yellow-500 to-amber-700'
-    if (m.includes('silver')) return 'from-slate-300 via-slate-400 to-slate-600'
-    return 'from-amber-600 via-orange-700 to-amber-900'
+    if (m.includes('gold')) return 'from-amber-700 via-yellow-800 to-amber-950'
+    if (m.includes('silver')) return 'from-slate-600 via-slate-700 to-slate-900'
+    return 'from-orange-700 via-amber-800 to-amber-950'
 }
 
 function getMembershipBadge(membership: string): string {
     const m = membership.toLowerCase()
-    if (m.includes('platinum')) return 'bg-slate-200/20 text-slate-100 border-slate-200/30'
-    if (m.includes('gold')) return 'bg-amber-200/20 text-amber-100 border-amber-200/30'
-    if (m.includes('silver')) return 'bg-slate-200/20 text-slate-100 border-slate-200/30'
-    return 'bg-orange-200/20 text-orange-100 border-orange-200/30'
+    if (m.includes('platinum')) return 'bg-slate-900/60 text-white border-white/35'
+    if (m.includes('gold')) return 'bg-amber-950/60 text-white border-white/35'
+    if (m.includes('silver')) return 'bg-slate-900/60 text-white border-white/35'
+    return 'bg-amber-950/60 text-white border-white/35'
 }
 
 export default function VCardHero({ profile }: VCardHeroProps) {
@@ -45,29 +45,29 @@ export default function VCardHero({ profile }: VCardHeroProps) {
                 <div className="relative">
                     {/* Top row: badges */}
                     <div className="flex items-center justify-between mb-6">
-                        <span className={`px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider border ${badge}`}>
+                        <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider border ${badge}`}>
                             {profile.membership}
                         </span>
-                        <span className="px-3 py-1 rounded-full bg-white/15 text-white text-[11px] font-semibold border border-white/20">
+                        <span className="px-3 py-1 rounded-full bg-black/25 text-white text-xs font-semibold border border-white/25">
                             Season {new Date().getFullYear()}
                         </span>
                     </div>
 
                     {/* Card body */}
                     <div className="flex items-center gap-4">
-                        <div className="w-16 h-16 rounded-2xl bg-white/20 backdrop-blur flex items-center justify-center text-white text-2xl font-bold border border-white/25 shadow-inner">
+                        <div className="w-16 h-16 rounded-2xl bg-white/20 backdrop-blur flex items-center justify-center text-white text-2xl font-bold border border-white/25 shadow-inner shrink-0">
                             {profile.name.charAt(0)}
                         </div>
                         <div className="min-w-0">
                             <p className="text-white text-lg font-bold leading-tight truncate">{profile.name}</p>
-                            <p className="text-white/70 text-xs mt-0.5">{profile.cardId}</p>
-                            <p className="text-white/70 text-xs mt-0.5">Issued by {profile.primaryIssuingBusiness}</p>
+                            <p className="text-white/90 text-xs mt-0.5 truncate">{profile.cardId}</p>
+                            <p className="text-white/90 text-xs mt-0.5 truncate">Issued by {profile.primaryIssuingBusiness}</p>
                         </div>
                     </div>
 
                     {/* QR hint */}
                     <div className="mt-6 flex items-center justify-between">
-                        <div className="flex items-center gap-2 text-white/80 text-xs">
+                        <div className="flex items-center gap-2 text-white/95 text-xs">
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h.01M5 20h2m-2-4h4m0-8h.01M17 8h.01" />
                             </svg>

@@ -49,7 +49,11 @@ const CONSUMER_DATA = [
 
 function BusinessCard({ data, card, onPreview }: { data: typeof CARD_DATA[0]; card: CardDesign; onPreview: (c: PreviewCardData) => void }) {
   return (
-    <div className="w-[320px] h-[190px] rounded-xl overflow-hidden shadow-md hover:shadow-xl transition-shadow duration-300 flex-shrink-0 relative group cursor-pointer"
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label={`Preview ${card.name} card`}
+      className="w-[320px] h-[190px] rounded-xl overflow-hidden shadow-md hover:shadow-xl transition-shadow duration-300 flex-shrink-0 relative group cursor-pointer focus:outline-none focus:ring-2 focus:ring-orange-500"
       style={{ background: `linear-gradient(135deg, ${card.primaryColor}, ${card.secondaryColor})` }}
       onClick={() => onPreview({
         id: card.id, name: card.name, type: card.type as 'Business' | 'Consumer',
@@ -57,7 +61,20 @@ function BusinessCard({ data, card, onPreview }: { data: typeof CARD_DATA[0]; ca
         secondaryColor: card.secondaryColor, accentColor: card.accentColor,
         businessName: data.name, owner: data.owner, title: data.title,
         phone: data.phone, email: data.email, website: data.website, logo: data.logo,
-      })}>
+      })}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          onPreview({
+            id: card.id, name: card.name, type: card.type as 'Business' | 'Consumer',
+            style: card.style, layout: card.layout, primaryColor: card.primaryColor,
+            secondaryColor: card.secondaryColor, accentColor: card.accentColor,
+            businessName: data.name, owner: data.owner, title: data.title,
+            phone: data.phone, email: data.email, website: data.website, logo: data.logo,
+          })
+        }
+      }}
+    >
 
       {/* Decorative pattern */}
       <div className="absolute inset-0 opacity-[0.07]" style={{
@@ -76,10 +93,10 @@ function BusinessCard({ data, card, onPreview }: { data: typeof CARD_DATA[0]; ca
             </div>
             <div>
               <h3 className="text-white font-bold text-sm leading-tight drop-shadow">{data.name}</h3>
-              <p className="text-white/50 text-[9px] mt-0.5">{card.style} Design</p>
+              <p className="text-white/50 text-xs mt-0.5">{card.style} Design</p>
             </div>
           </div>
-          <span className="text-[9px] px-2 py-0.5 rounded-full bg-white/15 text-white/80 font-medium backdrop-blur-sm border border-white/10">
+          <span className="text-xs px-2 py-0.5 rounded-full bg-white/15 text-white/80 font-medium backdrop-blur-sm border border-white/10">
             {card.type}
           </span>
         </div>
@@ -87,18 +104,18 @@ function BusinessCard({ data, card, onPreview }: { data: typeof CARD_DATA[0]; ca
         <div className="flex items-end justify-between">
           <div>
             <p className="text-white text-xs font-medium">{data.owner}</p>
-            <p className="text-white/45 text-[10px]">{data.title}</p>
+            <p className="text-white/45 text-xs">{data.title}</p>
           </div>
           <div className="flex gap-1">
             {['M', 'T', 'I'].map((l, i) => (
               <div key={i} className="w-5 h-5 rounded-full bg-white/15 flex items-center justify-center">
-                <span className="text-[8px] text-white/70 font-bold">{l}</span>
+                <span className="text-xs text-white/70 font-bold">{l}</span>
               </div>
             ))}
           </div>
         </div>
 
-        <div className="flex items-center gap-3 text-[9px] text-white/45">
+        <div className="flex items-center gap-3 text-xs text-white/45">
           <span className="flex items-center gap-1">
             <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" /></svg>
             {data.phone}

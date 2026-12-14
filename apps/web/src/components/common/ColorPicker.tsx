@@ -75,7 +75,7 @@ const PRESETS = [
   '#0d9488', '#f59e0b', '#ec4899', '#6366f1', '#ffffff', '#f3f4f6',
 ]
 
-const inputCls = 'w-full border border-gray-200 dark:border-gray-600 rounded-md px-2 py-1 text-[10px] bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40 focus:border-orange-400'
+const inputCls = 'w-full border border-gray-200 dark:border-gray-600 rounded-md px-2 py-1 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40 focus:border-orange-400'
 
 export default function ColorPicker({ value, onChange, presets = PRESETS }: {
   value: string
@@ -169,19 +169,19 @@ export default function ColorPicker({ value, onChange, presets = PRESETS }: {
       <div className="flex gap-1">
         {(['hex', 'rgb', 'hsl'] as const).map(m => (
           <button key={m} type="button" onClick={() => setMode(m)}
-            className={`px-2 py-1 rounded-md text-[9px] font-semibold uppercase transition-colors ${mode === m ? 'bg-orange-500 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-600'}`}>
+            className={`px-2 py-1 rounded-md text-xs font-semibold uppercase transition-colors ${mode === m ? 'bg-orange-500 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-600'}`}>
             {m}
           </button>
         ))}
         <div className="ml-auto flex items-center gap-1.5">
           <div className="w-6 h-6 rounded-md border border-gray-200 dark:border-gray-600 shadow-inner" style={{ background: hexText }} />
-          <span className="text-[9px] font-mono text-gray-500 dark:text-gray-400">{hexText}</span>
+          <span className="text-xs font-mono text-gray-500 dark:text-gray-400">{hexText}</span>
         </div>
       </div>
 
       {mode === 'hex' && (
         <div>
-          <label className="block text-[9px] font-medium text-gray-400 mb-1">Hex code</label>
+          <label className="block text-xs font-medium text-gray-400 mb-1">Hex code</label>
           <div className="flex items-center gap-1.5">
             <span className="text-gray-400 text-xs">#</span>
             <input
@@ -198,7 +198,7 @@ export default function ColorPicker({ value, onChange, presets = PRESETS }: {
         <div className="grid grid-cols-3 gap-2">
           {(['r', 'g', 'b'] as const).map(k => (
             <div key={k}>
-              <label className="block text-[9px] font-medium text-gray-400 mb-1 uppercase">{k}</label>
+              <label className="block text-xs font-medium text-gray-400 mb-1 uppercase">{k}</label>
               <input
                 type="number" min={0} max={255}
                 value={Math.round(k === 'r' ? rgb.r : k === 'g' ? rgb.g : rgb.b)}
@@ -216,17 +216,17 @@ export default function ColorPicker({ value, onChange, presets = PRESETS }: {
       {mode === 'hsl' && (
         <div className="grid grid-cols-3 gap-2">
           <div>
-            <label className="block text-[9px] font-medium text-gray-400 mb-1 uppercase">H°</label>
+            <label className="block text-xs font-medium text-gray-400 mb-1 uppercase">H°</label>
             <input type="number" min={0} max={360} value={Math.round(hsl.h)}
               onChange={e => apply(hslToHsv(clamp(Number(e.target.value) || 0, 0, 360), hsl.s, hsl.l))} className={inputCls} />
           </div>
           <div>
-            <label className="block text-[9px] font-medium text-gray-400 mb-1 uppercase">S%</label>
+            <label className="block text-xs font-medium text-gray-400 mb-1 uppercase">S%</label>
             <input type="number" min={0} max={100} value={Math.round(hsl.s * 100)}
               onChange={e => apply(hslToHsv(hsl.h, clamp(Number(e.target.value) || 0, 0, 100) / 100, hsl.l))} className={inputCls} />
           </div>
           <div>
-            <label className="block text-[9px] font-medium text-gray-400 mb-1 uppercase">L%</label>
+            <label className="block text-xs font-medium text-gray-400 mb-1 uppercase">L%</label>
             <input type="number" min={0} max={100} value={Math.round(hsl.l * 100)}
               onChange={e => apply(hslToHsv(hsl.h, hsl.s, clamp(Number(e.target.value) || 0, 0, 100) / 100))} className={inputCls} />
           </div>

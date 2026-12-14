@@ -11,7 +11,10 @@ import { McomWalletError, McomWalletService } from '../mcom/mcom-wallet.service'
 import { CardTopUpDto } from './dto/card-topup.dto'
 
 export interface WalletSummary {
+  /** True when the MCOM Wallet integration is configured on this server. */
   enabled: boolean
+  /** False for local accounts that have not linked an MCOM Solutions identity. */
+  linked: boolean
   balance: number
   availableBalance: number
   currency: string
@@ -38,20 +41,38 @@ export class PaymentsService {
     private readonly mcomWallet: McomWalletService,
   ) {
     const solutionsUrl = (this.config.get<string>('MCOM_SOLUTIONS_URL') || 'http://localhost:3010').replace(/\/+$/, '')
+    const membershipUrl = this.config.get<string>('MCOM_MEMBERSHIP_URL') || ''
+    const derivedWalletUrl = membershipUrl.replace(/\/dashboard\/memberships\/?$/, '/dashboard/wallet')
     this.topUpUrl =
-      this.config.get<string>('mcom.walletTopUpUrl') || `${solutionsUrl}/dashboard/wallet`
+      this.config.get<string>('mcom.walletTopUpUrl') ||
+      (derivedWalletUrl && derivedWalletUrl !== membershipUrl
+        ? derivedWalletUrl
+        : `${solutionsUrl}/dashboard/wallet`)
   }
 
   /** The payer's centralized wallet balance plus the Central Hub top-up link. */
   async getWalletSummary(userId: string): Promise<WalletSummary> {
     const user = await this.usersService.findById(userId)
+
+    // Local accounts (no Central SSO link) legitimately have no MCOM wallet.
+    // Return a non-error "unlinked" summary so wallets pages can render an
+    // empty state instead of surfacing a 400 on page load.
     if (!user?.mcomUserId) {
-      throw new BadRequestException('Account is not linked to MCOM Solutions — sign in with MCOM first')
+      return {
+        enabled: false,
+        linked: false,
+        balance: 0,
+        availableBalance: 0,
+        currency: 'MCOM',
+        status: 'UNLINKED',
+        topUpUrl: this.topUpUrl,
+      }
     }
 
     if (!this.mcomWallet.enabled) {
       return {
         enabled: false,
+        linked: true,
         balance: 0,
         availableBalance: 0,
         currency: 'MCOM',
@@ -64,6 +85,7 @@ export class PaymentsService {
       const balance = await this.mcomWallet.getBalance(user.mcomUserId)
       return {
         enabled: true,
+        linked: true,
         balance: balance.balance,
         availableBalance: balance.availableBalance,
         currency: balance.currency || 'MCOM',

@@ -58,9 +58,9 @@ export const validationSchema = Joi.object({
   // Optional override for the Central Hub wallet top-up page. Defaults to
   // `${MCOM_SOLUTIONS_URL}/dashboard/wallet` when omitted.
   MCOM_WALLET_TOPUP_URL: Joi.string().uri().allow('').default(''),
-  // MCOM Pay partner gateway (/api/v1/app-payments). All in-app charges are
-  // created server-side with method "wallet" so customers pay from their
-  // centralized MCOM Wallet balance.
+  // MCOM Pay partner gateway (/api/v1/app-payments). In-app charges are
+  // created server-side (wallet, Stripe or PayPal) and always carry the payer's
+  // Central Hub Solution user id from SSO.
   MCOM_PAY_ENABLED: Joi.string().valid('true', 'false').default('true'),
   REDIS_URL: Joi.string().optional().empty('').default('redis://localhost:6379'),
 })

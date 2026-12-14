@@ -1,17 +1,10 @@
 import api from './api'
-import type { RuleScope } from './membershipPricingStore'
+import type { RuleScope } from './plans'
 
 /* ------------------------------------------------------------------ */
 /*  System resources — the canonical list of things a plan controls.   */
 /*                                                                     */
-/*  Each resource maps to the screens in the project that actually     */
-/*  use/enforce it. Rule labels in Pricing & Plans come from here      */
-/*  (no free-typing): an admin picks a resource, then only sets the    */
-/*  Normal / Pro / Pro+ numbers.                                       */
-/*                                                                     */
-/*  Usage data is fetched from the API via `getSystemResources()`.     */
-/*  The helper functions (`systemResource`, `resourcePages`,           */
-/*  `resourceUsage`) read from a local cache populated by that call.  */
+/*  Usage data is fetched from `/users/me/usage-stats` via `api.ts`.   */
 /* ------------------------------------------------------------------ */
 
 export interface SystemResource {
@@ -31,28 +24,26 @@ interface UsageStats {
   friend_allocations: number
   additional_cards: number
   total_wallet_balance: number
+  qr_routing_rules?: number
 }
-
-/* ------------------------------------------------------------------ */
-/*  Static page mappings — navigation links that never change.          */
-/* ------------------------------------------------------------------ */
 
 const PAGE_MAP: Record<string, { label: string; href: string }[]> = {
   'Business VCards': [
-    { label: 'Business vCards', href: '/user/vcards' },
+    { label: 'Business VCards', href: '/b/vcards' },
     { label: 'Admin · VCard templates', href: '/admin/vcard-management/business-vcard-templates' },
   ],
   'Consumer VCards': [
-    { label: 'Consumer vCards', href: '/c/vcard-templates' },
-    { label: 'Admin · Consumer vCard templates', href: '/admin/vcard-management/consumer-vcard-templates' },
+    { label: 'Consumer VCard', href: '/c/vcard' },
+    { label: 'Admin · Consumer VCard templates', href: '/admin/vcard-management/consumer-vcard-templates' },
   ],
   'Business Cards': [
-    { label: 'Business Cards', href: '/user/cards' },
+    { label: 'Business Cards', href: '/b/cards' },
   ],
   'Consumer Cards': [
-    { label: 'Consumer Cards', href: '/c/cards' },
+    { label: 'Consumer Cards', href: '/c/vcard' },
   ],
   'Friends & Family': [
+    { label: 'Friends & Family', href: '/c/family' },
     { label: 'Friends & Family config', href: '/admin/card-management/card-template-builder/friends-family' },
   ],
   'e-Card face value': [
@@ -79,15 +70,11 @@ const RESOURCE_META: { label: string; description: string; scope: RuleScope }[] 
   { label: 'Additional Cards', description: 'Extra cards the business can issue on top of the plan and share to family & friends.', scope: 'Business usage' },
 ]
 
-/* ------------------------------------------------------------------ */
-/*  Cache                                                              */
-/* ------------------------------------------------------------------ */
-
 let cachedResources: SystemResource[] | null = null
 let inflight: Promise<SystemResource[]> | null = null
 
 function buildResources(stats: UsageStats): SystemResource[] {
-  return RESOURCE_META.map(meta => {
+  return RESOURCE_META.map((meta) => {
     const pages = PAGE_MAP[meta.label] ?? []
     let usage: SystemResource['usage']
 
@@ -111,7 +98,7 @@ function buildResources(stats: UsageStats): SystemResource[] {
         usage = { used: 0, display: `£${stats.total_wallet_balance}`, unit: 'face value' }
         break
       case 'QR routing rules':
-        usage = { used: 12, unit: 'rules' }
+        usage = { used: stats.qr_routing_rules ?? 0, unit: 'rules' }
         break
       case 'Additional Cards':
         usage = { used: stats.additional_cards, unit: 'cards' }
@@ -122,67 +109,57 @@ function buildResources(stats: UsageStats): SystemResource[] {
   })
 }
 
-/* ------------------------------------------------------------------ */
-/*  Public API                                                         */
-/* ------------------------------------------------------------------ */
-
 /** Fetch usage stats from the API and cache the system resources list. */
 export async function getSystemResources(): Promise<SystemResource[]> {
   if (cachedResources) return cachedResources
   if (inflight) return inflight
 
-  inflight = api.get('/users/me/usage-stats').then((res: { data: UsageStats }) => {
-    const stats = res.data
-    cachedResources = buildResources(stats)
-    inflight = null
-    return cachedResources
-  }).catch(() => {
-    inflight = null
-    // Fallback: return resources with zeroed usage so the UI still renders
-    const fallback = buildResources({
-      business_vcards: 0,
-      consumer_vcards: 0,
-      business_cards: 0,
-      consumer_cards: 0,
-      family_allocations: 0,
-      friend_allocations: 0,
-      additional_cards: 0,
-      total_wallet_balance: 0,
+  inflight = api
+    .get('/users/me/usage-stats')
+    .then((res: { data: UsageStats }) => {
+      const stats = res.data
+      cachedResources = buildResources(stats)
+      inflight = null
+      return cachedResources
     })
-    cachedResources = fallback
-    return fallback
-  })
+    .catch(() => {
+      inflight = null
+      const fallback = buildResources({
+        business_vcards: 0,
+        consumer_vcards: 0,
+        business_cards: 0,
+        consumer_cards: 0,
+        family_allocations: 0,
+        friend_allocations: 0,
+        additional_cards: 0,
+        total_wallet_balance: 0,
+        qr_routing_rules: 0,
+      })
+      cachedResources = fallback
+      return fallback
+    })
 
   return inflight
 }
 
-/** Invalidate cache so the next `getSystemResources()` call re-fetches. */
 export function invalidateResourcesCache(): void {
   cachedResources = null
 }
 
-/** Synchronous lookup — only valid after `getSystemResources()` has resolved. */
 export function systemResource(label: string): SystemResource | undefined {
-  return cachedResources?.find(r => r.label.toLowerCase() === label.toLowerCase())
+  return cachedResources?.find((r) => r.label.toLowerCase() === label.toLowerCase())
 }
 
-/** The pages a rule label drives (falls back to an empty list). */
 export function resourcePages(label: string): { label: string; href: string }[] {
   return systemResource(label)?.pages ?? []
 }
 
-/** The live usage for a resource label (falls back to `null`). */
 export function resourceUsage(label: string): { used: number; unit?: string; display?: string } | null {
   return systemResource(label)?.usage ?? null
 }
 
-/**
- * Static snapshot of resource metadata (labels, descriptions, scopes)
- * without usage — useful for dropdowns/lists that don't need live counts.
- * Always returns the full catalog regardless of fetch state.
- */
 export function getAllResourceLabels(): { label: string; description: string; scope: RuleScope; pages: { label: string; href: string }[] }[] {
-  return RESOURCE_META.map(meta => ({
+  return RESOURCE_META.map((meta) => ({
     label: meta.label,
     description: meta.description,
     scope: meta.scope,

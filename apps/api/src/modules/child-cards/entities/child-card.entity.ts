@@ -11,6 +11,9 @@ import {
 import { User } from '../../users/entities/user.entity'
 import { Card } from '../../cards/entities/card.entity'
 
+export type SubcardRelationshipType = 'FAMILY' | 'FRIEND'
+export type SubcardUnlockStatus = 'none' | 'requested' | 'approved' | 'rejected'
+
 @Entity({ name: 'child_cards' })
 @Unique('uq_child_cards_pair', ['cardId', 'childId'])
 export class ChildCard {
@@ -34,6 +37,33 @@ export class ChildCard {
   /** Relationship used by the customer Friends & Family dashboard. */
   @Column({ type: 'varchar', length: 50, default: 'Family' })
   relationship!: string
+
+  @Column({ name: 'relationship_type', type: 'varchar', length: 20, default: 'FAMILY' })
+  relationshipType!: SubcardRelationshipType
+
+  @Column({ name: 'is_locked', type: 'boolean', default: false })
+  isLocked!: boolean
+
+  @Column({ name: 'locked_at', type: 'timestamptz', nullable: true })
+  lockedAt!: Date | null
+
+  @Column({ name: 'locked_by_user_id', type: 'uuid', nullable: true })
+  lockedByUserId!: string | null
+
+  @Column({ name: 'unlock_status', type: 'varchar', length: 20, default: 'none' })
+  unlockStatus!: SubcardUnlockStatus
+
+  @Column({ name: 'unlock_reason', type: 'text', nullable: true })
+  unlockReason!: string | null
+
+  @Column({ name: 'unlock_requested_at', type: 'timestamptz', nullable: true })
+  unlockRequestedAt!: Date | null
+
+  @Column({ name: 'unlock_resolved_by_admin_id', type: 'uuid', nullable: true })
+  unlockResolvedByAdminId!: string | null
+
+  @Column({ name: 'unlock_resolved_at', type: 'timestamptz', nullable: true })
+  unlockResolvedAt!: Date | null
 
   @Column({ name: 'can_view', default: true })
   canView!: boolean

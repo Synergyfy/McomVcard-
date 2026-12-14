@@ -84,10 +84,10 @@ export default function BusinessCustomersPage() {
                                 <div className="flex items-center gap-2">
                                     <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">{c.name}</p>
                                     {c.status === 'new' && (
-                                        <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 text-[10px] font-semibold">NEW</span>
+                                        <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 text-xs font-semibold">NEW</span>
                                     )}
                                     {c.status === 'at-risk' && (
-                                        <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 text-[10px] font-semibold">AT RISK</span>
+                                        <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 text-xs font-semibold">AT RISK</span>
                                     )}
                                 </div>
                                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
@@ -137,7 +137,7 @@ function MiniStat({ label, value, color }: { label: string; value: string; color
 
 function Metric({ icon, label, value }: { icon: string; label: string; value: number }) {
     return (
-        <span className="flex items-center gap-1 text-[11px] text-gray-500 dark:text-gray-400">
+        <span className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400">
             <svg className="w-3.5 h-3.5 text-gray-300 dark:text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d={icon} />
             </svg>

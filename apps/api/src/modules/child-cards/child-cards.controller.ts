@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common'
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common'
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -21,7 +21,7 @@ import { UserResponseDto } from '../../lib/utils/dto/user-response.dto'
 import { ApiResponse } from '../../lib/utils/api-response'
 import { ChildCardsService } from './child-cards.service'
 import { ChildCardResponseDto } from './dto/child-card-response.dto'
-import { CreateChildCardDto, UpdateChildCardDto } from './dto/child-card.dto'
+import { CreateChildCardDto, RequestSubcardUnlockDto, UpdateChildCardDto } from './dto/child-card.dto'
 
 @ApiTags('child-cards')
 @ApiExtraModels(ApiResponse, ChildCardResponseDto)
@@ -114,6 +114,36 @@ export class ChildCardsController {
   @ApiBadRequestResponse({ description: 'Missing wallet allocation when enabling can_use_wallet' })
   async updateChildCard(@CurrentUser() user: UserResponseDto, @Param('id', new ParseUUIDPipe()) id: string, @Body() body: UpdateChildCardDto) {
     return this.childCardsService.update(user.id, id, body)
+  }
+
+  @Post('child-cards/:id/lock')
+  @HttpCode(200)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Lock a subcard allocation', description: 'Locks a subcard allocation inside a DB transaction so relationshipType, permissions, and deletion require Admin unlock approval.' })
+  @ApiOkResponse({ description: 'Subcard allocation locked' })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
+  @ApiForbiddenResponse({ description: 'Only the card owner can lock this subcard' })
+  @ApiNotFoundResponse({ description: 'Child card not found' })
+  async lockChildCard(@CurrentUser() user: UserResponseDto, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.childCardsService.lock(user.id, id)
+  }
+
+  @Post('child-cards/:id/request-unlock')
+  @HttpCode(200)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Request Admin unlock for a locked subcard', description: 'Submits an unlock/reassignment request for Admin review.' })
+  @ApiBody({ type: RequestSubcardUnlockDto })
+  @ApiOkResponse({ description: 'Unlock request submitted' })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
+  @ApiForbiddenResponse({ description: 'Only the card owner can request an unlock' })
+  @ApiBadRequestResponse({ description: 'Subcard is not locked or unlock already pending' })
+  @ApiNotFoundResponse({ description: 'Child card not found' })
+  async requestUnlock(
+    @CurrentUser() user: UserResponseDto,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: RequestSubcardUnlockDto,
+  ) {
+    return this.childCardsService.requestUnlock(user.id, id, body.reason)
   }
 
   @Delete('child-cards/:id')

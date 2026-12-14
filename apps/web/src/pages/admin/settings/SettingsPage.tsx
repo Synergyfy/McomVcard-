@@ -178,7 +178,7 @@ export default function SettingsPage() {
         {tab === 'payment' && (
           <div className="space-y-4">
             <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-5">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-blue-500">Managed by MCOM</p>
+              <p className="text-xs font-bold uppercase tracking-wider text-blue-500">Managed by MCOM</p>
               <h3 className="mt-1 text-base font-extrabold text-gray-900 dark:text-white">Centralized payments</h3>
               <p className="mt-2 text-sm leading-relaxed text-gray-600 dark:text-gray-300">
                 Stripe, PayPal and the MCOM Wallet are configured and processed by MCOM Central Hub Solution. VCard

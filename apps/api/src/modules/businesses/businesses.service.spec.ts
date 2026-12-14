@@ -16,6 +16,7 @@ import { CreateLocationDto } from './dto/create-location.dto'
 import { CreateBusinessHourDto } from './dto/create-business-hour.dto'
 import { CreateBrandDto } from './dto/create-brand.dto'
 import { CacheService } from '../../lib/cache/cache.service'
+import { CapabilitiesService } from '../capabilities/capabilities.service'
 
 type MockRepo = Partial<Record<keyof Repository<any>, jest.Mock>>
 
@@ -28,6 +29,7 @@ function createMockRepo(): MockRepo {
     save: jest.fn(),
     update: jest.fn(),
     delete: jest.fn(),
+    count: jest.fn(),
   }
 }
 
@@ -106,6 +108,7 @@ describe('BusinessesService', () => {
   let membershipsRepo: MockRepo
   let membershipTiersRepo: MockRepo
   let cardsRepo: MockRepo
+  let capabilitiesService: { resolveForUser: jest.Mock }
 
   beforeEach(async () => {
     businessesRepo = createMockRepo()
@@ -116,6 +119,19 @@ describe('BusinessesService', () => {
     membershipsRepo = createMockRepo()
     membershipTiersRepo = createMockRepo()
     cardsRepo = createMockRepo()
+    capabilitiesService = {
+      resolveForUser: jest.fn().mockResolvedValue({
+        allowed: true,
+        source: 'plan',
+        planName: 'Gold',
+        variantName: 'Pro',
+        capabilities: {
+          maxVCards: { key: 'maxVCards', mode: 'limited', enabled: true, limit: 10 },
+          maxBusinessCards: { key: 'maxBusinessCards', mode: 'limited', enabled: true, limit: 25 },
+          maxFriendsFamily: { key: 'maxFriendsFamily', mode: 'unlimited', enabled: true, limit: null },
+        },
+      }),
+    }
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -138,6 +154,7 @@ describe('BusinessesService', () => {
             invalidate: jest.fn().mockResolvedValue(undefined),
           },
         },
+        { provide: CapabilitiesService, useValue: capabilitiesService },
       ],
     }).compile()
 
@@ -729,6 +746,23 @@ describe('BusinessesService', () => {
       await expect(
         service.removeBrandByBrand('br-1', 'u1'),
       ).rejects.toThrow(NotFoundException)
+    })
+  })
+
+  describe('getPermissionsForUser', () => {
+    it('delegates limit resolution to CapabilitiesService.resolveForUser', async () => {
+      businessesRepo.findOne!.mockResolvedValue(makeBusiness())
+      membershipsRepo.findOne!.mockResolvedValue(null)
+      cardsRepo.count!.mockResolvedValueOnce(2).mockResolvedValueOnce(5)
+
+      const perms = await service.getPermissionsForUser('u1')
+
+      expect(capabilitiesService.resolveForUser).toHaveBeenCalledWith('u1')
+      expect(perms.limits.vcards).toBe(10)
+      expect(perms.limits.business_cards).toBe(25)
+      expect(perms.limits.friends_family).toBeNull()
+      expect(perms.remaining.vcards).toBe(8)
+      expect(perms.remaining.business_cards).toBe(20)
     })
   })
 })

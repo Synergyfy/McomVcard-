@@ -119,8 +119,8 @@ export default function ConsumerCardsPage() {
                 <div className="min-w-0">
                     <p className="text-sm font-bold text-gray-900 dark:text-white truncate">{c.name}</p>
                     <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{c.business}</p>
-                    <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${meta.badge}`}>{meta.label}</span>
-                    {c.source && <p className="mt-1 text-[10px] text-gray-400 dark:text-gray-500 truncate">Source: {c.source}</p>}
+                    <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-xs font-bold uppercase ${meta.badge}`}>{meta.label}</span>
+                    {c.source && <p className="mt-1 text-xs text-gray-400 dark:text-gray-500 truncate">Source: {c.source}</p>}
                 </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -146,7 +146,7 @@ export default function ConsumerCardsPage() {
                         >
                             Edit
                         </button>
-                        <span className="absolute bottom-full right-0 mb-1.5 w-48 px-3 py-2 bg-gray-900 dark:bg-gray-700 text-white text-[10px] rounded-lg shadow-lg z-20 hidden group-hover:block pointer-events-none">
+                        <span className="absolute bottom-full right-0 mb-1.5 w-48 px-3 py-2 bg-gray-900 dark:bg-gray-700 text-white text-xs rounded-lg shadow-lg z-20 hidden group-hover:block pointer-events-none">
                             Editing is managed by {c.business || 'the issuing business'} on this card.
                         </span>
                     </span>
@@ -181,7 +181,7 @@ export default function ConsumerCardsPage() {
                         <div className={`w-8 h-8 rounded-lg ${o.bg} flex items-center justify-center mx-auto mb-1.5`}>
                             <span className={`text-sm font-black ${o.color}`}>{o.count}</span>
                         </div>
-                        <p className="text-[11px] font-bold text-gray-600 dark:text-gray-300">{o.label}</p>
+                        <p className="text-xs font-bold text-gray-600 dark:text-gray-300">{o.label}</p>
                     </button>
                 ))}
             </div>
@@ -190,7 +190,7 @@ export default function ConsumerCardsPage() {
             <div ref={primaryRef} className="space-y-4 scroll-mt-4">
                 <div className="flex items-center justify-between">
                     <h2 className="text-sm font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider">Primary VCard</h2>
-                    <span className="px-2 py-0.5 rounded-full bg-orange-100 dark:bg-orange-500/20 text-orange-600 dark:text-orange-400 text-[10px] font-bold uppercase">Main card</span>
+                    <span className="px-2 py-0.5 rounded-full bg-orange-100 dark:bg-orange-500/20 text-orange-600 dark:text-orange-400 text-xs font-bold uppercase">Main card</span>
                 </div>
                 <ConsumerVCard profile={profile} />
                 <Link
@@ -208,7 +208,7 @@ export default function ConsumerCardsPage() {
             <div ref={businessRef} className="space-y-4 scroll-mt-4">
                 <div className="flex items-center justify-between">
                     <h2 className="text-sm font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider">{CATEGORY_META.business.label} Cards</h2>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${CATEGORY_META.business.badge}`}>{groups.business.length}</span>
+                    <span className={`px-2 py-0.5 rounded-full text-xs font-bold uppercase ${CATEGORY_META.business.badge}`}>{groups.business.length}</span>
                 </div>
                 <p className="text-xs text-gray-400 -mt-2">{CATEGORY_META.business.desc}</p>
                 {groups.business.length ? (
@@ -220,7 +220,7 @@ export default function ConsumerCardsPage() {
             <div ref={loyaltyRef} className="space-y-4 scroll-mt-4">
                 <div className="flex items-center justify-between">
                     <h2 className="text-sm font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider">{CATEGORY_META.loyalty.label} Cards</h2>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${CATEGORY_META.loyalty.badge}`}>{groups.loyalty.length}</span>
+                    <span className={`px-2 py-0.5 rounded-full text-xs font-bold uppercase ${CATEGORY_META.loyalty.badge}`}>{groups.loyalty.length}</span>
                 </div>
                 <p className="text-xs text-gray-400 -mt-2">{CATEGORY_META.loyalty.desc}</p>
                 {groups.loyalty.length ? (
@@ -232,7 +232,7 @@ export default function ConsumerCardsPage() {
             <div ref={rewardsRef} className="space-y-4 scroll-mt-4">
                 <div className="flex items-center justify-between">
                     <h2 className="text-sm font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider">{CATEGORY_META.rewards.label} Cards</h2>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${CATEGORY_META.rewards.badge}`}>{groups.rewards.length}</span>
+                    <span className={`px-2 py-0.5 rounded-full text-xs font-bold uppercase ${CATEGORY_META.rewards.badge}`}>{groups.rewards.length}</span>
                 </div>
                 <p className="text-xs text-gray-400 -mt-2">{CATEGORY_META.rewards.desc}</p>
                 {groups.rewards.length ? (
@@ -244,24 +244,24 @@ export default function ConsumerCardsPage() {
             <div ref={eCardRef} className="space-y-4 scroll-mt-4">
                 <div className="flex items-center justify-between">
                     <h2 className="text-sm font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider">Stored Value / E-Cards</h2>
-                    <span className="px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 text-[10px] font-bold uppercase">{eCardCount}</span>
+                    <span className="px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 text-xs font-bold uppercase">{eCardCount}</span>
                 </div>
 
                 {profile.eCardId ? (
                     <div className="bg-gradient-to-br from-indigo-50 to-blue-50 dark:from-indigo-500/10 dark:to-blue-500/10 rounded-3xl border border-indigo-100 dark:border-indigo-500/20 p-5 shadow-sm relative overflow-hidden">
                         <div className="absolute top-0 right-0 p-4">
-                            <span className="px-2 py-1 rounded-lg bg-indigo-500 text-white text-[10px] font-bold uppercase">E-Card</span>
+                            <span className="px-2 py-1 rounded-lg bg-indigo-500 text-white text-xs font-bold uppercase">E-Card</span>
                         </div>
                         <div className="flex flex-col gap-1">
                             <p className="text-xs font-medium text-indigo-600 dark:text-indigo-400 uppercase tracking-wide">Available Balance</p>
                             <p className="text-3xl font-black text-gray-900 dark:text-white">{profile.eCardFaceValue || '£0.00'}</p>
                             <div className="mt-4 grid grid-cols-2 gap-4">
                                 <div>
-                                    <p className="text-[10px] text-gray-500 dark:text-gray-400 uppercase">Status</p>
+                                    <p className="text-xs text-gray-500 dark:text-gray-400 uppercase">Status</p>
                                     <p className="text-xs font-bold text-gray-900 dark:text-white">{profile.eCardStatus}</p>
                                 </div>
                                 <div>
-                                    <p className="text-[10px] text-gray-500 dark:text-gray-400 uppercase">Expires</p>
+                                    <p className="text-xs text-gray-500 dark:text-gray-400 uppercase">Expires</p>
                                     <p className="text-xs font-bold text-gray-900 dark:text-white">{profile.eCardExpiryDate || 'N/A'}</p>
                                 </div>
                             </div>
@@ -289,7 +289,7 @@ export default function ConsumerCardsPage() {
                 <div className="flex items-center justify-between">
                     <h2 className="text-sm font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider">Friends & Family</h2>
                     <div className="text-right">
-                        <p className="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase">{used} of {total} used</p>
+                        <p className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase">{used} of {total} used</p>
                         <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400">{remaining} remaining</p>
                     </div>
                 </div>
@@ -305,7 +305,7 @@ export default function ConsumerCardsPage() {
                                     <p className="text-sm font-bold text-gray-900 dark:text-white truncate">{card.name}</p>
                                     <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{card.relationship}</p>
                                 </div>
-                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                <span className={`px-2 py-0.5 rounded-full text-xs font-bold uppercase ${
                                     card.status === 'Active' ? 'bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400' : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400'
                                 }`}>
                                     {card.status}

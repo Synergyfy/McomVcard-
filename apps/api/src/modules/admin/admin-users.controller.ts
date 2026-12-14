@@ -1,6 +1,9 @@
 import {
+  BadRequestException,
   Controller,
+  ForbiddenException,
   Get,
+  Optional,
   Post,
   Patch,
   Delete,
@@ -31,12 +34,17 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard'
 import { RolesGuard } from '../roles/guards/roles.guard'
 import { Roles } from '../roles/decorators/roles.decorator'
 import { User } from '../users/entities/user.entity'
-import { IsIn, IsString, IsEmail, IsOptional, MinLength } from 'class-validator'
+import { Card, CardType } from '../cards/entities/card.entity'
+import { IsIn, IsString, IsEmail, IsInt, IsOptional, Min, MinLength } from 'class-validator'
 import { ApiPropertyOptional } from '@nestjs/swagger'
+import { CurrentUser } from '../auth/current-user.decorator'
 import { ApiResponse } from '../../lib/utils/api-response'
+import { CacheService } from '../../lib/cache/cache.service'
 import { AdminPaginatedQueryDto } from './dto/admin-paginated-query.dto'
 import { UserResponseDto } from '../../lib/utils/dto/user-response.dto'
 import { RolesService } from '../roles/roles.service'
+import { AuthService } from '../auth/auth.service'
+import { ActivityService } from '../activity/activity.service'
 import * as bcrypt from 'bcryptjs'
 import { JwtService } from '@nestjs/jwt'
 import { getSchemaPath } from '@nestjs/swagger'
@@ -164,6 +172,18 @@ class UpdateUserBodyDto {
   @IsOptional()
   @IsString()
   password_confirmation?: string
+
+  @ApiPropertyOptional({ example: 5, description: 'Admin override for family-card allowance (null clears the override)' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  family_card_limit?: number | null
+
+  @ApiPropertyOptional({ example: 5, description: 'Admin override for friend-card allowance (null clears the override)' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  friend_card_limit?: number | null
 }
 
 
@@ -177,8 +197,13 @@ export class AdminUsersController {
   constructor(
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
+    @InjectRepository(Card)
+    private readonly cardRepo: Repository<Card>,
     private readonly rolesService: RolesService,
     private readonly jwtService: JwtService,
+    private readonly cache: CacheService,
+    @Optional() private readonly authService?: AuthService,
+    @Optional() private readonly activityService?: ActivityService,
   ) {}
 
 
@@ -191,9 +216,10 @@ export class AdminUsersController {
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
   @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN)' })
   async listUsers(@Query() query: AdminPaginatedQueryDto) {
-    const { page = 1, limit = 20, search, status, sort = 'created_at', order = 'DESC' } = query
-    const sortMap: Record<string, string> = { created_at: 'u.createdAt', updated_at: 'u.updatedAt', name: 'u.name', id: 'u.id', email: 'u.email', status: 'u.status' }
-    const sortField = sortMap[sort] || 'u.createdAt'
+    const { page = 1, limit = 20, search, status, role, sort = 'created_at', order = 'DESC' } = query
+    const sortMap: Record<string, string> = { created_at: 'u.createdAt', updated_at: 'u.updatedAt', name: 'u.firstName', first_name: 'u.firstName', last_name: 'u.lastName', id: 'u.id', email: 'u.email', status: 'u.status' }
+    const sortField = typeof sort === 'string' && Object.prototype.hasOwnProperty.call(sortMap, sort) ? sortMap[sort] : 'u.createdAt'
+    const sortOrder: 'ASC' | 'DESC' = String(order).toUpperCase() === 'ASC' ? 'ASC' : 'DESC'
 
     const qb = this.userRepo.createQueryBuilder('u')
       .leftJoinAndSelect('u.userRoles', 'ur')
@@ -210,10 +236,45 @@ export class AdminUsersController {
       qb.andWhere('u.status = :status', { status })
     }
 
+    // Role is the authoritative discriminator for dashboard identity (set from
+    // Central Hub during SSO). A CUSTOMER filter must never leak business,
+    // staff or admin accounts into the consumer list.
+    if (role) {
+      const roleName = role.trim().toUpperCase()
+
+      if (roleName === 'CUSTOMER') {
+        // Central's profile type wins when present; the local CUSTOMER role is
+        // only the fallback for accounts with no Central profile snapshot yet.
+        // This keeps the list correct even before a changed role is re-synced.
+        qb.andWhere(
+          `(
+            UPPER(u.mcomProfileType) = 'CUSTOMER'
+            OR (
+              NULLIF(TRIM(u.mcomProfileType), '') IS NULL
+              AND EXISTS (
+                SELECT 1 FROM user_roles ur_filter
+                INNER JOIN roles r_filter ON r_filter.id = ur_filter.role_id
+                WHERE ur_filter.user_id = u.id AND UPPER(r_filter.name) = 'CUSTOMER'
+              )
+            )
+          )`,
+        )
+      } else {
+        qb.andWhere(
+          `EXISTS (
+            SELECT 1 FROM user_roles ur_filter
+            INNER JOIN roles r_filter ON r_filter.id = ur_filter.role_id
+            WHERE ur_filter.user_id = u.id AND UPPER(r_filter.name) = :role
+          )`,
+          { role: roleName },
+        )
+      }
+    }
+
     const total = await qb.getCount()
 
     const users = await qb
-      .orderBy(sortField, order as 'ASC' | 'DESC')
+      .orderBy(sortField, sortOrder)
       .skip((page - 1) * limit)
       .take(limit)
       .getMany()
@@ -288,6 +349,18 @@ export class AdminUsersController {
       }
     }
 
+    const cards = await this.cardRepo.find({
+      where: { ownerId: user.id },
+      relations: { template: true },
+      order: { createdAt: 'DESC' },
+    })
+
+    const pickCard = (type: CardType) => cards.find((card) => card.type === type) ?? null
+    const consumerVcard = pickCard(CardType.CONSUMER_VCARD)
+    const consumerCard = pickCard(CardType.CONSUMER_STORE_CARD)
+    const cardStatus = (card: Card | null) =>
+      card ? (String(card.status).toLowerCase() === 'active' ? 'Active' : 'Issued') : 'Not Assigned'
+
     const data = {
       id: user.id,
       email: user.email,
@@ -301,6 +374,21 @@ export class AdminUsersController {
       is_verified: user.isVerified,
       created_at: user.createdAt,
       roles: roleNames,
+      family_card_limit: user.familyCardLimit ?? null,
+      friend_card_limit: user.friendCardLimit ?? null,
+      membership_level: user.mcomMembershipLevel ?? null,
+      membership_status: user.mcomMembershipStatus ?? null,
+      vcard_status: cardStatus(consumerVcard),
+      vcard_id: consumerVcard?.id ?? null,
+      vcard_name: consumerVcard?.name ?? null,
+      vcard_slug: consumerVcard?.slug ?? null,
+      vcard_issued_at: consumerVcard?.assignedAt ?? consumerVcard?.createdAt ?? null,
+      card_status: cardStatus(consumerCard),
+      card_id: consumerCard?.id ?? null,
+      card_name: consumerCard?.name ?? null,
+      card_slug: consumerCard?.slug ?? null,
+      card_template: consumerCard?.template?.name ?? null,
+      card_issued_at: consumerCard?.assignedAt ?? consumerCard?.createdAt ?? null,
     }
 
     return ApiResponse.success(data, 'User retrieved', 200)
@@ -312,7 +400,11 @@ export class AdminUsersController {
   @ApiParam({ name: 'id', description: 'User UUID', type: String })
   @ApiBody({ type: UpdateUserBodyDto })
   @ApiOkResponse({ description: 'Updated user' })
-  async updateUser(@Param('id', ParseUUIDPipe) id: string, @Body() body: UpdateUserBodyDto) {
+  async updateUser(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: UpdateUserBodyDto,
+    @CurrentUser() admin?: UserResponseDto,
+  ) {
     const user = await this.userRepo.findOne({ where: { id } })
     if (!user) return ApiResponse.message('User not found', 404)
 
@@ -329,6 +421,8 @@ export class AdminUsersController {
     if (body.address !== undefined) user.address = body.address
     if (body.company_website !== undefined) user.companyWebsite = body.company_website
     if (body.status !== undefined) user.status = body.status
+    if (body.family_card_limit !== undefined) user.familyCardLimit = body.family_card_limit
+    if (body.friend_card_limit !== undefined) user.friendCardLimit = body.friend_card_limit
 
     if (body.password !== undefined) {
       if (body.password !== body.password_confirmation) {
@@ -338,7 +432,22 @@ export class AdminUsersController {
     }
 
     const saved = await this.userRepo.save(user)
+
+    if (body.family_card_limit !== undefined || body.friend_card_limit !== undefined) {
+      await Promise.all([
+        this.cache.del(`consumer:${saved.id}:profile`),
+        this.cache.del(`consumer:${saved.id}:dashboard`),
+      ])
+    }
+
     const roles = await this.rolesService.getRoleNamesForUser(saved.id)
+
+    await this.activityService?.logAdminAction({
+      userId: admin?.id ?? null,
+      type: 'user',
+      title: `Admin updated user ${saved.email}`,
+      metadata: { targetUserId: saved.id },
+    })
 
     return ApiResponse.success(
       {
@@ -354,6 +463,8 @@ export class AdminUsersController {
         is_verified: saved.isVerified,
         created_at: saved.createdAt,
         roles,
+        family_card_limit: saved.familyCardLimit ?? null,
+        friend_card_limit: saved.friendCardLimit ?? null,
       },
       'User updated',
       200,
@@ -373,6 +484,7 @@ export class AdminUsersController {
   async updateStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: UpdateStatusBodyDto,
+    @CurrentUser() admin?: UserResponseDto,
   ) {
     const user = await this.userRepo.findOne({
       where: { id },
@@ -385,6 +497,13 @@ export class AdminUsersController {
 
     user.status = body.status
     await this.userRepo.save(user)
+
+    await this.activityService?.logAdminAction({
+      userId: admin?.id ?? null,
+      type: 'user',
+      title: `Updated user ${user.email} status to ${body.status}`,
+      metadata: { targetUserId: user.id, status: body.status },
+    })
 
     const roleNames: string[] = []
     if (user.userRoles) {
@@ -423,7 +542,7 @@ export class AdminUsersController {
   @ApiOkResponse({ description: 'Deactivation confirmation' })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
   @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN)' })
-  async deactivateUser(@Param('id', ParseUUIDPipe) id: string) {
+  async deactivateUser(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() admin?: UserResponseDto) {
     const user = await this.userRepo.findOne({ where: { id } })
 
     if (!user) {
@@ -432,6 +551,13 @@ export class AdminUsersController {
 
     user.status = 'deactivated'
     await this.userRepo.save(user)
+
+    await this.activityService?.logAdminAction({
+      userId: admin?.id ?? null,
+      type: 'user',
+      title: `Deactivated user ${user.email}`,
+      metadata: { targetUserId: user.id },
+    })
 
     return ApiResponse.success(
       { success: true, message: 'User deactivated' },
@@ -451,7 +577,7 @@ export class AdminUsersController {
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
   @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN)' })
   @ApiBadRequestResponse({ description: 'Email already in use or invalid input' })
-  async createUser(@Body() body: CreateUserBodyDto) {
+  async createUser(@Body() body: CreateUserBodyDto, @CurrentUser() admin?: UserResponseDto) {
     if (body.password !== body.password_confirmation) {
       return ApiResponse.message('Passwords do not match', 400)
     }
@@ -484,6 +610,13 @@ export class AdminUsersController {
 
     const roleNames = await this.rolesService.getRoleNamesForUser(saved.id)
 
+    await this.activityService?.logAdminAction({
+      userId: admin?.id ?? null,
+      type: 'user',
+      title: `Created user ${saved.email}`,
+      metadata: { targetUserId: saved.id },
+    })
+
     const data = {
       id: saved.id,
       email: saved.email,
@@ -503,14 +636,14 @@ export class AdminUsersController {
   @Post(':id/impersonate')
   @ApiOperation({
     summary: 'Impersonate a user (admin)',
-    description: 'Generates a token for the target user. Requires ADMIN role.',
+    description: 'Generates an impersonation session for an active non-admin user. Requires ADMIN role.',
   })
   @ApiParam({ name: 'id', description: 'User UUID', type: String })
   @ApiOkResponse({ description: 'Impersonation token generated' })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
-  @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN)' })
+  @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN) or cannot impersonate ADMIN' })
   @ApiNotFoundResponse({ description: 'User not found' })
-  async impersonate(@Param('id', ParseUUIDPipe) id: string) {
+  async impersonate(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() admin?: UserResponseDto) {
     const user = await this.userRepo.findOne({ where: { id } })
 
     if (!user) {
@@ -518,11 +651,26 @@ export class AdminUsersController {
     }
 
     if (user.status !== 'active') {
-      return ApiResponse.message('Account is deactivated', 400)
+      throw new BadRequestException('Cannot impersonate an inactive user')
     }
 
     const roles = await this.rolesService.getRoleNamesForUser(user.id)
-    const token = this.jwtService.sign({ user_id: user.id, roles })
+    if (roles.some((r) => String(r).toUpperCase() === 'ADMIN')) {
+      throw new ForbiddenException('Cannot impersonate an admin account')
+    }
+
+    await this.activityService?.logAdminAction({
+      userId: admin?.id ?? null,
+      type: 'impersonation',
+      title: `Admin started impersonating ${user.email}`,
+      metadata: { adminId: admin?.id ?? null, targetUserId: user.id },
+    })
+
+    if (this.authService) {
+      return this.authService.impersonate(user.id, { userAgent: 'admin-impersonation', ip: 'admin' })
+    }
+
+    const token = this.jwtService.sign({ user_id: user.id, roles, impersonated_by: admin?.id ?? null })
 
     const data = {
       token,

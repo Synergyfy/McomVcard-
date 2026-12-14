@@ -118,15 +118,27 @@ export default function CardsPage() {
         {filtered.length ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 pb-20">
             {filtered.map((c) => (
-              <div key={c.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden group hover:shadow-xl transition-all duration-300 cursor-pointer"
-                onClick={() => openPreview(c)}>
+              <div
+                key={c.id}
+                role="button"
+                tabIndex={0}
+                aria-label={`Preview ${c.name}`}
+                className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden group hover:shadow-xl transition-all duration-300 cursor-pointer focus:outline-none focus:ring-2 focus:ring-orange-500"
+                onClick={() => openPreview(c)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    openPreview(c)
+                  }
+                }}
+              >
                 {/* Card Preview */}
                 <div className="relative p-6" style={{ background: `linear-gradient(135deg, ${c.primaryColor}, ${c.secondaryColor})` }}>
                   <div className="flex items-center justify-between mb-10">
                     <div className="w-12 h-12 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
                       <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>
                     </div>
-                    <span className="text-[10px] px-2.5 py-1 rounded-full bg-white/20 text-white font-medium backdrop-blur-sm">{c.type}</span>
+                    <span className="text-xs px-2.5 py-1 rounded-full bg-white/20 text-white font-medium backdrop-blur-sm">{c.type}</span>
                   </div>
                   <h3 className="text-white font-bold text-lg mb-1">{c.name}</h3>
                   <p className="text-white/60 text-sm">{c.style}</p>
@@ -157,7 +169,7 @@ export default function CardsPage() {
                       <div className="w-4 h-4 rounded-full border-2 border-white shadow-sm -ml-1.5" style={{ backgroundColor: c.secondaryColor }} />
                       <div className="w-4 h-4 rounded-full border-2 border-white shadow-sm -ml-1.5" style={{ backgroundColor: c.accentColor }} />
                     </div>
-                    <span className="text-[10px] text-gray-400 ml-auto">Created {c.created}</span>
+                    <span className="text-xs text-gray-400 ml-auto">Created {c.created}</span>
                   </div>
                 </div>
               </div>

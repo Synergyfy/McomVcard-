@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
+import toast from 'react-hot-toast'
 import { consumerService, type ConsumerProfile } from '../../services/consumer'
 import CardProtectionPanel from '../../components/consumer/settings/CardProtectionPanel'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTheme } from '../../contexts/ThemeContext'
-import api from '../../services/api'
 
 const NOTIFICATION_PREFS = [
   { key: 'reward_reminders', label: 'Reward Reminders', desc: 'Get notified when rewards are about to expire' },
@@ -16,7 +16,6 @@ const NOTIFICATION_PREFS = [
   { key: 'promotional_offers', label: 'Promotional Offers', desc: 'Special deals and offers from saved businesses' },
 ] as const
 
-const PREF_KEY = 'mcom.consumer.notification-prefs'
 const LANGUAGES = [
   { value: 'en', label: 'English' },
   { value: 'es', label: 'Spanish' },
@@ -28,6 +27,9 @@ const LANGUAGES = [
   { value: 'tr', label: 'Turkish' },
   { value: 'zh', label: 'Chinese' },
 ]
+
+const defaultNotificationPrefs = (): Record<string, boolean> =>
+  Object.fromEntries(NOTIFICATION_PREFS.map((pref) => [pref.key, true]))
 
 export default function ConsumerSettingsPage() {
   const [profile, setProfile] = useState<ConsumerProfile | null>(null)
@@ -42,49 +44,59 @@ export default function ConsumerSettingsPage() {
   const [saved, setSaved] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [saving, setSaving] = useState(false)
-  const [activeTab, setActiveTab] = useState<'profile' | 'account' | 'security' | 'notifications' | 'preferences' | 'privacy'>('profile')
+  const [activeTab, setActiveTab] = useState<'profile' | 'security' | 'notifications' | 'preferences'>('profile')
   const [confirmLogout, setConfirmLogout] = useState(false)
   const { theme, toggleTheme } = useTheme()
-  const [language, setLanguage] = useState('en')
-  const [notificationPrefs, setNotificationPrefs] = useState<Record<string, boolean>>(() => {
-    try {
-      const raw = localStorage.getItem(PREF_KEY)
-      if (raw) return JSON.parse(raw)
-    } catch {
-      /* ignore corrupt preferences */
-    }
-    return Object.fromEntries(NOTIFICATION_PREFS.map((pref) => [pref.key, true]))
-  })
+  const [language, setLanguage] = useState(() => user?.language || 'en')
+  const [notificationPrefs, setNotificationPrefs] = useState<Record<string, boolean>>(() =>
+    defaultNotificationPrefs(),
+  )
 
   useEffect(() => {
     if (profile) setForm({ name: profile.name, email: profile.email, phone: profile.phone, location: profile.location })
   }, [profile])
 
   useEffect(() => {
-    api.get('/users/me/settings')
-      .then((res) => {
-        const settings = res.data as { language?: string }
-        if (settings?.language) setLanguage(settings.language)
+    consumerService
+      .getUserSettings()
+      .then((settings) => {
+        if (settings?.language && LANGUAGES.some((l) => l.value === settings.language)) {
+          setLanguage(settings.language)
+        }
+        const prefs = settings?.notification_prefs ?? settings?.notifications
+        if (prefs) {
+          setNotificationPrefs((prev) => ({ ...defaultNotificationPrefs(), ...prev, ...prefs }))
+        }
       })
-      .catch(() => { /* keep default */ })
-  }, [])
+      .catch(() => { /* keep defaults */ })
+  }, [user?.id])
 
   const updateNotificationPref = (key: string, value: boolean) => {
+    const previous = notificationPrefs
     const next = { ...notificationPrefs, [key]: value }
     setNotificationPrefs(next)
-    try {
-      localStorage.setItem(PREF_KEY, JSON.stringify(next))
-    } catch {
-      /* ignore quota errors */
-    }
+    consumerService
+      .updateUserSettings({ notification_prefs: next })
+      .then(() => toast.success('Preference updated'))
+      .catch(() => {
+        setNotificationPrefs(previous)
+        toast.error('Could not save notification preference')
+      })
   }
 
   const updateLanguage = async (value: string) => {
     setLanguage(value)
     try {
-      await api.patch('/users/me/settings', { language: value })
+      await consumerService.updateUserSettings({ language: value })
+      if (user) {
+        updateUser({ ...user, language: value })
+      }
+      toast.success('Language updated')
     } catch {
-      /* keep the selected value; the server will be retried on next change */
+      if (user) {
+        updateUser({ ...user, language: value })
+      }
+      toast.success('Language preference saved locally')
     }
   }
 
@@ -147,13 +159,6 @@ export default function ConsumerSettingsPage() {
     navigate('/login')
   }
 
-  const accountRows = [
-    { label: 'Consumer ID', value: profile.consumerId },
-    { label: 'MCOM Account', value: profile.centralUserId },
-    { label: 'Registration source', value: profile.registrationSource || 'MCOM Solutions' },
-    { label: 'Member since', value: new Date(profile.joined).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' }) },
-    { label: 'Membership', value: profile.membership },
-  ]
 
   return (
     <div>
@@ -161,7 +166,7 @@ export default function ConsumerSettingsPage() {
       <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-6">Settings</h1>
 
       <div className="flex gap-1 mb-6 bg-gray-100 dark:bg-gray-800 rounded-xl p-1 w-fit">
-        {(['profile', 'account', 'security', 'notifications', 'preferences', 'privacy'] as const).map((tab) => (
+        {(['profile', 'security', 'notifications', 'preferences'] as const).map((tab) => (
           <button key={tab} onClick={() => setActiveTab(tab)}
             className={`px-4 py-2 rounded-lg text-sm font-medium transition-all capitalize ${
               activeTab === tab ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm' : 'text-gray-500 hover:text-gray-700'
@@ -192,7 +197,7 @@ export default function ConsumerSettingsPage() {
                   title="Your full name as it appears on your customer card"
                   placeholder="Jane Smith" maxLength={100} required
                   className="w-full px-4 py-2.5 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500" />
-                <p className="text-[11px] text-gray-400">Shown on your card and activity.</p>
+                <p className="text-xs text-gray-400">Shown on your card and activity.</p>
               </div>
               <div className="space-y-1.5">
                 <label htmlFor="settings-email" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Email</label>
@@ -200,7 +205,7 @@ export default function ConsumerSettingsPage() {
                   title="Contact email. Changing it requires re-verification."
                   placeholder="jane@example.com" required
                   className="w-full px-4 py-2.5 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500" />
-                <p className="text-[11px] text-gray-400">We use this for receipts and account notices.</p>
+                <p className="text-xs text-gray-400">We use this for receipts and account notices.</p>
               </div>
               <div className="space-y-1.5">
                 <label htmlFor="settings-phone" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Phone</label>
@@ -208,7 +213,7 @@ export default function ConsumerSettingsPage() {
                   title="Optional contact phone number"
                   placeholder="+44 7700 900123" maxLength={40}
                   className="w-full px-4 py-2.5 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500" />
-                <p className="text-[11px] text-gray-400">Optional — used by businesses you book with.</p>
+                <p className="text-xs text-gray-400">Optional — used by businesses you book with.</p>
               </div>
               <div className="space-y-1.5">
                 <label htmlFor="settings-location" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Location</label>
@@ -216,7 +221,7 @@ export default function ConsumerSettingsPage() {
                   title="Your city or region — shown on your shared card"
                   placeholder="London, UK" maxLength={255}
                   className="w-full px-4 py-2.5 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500" />
-                <p className="text-[11px] text-gray-400">Helps businesses show relevant nearby offers.</p>
+                <p className="text-xs text-gray-400">Helps businesses show relevant nearby offers.</p>
               </div>
             </div>
 
@@ -227,39 +232,6 @@ export default function ConsumerSettingsPage() {
               {saving ? 'Saving…' : saved ? 'Saved!' : 'Save Changes'}
             </button>
           </form>
-        </div>
-      )}
-
-      {activeTab === 'account' && (
-        <div className="max-w-2xl space-y-6">
-          <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-6">
-            <h2 className="text-base font-semibold text-gray-900 dark:text-white mb-4">Account Information</h2>
-            <dl className="divide-y divide-gray-50 dark:divide-gray-700/50">
-              {accountRows.map((row) => (
-                <div key={row.label} className="flex items-center justify-between py-3">
-                  <dt className="text-sm text-gray-500 dark:text-gray-400">{row.label}</dt>
-                  <dd className="text-sm font-medium text-gray-900 dark:text-white">{row.value}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-
-          <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-6">
-            <h2 className="text-base font-semibold text-gray-900 dark:text-white mb-4">MCOM Account Relationship</h2>
-            <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">
-              Your VCard consumer account is linked to your central <span className="font-medium text-gray-900 dark:text-white">MCOM Solutions</span> identity
-              ({profile.centralUserId}), registered via <span className="font-medium text-gray-900 dark:text-white">{profile.registrationSource || 'MCOM Solutions'}</span>.
-              Sign-in, password, and session are managed centrally by MCOM Solutions.
-            </p>
-          </div>
-
-          <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-6">
-            <h2 className="text-base font-semibold text-gray-900 dark:text-white mb-4">Business Relationship</h2>
-            <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">
-              Your card is issued by <span className="font-medium text-gray-900 dark:text-white">{profile.primaryIssuingBusiness}</span>.
-              You are connected to <span className="font-medium text-gray-900 dark:text-white">{profile.businessCount}</span> business{profile.businessCount === 1 ? '' : 'es'} through your shared card.
-            </p>
-          </div>
         </div>
       )}
 
@@ -300,6 +272,12 @@ export default function ConsumerSettingsPage() {
               </div>
             )}
           </div>
+
+          <CardProtectionPanel
+            cardId={profile.cardId}
+            title="Protect My Shared Card"
+            description="Require a passcode to open your shared card"
+          />
         </div>
       )}
 
@@ -369,19 +347,6 @@ export default function ConsumerSettingsPage() {
               </select>
             </div>
           </div>
-        </div>
-      )}
-      {activeTab === 'privacy' && (
-        <div>
-          <div className="mb-5">
-            <h2 className="text-base font-semibold text-gray-900 dark:text-white">Privacy &amp; Security</h2>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">Control who can see what inside your shared card.</p>
-          </div>
-          <CardProtectionPanel
-            cardId={profile.cardId}
-            title="Protect My Shared Card"
-            description="Require a passcode to open your shared card"
-          />
         </div>
       )}
     </div>

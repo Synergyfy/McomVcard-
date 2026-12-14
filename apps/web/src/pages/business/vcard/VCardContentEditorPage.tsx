@@ -23,6 +23,7 @@ import {
   BIZ_SECTIONS,
   BIZ_SECTION_CENTRES,
   BIZ_CUSTOM_BLOCK_DEFS,
+  personalizeSections,
   type BizSectionState,
   type BizFieldDef,
   type BizCustomBlock,
@@ -33,7 +34,10 @@ import {
 } from '../../../services/businessVCardEditorStore'
 import { ShareCentreControls, ExchangeCentreControls, RedeemCentreControls } from './BusinessCentrePanels'
 import AppointmentSettingsPanel from './AppointmentSettingsPanel'
-import { businessService } from '../../../services/businessApi'
+import { businessService, type VCardAccess } from '../../../services/businessApi'
+import { apiSectionsToBizStates } from '../../../services/vcardSectionMapping'
+import { publicCardUrl } from '../../../services/publicUrls'
+import { useCapabilities } from '../../../hooks/useCapabilities'
 
 /* ------------------------------------------------------------------ */
 /*  Small building blocks                                              */
@@ -48,9 +52,15 @@ const CENTRE_ACCENT: Record<string, { text: string; border: string; bg: string; 
   green: { text: 'text-green-600 dark:text-green-400', border: 'border-green-200 dark:border-green-500/30', bg: 'bg-green-50 dark:bg-green-500/10', headerBg: 'bg-green-100 dark:bg-green-500/20' },
 }
 
-function Toggle({ on, onClick, disabled }: { on: boolean; onClick: () => void; disabled?: boolean }) {
+function Toggle({ on, onClick, disabled, label }: { on: boolean; onClick: () => void; disabled?: boolean; label?: string }) {
   return (
-    <button type="button" onClick={onClick} disabled={disabled}
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label || 'Toggle'}
+      onClick={onClick}
+      disabled={disabled}
       className={`w-9 h-5 rounded-full transition-colors relative shrink-0 ${on ? 'bg-orange-500' : 'bg-gray-300 dark:bg-gray-600'} ${disabled ? 'opacity-40 cursor-not-allowed' : ''}`}>
       <span className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-all ${on ? 'left-[18px]' : 'left-0.5'}`} />
     </button>
@@ -59,7 +69,7 @@ function Toggle({ on, onClick, disabled }: { on: boolean; onClick: () => void; d
 
 export function LockTag({ className = '' }: { className?: string }) {
   return (
-    <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[8px] font-semibold bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 ${className}`}>
+    <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-xs font-semibold bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 ${className}`}>
       <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
       Admin-managed
     </span>
@@ -68,7 +78,7 @@ export function LockTag({ className = '' }: { className?: string }) {
 
 export function EditableTag() {
   return (
-    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[8px] font-semibold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600">
+    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-xs font-semibold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600">
       <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
       Editable
     </span>
@@ -100,7 +110,7 @@ export function ImageUploadField({ label, value, onChange, placeholder, disabled
 
   return (
     <div>
-      <label className="flex items-center text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">{label}<InfoTooltip text="Choose an image URL or upload a file. Uploaded images are stored with this card." /></label>
+      <label className="flex items-center text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{label}<InfoTooltip text="Choose an image URL or upload a file. Uploaded images are stored with this card." /></label>
       {disabled ? (
         <div className="flex items-center gap-2">
           <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0 border border-dashed border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 flex items-center justify-center">
@@ -110,13 +120,13 @@ export function ImageUploadField({ label, value, onChange, placeholder, disabled
               <svg className="w-4 h-4 text-gray-300 dark:text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
             )}
           </div>
-          <p className="text-[9px] text-gray-400">Managed by Admin</p>
+          <p className="text-xs text-gray-400">Managed by Admin</p>
         </div>
       ) : (
         <div className="flex items-center gap-2">
           <input type="text" value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} className={`${cls} flex-1 min-w-0`} />
           <button type="button" onClick={() => fileRef.current?.click()} title="Upload from file manager"
-            className="shrink-0 px-2.5 py-2 rounded-lg bg-orange-500 text-white text-[10px] font-semibold flex items-center gap-1 hover:bg-orange-600 transition-colors">
+            className="shrink-0 px-2.5 py-2 rounded-lg bg-orange-500 text-white text-xs font-semibold flex items-center gap-1 hover:bg-orange-600 transition-colors">
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
             Upload
           </button>
@@ -131,7 +141,7 @@ export function ImageUploadField({ label, value, onChange, placeholder, disabled
           </button>
         </div>
       )}
-      {!disabled && <p className="text-[8px] text-gray-400 mt-1">Click Upload or the thumbnail to pick from file manager — or paste an image link</p>}
+      {!disabled && <p className="text-xs text-gray-400 mt-1">Click Upload or the thumbnail to pick from file manager — or paste an image link</p>}
     </div>
   )
 }
@@ -141,7 +151,7 @@ const inputCls = 'w-full border border-gray-200 dark:border-gray-600 rounded-lg 
 export function LockedValue({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <label className="flex items-center justify-between text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">
+      <label className="flex items-center justify-between text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
         <span>{label}</span>
         <LockTag />
       </label>
@@ -171,7 +181,7 @@ function FieldEditor({ field, value, onChange }: {
   if (field.type === 'select') {
     return (
       <div>
-        <label className="flex items-center text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">{field.label}<InfoTooltip text={field.placeholder ? `e.g. ${field.placeholder}` : "This value appears in the selected card section."} /></label>
+        <label className="flex items-center text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{field.label}<InfoTooltip text={field.placeholder ? `e.g. ${field.placeholder}` : "This value appears in the selected card section."} /></label>
         <select value={value} onChange={e => onChange(e.target.value)} className={inputCls}>
           {field.options?.map(o => <option key={o}>{o}</option>)}
         </select>
@@ -182,15 +192,15 @@ function FieldEditor({ field, value, onChange }: {
   if (field.type === 'toggle') {
     return (
       <div className="flex items-center justify-between bg-gray-50 dark:bg-gray-700/40 border border-gray-100 dark:border-gray-700 rounded-lg px-3 py-2">
-        <span className="text-[10px] font-medium text-gray-500 dark:text-gray-400">{field.label}</span>
-        <Toggle on={value === 'true'} onClick={() => onChange(value === 'true' ? '' : 'true')} />
+        <span className="text-xs font-medium text-gray-500 dark:text-gray-400">{field.label}</span>
+        <Toggle label={field.label} on={value === 'true'} onClick={() => onChange(value === 'true' ? '' : 'true')} />
       </div>
     )
   }
 
   return (
     <div>
-      <label className="flex items-center text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">{field.label}<InfoTooltip text={field.placeholder ? `e.g. ${field.placeholder}` : "This value appears in the selected card section."} /></label>
+      <label className="flex items-center text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{field.label}<InfoTooltip text={field.placeholder ? `e.g. ${field.placeholder}` : "This value appears in the selected card section."} /></label>
       {field.type === 'textarea' ? (
         <textarea rows={2} value={value} onChange={e => onChange(e.target.value)} placeholder={field.placeholder} className={`${inputCls} resize-none`} />
       ) : (
@@ -228,19 +238,19 @@ export function ListItemEditor({ field, item, onUpdate }: {
               <ImageUploadField label={ifd.label} value={val} onChange={v => onUpdate(ifd.key, v)} placeholder={ifd.placeholder} />
             ) : ifd.type === 'toggle' ? (
               <div className="flex items-center justify-between bg-gray-50 dark:bg-gray-700/40 border border-gray-100 dark:border-gray-700 rounded-lg px-3 py-2">
-                <span className="text-[10px] font-medium text-gray-500 dark:text-gray-400">{ifd.label}</span>
-                <Toggle on={val === 'true'} onClick={() => onUpdate(ifd.key, val === 'true' ? '' : 'true')} />
+                <span className="text-xs font-medium text-gray-500 dark:text-gray-400">{ifd.label}</span>
+                <Toggle label={ifd.label} on={val === 'true'} onClick={() => onUpdate(ifd.key, val === 'true' ? '' : 'true')} />
               </div>
             ) : ifd.type === 'select' ? (
               <div>
-                <label className="flex items-center text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">{ifd.label}<InfoTooltip text={ifd.placeholder ? `e.g. ${ifd.placeholder}` : "This value appears inside the list item."} /></label>
+                <label className="flex items-center text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{ifd.label}<InfoTooltip text={ifd.placeholder ? `e.g. ${ifd.placeholder}` : "This value appears inside the list item."} /></label>
                 <select value={val} onChange={e => onUpdate(ifd.key, e.target.value)} className={inputCls}>
                   {ifd.options?.map(o => <option key={o}>{o}</option>)}
                 </select>
               </div>
             ) : (
               <div>
-                <label className="flex items-center text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">{ifd.label}<InfoTooltip text={ifd.placeholder ? `e.g. ${ifd.placeholder}` : "This value appears inside the list item."} /></label>
+                <label className="flex items-center text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{ifd.label}<InfoTooltip text={ifd.placeholder ? `e.g. ${ifd.placeholder}` : "This value appears inside the list item."} /></label>
                 {ifd.type === 'textarea' ? (
                   <textarea rows={2} value={val} onChange={e => onUpdate(ifd.key, e.target.value)} placeholder={ifd.placeholder} className={`${inputCls} resize-none`} />
                 ) : (
@@ -318,16 +328,16 @@ function CustomBlocksEditor({ section, onAdd, onUpdate, onMove, onRemove }: {
     <div className="border-t border-dashed border-gray-200 dark:border-gray-600 pt-3">
       <div className="flex items-center justify-between mb-2">
         <div>
-          <label className="text-[10px] font-semibold text-gray-600 dark:text-gray-300">Custom Content</label>
-          <p className="text-[8px] text-gray-400">Add blocks — they stack here in order (image up + text below, etc.)</p>
+          <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">Custom Content</label>
+          <p className="text-xs text-gray-400">Add blocks — they stack here in order (image up + text below, etc.)</p>
         </div>
-        <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600">{section.blocks.length}</span>
+        <span className="text-xs font-semibold px-1.5 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600">{section.blocks.length}</span>
       </div>
 
       <div className="flex flex-wrap gap-1.5 mb-3">
         {BIZ_CUSTOM_BLOCK_DEFS.map(def => (
           <button key={def.type} title={def.desc} onClick={() => onAdd(def.type)}
-            className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-[9px] font-medium text-gray-600 dark:text-gray-300 hover:border-orange-300 hover:text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-500/10 transition-colors">
+            className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:border-orange-300 hover:text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-500/10 transition-colors">
             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={def.icon} /></svg>
             {def.name}
           </button>
@@ -344,7 +354,7 @@ function CustomBlocksEditor({ section, onAdd, onUpdate, onMove, onRemove }: {
                   <div className="w-6 h-6 rounded bg-orange-100 dark:bg-orange-500/10 text-orange-500 flex items-center justify-center shrink-0">
                     <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={bdef.icon} /></svg>
                   </div>
-                  <span className="text-[10px] font-semibold text-gray-700 dark:text-gray-200 flex-1">{bdef.name}</span>
+                  <span className="text-xs font-semibold text-gray-700 dark:text-gray-200 flex-1">{bdef.name}</span>
                   <div className="flex items-center gap-1 shrink-0">
                     <button onClick={() => onMove(block.id, -1)} disabled={blockIndex === 0} title="Move up"
                       className="w-5 h-5 rounded flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-orange-500 disabled:opacity-30 disabled:pointer-events-none">
@@ -366,24 +376,24 @@ function CustomBlocksEditor({ section, onAdd, onUpdate, onMove, onRemove }: {
                       <div key={f.key} className={f.type === 'textarea' ? 'col-span-2' : ''}>
                         {f.type === 'toggle' ? (
                           <div className="flex items-center justify-between bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-lg px-3 py-2">
-                            <span className="text-[10px] font-medium text-gray-500 dark:text-gray-400">{f.label}</span>
-                            <Toggle on={block.values[f.key] === 'true'} onClick={() => onUpdate(block.id, { values: { ...block.values, [f.key]: block.values[f.key] === 'true' ? '' : 'true' } })} />
+                            <span className="text-xs font-medium text-gray-500 dark:text-gray-400">{f.label}</span>
+                            <Toggle label={f.label} on={block.values[f.key] === 'true'} onClick={() => onUpdate(block.id, { values: { ...block.values, [f.key]: block.values[f.key] === 'true' ? '' : 'true' } })} />
                           </div>
                         ) : f.type === 'select' ? (
                           <div>
-                            <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">{f.label}</label>
+                            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{f.label}</label>
                             <select value={block.values[f.key] ?? f.options?.[0] ?? ''} onChange={e => onUpdate(block.id, { values: { ...block.values, [f.key]: e.target.value } })} className={inputCls}>
                               {f.options?.map(o => <option key={o} value={o}>{o}</option>)}
                             </select>
                           </div>
                         ) : f.type === 'textarea' ? (
                           <div>
-                            <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">{f.label}</label>
+                            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{f.label}</label>
                             <textarea rows={2} value={block.values[f.key] ?? ''} onChange={e => onUpdate(block.id, { values: { ...block.values, [f.key]: e.target.value } })} className={`${inputCls} resize-none`} />
                           </div>
                         ) : (
                           <div>
-                            <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">{f.label}</label>
+                            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{f.label}</label>
                             <input type="text" value={block.values[f.key] ?? ''} onChange={e => onUpdate(block.id, { values: { ...block.values, [f.key]: e.target.value } })} className={inputCls} />
                           </div>
                         )}
@@ -433,7 +443,7 @@ export function SectionCard({ section, expanded, onToggle, onField, onList, onLi
           </div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
-          <Toggle on={section.enabled} onClick={() => {}} disabled={locked} />
+          <Toggle label={`Toggle ${section.name}`} on={section.enabled} onClick={() => {}} disabled={locked} />
           <button onClick={onToggle} className="w-6 h-6 rounded-md flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700">
             <svg className={`w-3.5 h-3.5 transition-transform ${expanded ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
           </button>
@@ -443,7 +453,7 @@ export function SectionCard({ section, expanded, onToggle, onField, onList, onLi
       {expanded && (
         <div className="border-t border-gray-100 dark:border-gray-700 px-3 py-3 space-y-3">
           {locked && (
-            <p className="text-[9px] text-gray-400 flex items-center gap-1.5 bg-gray-50 dark:bg-gray-700/40 rounded-lg px-2.5 py-2">
+            <p className="text-xs text-gray-400 flex items-center gap-1.5 bg-gray-50 dark:bg-gray-700/40 rounded-lg px-2.5 py-2">
               <svg className="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
               This section is fixed by your Admin template. You can view it but not change it.
             </p>
@@ -456,12 +466,12 @@ export function SectionCard({ section, expanded, onToggle, onField, onList, onLi
               return (
                 <div key={field.key}>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-[10px] font-medium text-gray-500 dark:text-gray-400">{field.label}</label>
+                    <label className="text-xs font-medium text-gray-500 dark:text-gray-400">{field.label}</label>
                     {fieldLocked ? (
                       <LockTag />
                     ) : (
                       <button onClick={() => onListAdd(field.key)}
-                        className="text-[9px] font-semibold px-2 py-1 rounded-md bg-orange-50 dark:bg-orange-500/10 text-orange-600 hover:bg-orange-100 flex items-center gap-1">
+                        className="text-xs font-semibold px-2 py-1 rounded-md bg-orange-50 dark:bg-orange-500/10 text-orange-600 hover:bg-orange-100 flex items-center gap-1">
                         <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
                         Add {field.itemLabel ?? 'item'}
                       </button>
@@ -471,7 +481,7 @@ export function SectionCard({ section, expanded, onToggle, onField, onList, onLi
                     {items.map((item, itemIndex) => (
                       <div key={itemIndex} className="border border-gray-100 dark:border-gray-700 rounded-lg p-2.5">
                         <div className="flex items-center justify-between mb-2">
-                          <span className="text-[9px] font-semibold text-gray-400 uppercase tracking-wide">{field.itemLabel ?? 'Item'} {itemIndex + 1}</span>
+                          <span className="text-xs font-semibold text-gray-400 uppercase tracking-wide">{field.itemLabel ?? 'Item'} {itemIndex + 1}</span>
                           {!fieldLocked && (
                             <div className="flex items-center gap-1">
                               <button onClick={() => onListMove(field.key, itemIndex, -1)} disabled={itemIndex === 0}
@@ -493,12 +503,12 @@ export function SectionCard({ section, expanded, onToggle, onField, onList, onLi
                       </div>
                     ))}
                     {items.length === 0 && !fieldLocked && (
-                      <button onClick={() => onListAdd(field.key)} className="w-full border border-dashed border-gray-200 dark:border-gray-600 rounded-lg py-2 text-[10px] text-gray-400 hover:text-orange-500 hover:border-orange-300">
+                      <button onClick={() => onListAdd(field.key)} className="w-full border border-dashed border-gray-200 dark:border-gray-600 rounded-lg py-2 text-xs text-gray-400 hover:text-orange-500 hover:border-orange-300">
                         + Add {field.itemLabel ?? 'item'}
                       </button>
                     )}
                     {items.length === 0 && fieldLocked && (
-                      <p className="text-[9px] text-gray-400">No items set by Admin yet.</p>
+                      <p className="text-xs text-gray-400">No items set by Admin yet.</p>
                     )}
                   </div>
                 </div>
@@ -550,15 +560,15 @@ function PasswordProtectionPanel({ protection, onChange, sections }: {
           </div>
           <div className="min-w-0">
             <p className="text-xs font-semibold text-gray-700 dark:text-gray-200">Password Protection</p>
-            <p className="text-[9px] text-gray-400">Lock sections behind a 6-digit PIN on the published VCard</p>
+            <p className="text-xs text-gray-400">Lock sections behind a 6-digit PIN on the published VCard</p>
           </div>
         </div>
-        <Toggle on={protection.enabled} onClick={() => onChange({ ...protection, enabled: !protection.enabled })} />
+        <Toggle label="Enable password protection" on={protection.enabled} onClick={() => onChange({ ...protection, enabled: !protection.enabled })} />
       </div>
       {protection.enabled && (
         <div className="p-3 space-y-3">
           <div>
-            <label className="block text-[9px] font-medium text-gray-500 dark:text-gray-400 mb-1">{protection.password ? 'Change 6-digit PIN' : '6-digit PIN'}</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{protection.password ? 'Change 6-digit PIN' : '6-digit PIN'}</label>
             <input
               type="password"
               inputMode="numeric"
@@ -569,13 +579,13 @@ function PasswordProtectionPanel({ protection, onChange, sections }: {
               className={`${inputCls} text-center tracking-widest ${protection.password.length >= 6 ? 'border-emerald-300 dark:border-emerald-500/40' : ''}`}
             />
             {protection.password && (
-              <button type="button" onClick={() => onChange({ ...protection, password: '', hint: '' })} className="mt-1.5 text-[9px] text-gray-400 hover:text-orange-500 underline underline-offset-2">
+              <button type="button" onClick={() => onChange({ ...protection, password: '', hint: '' })} className="mt-1.5 text-xs text-gray-400 hover:text-orange-500 underline underline-offset-2">
                 Reset password
               </button>
             )}
           </div>
           <div>
-            <label className="block text-[9px] font-medium text-gray-500 dark:text-gray-400 mb-1">Unlock hint <span className="text-gray-300 dark:text-gray-600">(optional)</span></label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Unlock hint <span className="text-gray-300 dark:text-gray-600">(optional)</span></label>
             <input
               type="text"
               value={protection.hint}
@@ -585,7 +595,7 @@ function PasswordProtectionPanel({ protection, onChange, sections }: {
             />
           </div>
           <div>
-            <label className="block text-[9px] font-medium text-gray-500 dark:text-gray-400 mb-1.5">Locked sections</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1.5">Locked sections</label>
             <div className="space-y-1.5">
               {options.map(opt => {
                 const on = protection.sections.includes(opt.schemaId)
@@ -595,16 +605,16 @@ function PasswordProtectionPanel({ protection, onChange, sections }: {
                     <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0 ${on ? 'bg-amber-500 border-amber-500' : 'border-gray-300 dark:border-gray-500'}`}>
                       {on && <svg className="w-2.5 h-2.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>}
                     </span>
-                    <span className="flex-1 text-[10px] font-medium text-gray-700 dark:text-gray-200 truncate">{opt.name}</span>
+                    <span className="flex-1 text-xs font-medium text-gray-700 dark:text-gray-200 truncate">{opt.name}</span>
                   </button>
                 )
               })}
               {options.length === 0 && (
-                <p className="text-[9px] text-gray-400">No lockable sections on this VCard.</p>
+                <p className="text-xs text-gray-400">No lockable sections on this VCard.</p>
               )}
             </div>
           </div>
-          <p className={`text-[9px] ${ready ? 'text-emerald-600' : 'text-gray-400'}`}>
+          <p className={`text-xs ${ready ? 'text-emerald-600' : 'text-gray-400'}`}>
             {ready
               ? 'Protection will be applied when you save or publish.'
               : 'Add a 6-digit PIN and select at least one section to enable protection.'}
@@ -622,31 +632,41 @@ function PasswordProtectionPanel({ protection, onChange, sections }: {
 type Device = 'phone' | 'tablet' | 'desktop'
 
 export default function VCardContentEditorPage() {
+  const { can } = useCapabilities()
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const vcardId = Number(id)
+  const localStoreKey = parseInt((id || '').replace(/-/g, '').slice(0, 8), 16) || 0
 
   /* ── Fetch real card from API ── */
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
   const [apiCardName, setApiCardName] = useState<string>('')
   const [apiCardStatus, setApiCardStatus] = useState<string>('active')
   const [apiCardType, setApiCardType] = useState<string>('BUSINESS')
   const [apiCardCategory, setApiCardCategory] = useState<string>('')
   const [apiCardSlug, setApiCardSlug] = useState<string>('')
   const [apiCardId, setApiCardId] = useState<string | null>(null)
-  const [sections, setSections] = useState<BizSectionState[]>(() => getVCardEditorContent(vcardId))
-  const [protection, setProtection] = useState<VCardProtection>(() => getVCardProtection(vcardId))
-  const [centreControls, setCentreControls] = useState<BusinessCentreControls>(() => getBusinessCentreControls(vcardId))
-  const [appointment, setAppointment] = useState<AppointmentSettings>(() => getAppointmentSettings(vcardId))
+  const [cardAccess, setCardAccess] = useState<VCardAccess | null>(null)
+  const [sections, setSections] = useState<BizSectionState[]>(() => getVCardEditorContent(localStoreKey))
+  const [personalization, setPersonalization] = useState<Record<string, string> | undefined>(undefined)
+  const [protection, setProtection] = useState<VCardProtection>(() => getVCardProtection(localStoreKey))
+  const [centreControls, setCentreControls] = useState<BusinessCentreControls>(() => getBusinessCentreControls(localStoreKey))
+  const [appointment, setAppointment] = useState<AppointmentSettings>(() => getAppointmentSettings(localStoreKey))
   const [expanded, setExpanded] = useState<string | null>('profile')
   const [device, setDevice] = useState<Device>('phone')
   const [autoScroll, setAutoScroll] = useState(false)
   const [previewSection, setPreviewSection] = useState<string | null>(null)
   const [params] = useSearchParams()
+  const cardId = apiCardId || id || ''
 
   /* ── Fetch real sections/centre-controls from API on mount ── */
   useEffect(() => {
-    if (!id) return
+    if (!id) {
+      setLoading(false)
+      return
+    }
     let cancelled = false
+    setLoading(true)
     const load = async () => {
       try {
         const card = await businessService.getVCard(id)
@@ -658,27 +678,31 @@ export default function VCardContentEditorPage() {
         setApiCardCategory(card.category || '')
         setApiCardSlug(card.url_slug || card.slug)
 
-        const [apiSections, apiControls] = await Promise.all([
-          businessService.getVCardSections(card.id),
+        const [resolved, apiControls, access] = await Promise.all([
+          businessService.getVCardResolved(card.id),
           businessService.getVCardCentreControls(card.id),
+          can('passwordAccess') ? businessService.getCardAccess(card.id).catch(() => null) : Promise.resolve(null),
         ])
         if (cancelled) return
+        setPersonalization(resolved?.personalization)
+        setCardAccess(access)
+        if (access) {
+          setProtection({
+            enabled: Boolean(access.is_enabled),
+            password: '',
+            hint: access.hint ?? '',
+            sections: Array.isArray(access.protected_section_ids) ? access.protected_section_ids : [],
+          })
+        }
+        const apiSections = resolved?.sections?.length
+          ? resolved.sections
+          : await businessService.getVCardSections(card.id)
+        if (cancelled) return
 
-        // Merge API sections into editor state
+        // The API is the source of truth for a real card. Replace the local
+        // draft entirely so demo defaults can never leak into a published card.
         if (apiSections.length > 0) {
-          setSections(prev => prev.map(s => {
-            const apiSec = apiSections.find(a => a.schema_id === s.schemaId)
-            if (!apiSec) return s
-            return {
-              ...s,
-              name: apiSec.name || s.name,
-              enabled: apiSec.enabled,
-              locked: apiSec.locked,
-              values: apiSec.content && typeof apiSec.content === 'object'
-                ? { ...s.values, ...(apiSec.content as Record<string, string>) }
-                : s.values,
-            }
-          }))
+          setSections(apiSectionsToBizStates(apiSections, { publicUrl: publicCardUrl(card.url_slug || card.slug) }))
         }
 
         // Merge API centre controls
@@ -701,10 +725,13 @@ export default function VCardContentEditorPage() {
         }
       } catch {
         // API unavailable
+      } finally {
+        if (!cancelled) setLoading(false)
       }
     }
     load()
     return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 
   const centreParam = params.get('centre') || ''
@@ -807,77 +834,131 @@ export default function VCardContentEditorPage() {
     }))
   }
 
-  const handleSave = async () => {
-    saveVCardEditorContent(vcardId, sections)
-    saveVCardProtection(vcardId, protection)
-    saveBusinessCentreControls(vcardId, centreControls)
-    saveAppointmentSettings(vcardId, appointment)
+  const previewSections = useMemo(
+    () => personalizeSections(sections, personalization),
+    [sections, personalization],
+  )
 
-    // Persist sections and centre controls to API if available
-    if (apiCardId) {
-      try {
-        await Promise.all([
-          businessService.upsertVCardSections(apiCardId, sections.map(s => ({
-            schema_id: s.schemaId,
-            name: s.name,
-            locked: s.locked,
-            enabled: s.enabled,
-            content: { ...s.values },
-          }))),
-          businessService.upsertVCardCentreControls(apiCardId, [
-            { centre_id: 'share', enabled: true, settings: centreControls.share },
-            { centre_id: 'exchange', enabled: true, settings: centreControls.exchange },
-            { centre_id: 'redeem', enabled: true, settings: centreControls.redeem },
-          ]),
-        ])
-      } catch {
-        // saved locally at least
+  const persistToApi = async (): Promise<boolean> => {
+    if (!apiCardId) return false
+    setSaving(true)
+    try {
+      const [savedSections, savedControls] = await Promise.all([
+        businessService.upsertVCardSections(apiCardId, sections.map((s, i) => ({
+          schema_id: s.schemaId,
+          name: s.name,
+          locked: s.locked,
+          enabled: s.enabled,
+          sort_order: i,
+          content: {
+            values: s.values,
+            items: s.items,
+            blocks: s.blocks,
+            order: s.order ?? [],
+          },
+        }))),
+        businessService.upsertVCardCentreControls(apiCardId, [
+          { centre_id: 'share', enabled: true, settings: centreControls.share },
+          { centre_id: 'exchange', enabled: true, settings: centreControls.exchange },
+          { centre_id: 'redeem', enabled: true, settings: centreControls.redeem },
+        ]),
+      ])
+      if ((sections.length > 0 && savedSections.length === 0) || savedControls.length === 0) {
+        return false
       }
+
+      if (can('passwordAccess')) {
+        const accessDto: {
+          is_enabled: boolean
+          hint?: string
+          protected_section_ids: string[]
+          password?: string
+        } = {
+          is_enabled: protection.enabled,
+          hint: protection.hint,
+          protected_section_ids: protection.sections,
+        }
+        if (protection.password.trim()) {
+          accessDto.password = protection.password.trim()
+        }
+        if (cardAccess) {
+          const updatedAccess = await businessService.updateCardAccess(apiCardId, accessDto)
+          if (!updatedAccess) return false
+          setCardAccess(updatedAccess)
+        } else if (protection.enabled) {
+          if (!accessDto.password) {
+            toast.error('Enter a 6-digit PIN to enable password protection')
+            return false
+          }
+          const createdAccess = await businessService.createCardAccess(apiCardId, accessDto)
+          if (!createdAccess) return false
+          setCardAccess(createdAccess)
+        }
+      }
+
+      return true
+    } catch {
+      return false
+    } finally {
+      setSaving(false)
     }
+  }
+
+  const handleSave = async () => {
+    const ok = await persistToApi()
+    if (!ok) {
+      toast.error('Could not save VCard content')
+      return
+    }
+    saveVCardEditorContent(localStoreKey, sections)
+    saveVCardProtection(localStoreKey, protection)
+    saveBusinessCentreControls(localStoreKey, centreControls)
+    saveAppointmentSettings(localStoreKey, appointment)
     toast.success('VCard content saved')
   }
 
   const handlePublish = async () => {
-    saveVCardEditorContent(vcardId, sections)
-    saveVCardProtection(vcardId, protection)
-    saveBusinessCentreControls(vcardId, centreControls)
-    saveAppointmentSettings(vcardId, appointment)
-
-    // Persist to API
-    if (apiCardId) {
-      try {
-        await Promise.all([
-          businessService.upsertVCardSections(apiCardId, sections.map(s => ({
-            schema_id: s.schemaId,
-            name: s.name,
-            locked: s.locked,
-            enabled: s.enabled,
-            content: { ...s.values },
-          }))),
-          businessService.upsertVCardCentreControls(apiCardId, [
-            { centre_id: 'share', enabled: true, settings: centreControls.share },
-            { centre_id: 'exchange', enabled: true, settings: centreControls.exchange },
-            { centre_id: 'redeem', enabled: true, settings: centreControls.redeem },
-          ]),
-        ])
-      } catch {
-        // published locally at least
-      }
+    if (!apiCardId) {
+      toast.error('Could not publish VCard content')
+      return
     }
+    const ok = await persistToApi()
+    if (!ok) {
+      toast.error('Could not publish VCard content')
+      return
+    }
+    const updatedCard = await businessService.updateCard(apiCardId, { status: 'active' })
+    if (!updatedCard) {
+      toast.error('Content saved, but could not publish this VCard')
+      return
+    }
+    setApiCardStatus(updatedCard.status)
+    saveVCardEditorContent(localStoreKey, sections)
+    saveVCardProtection(localStoreKey, protection)
+    saveBusinessCentreControls(localStoreKey, centreControls)
+    saveAppointmentSettings(localStoreKey, appointment)
     toast.success('VCard published — new version created')
-    navigate(`/b/vcards/${vcardId}`)
+    navigate(`/b/vcards/${cardId}`)
   }
 
   const handleReset = () => {
-    resetVCardEditorContent(vcardId)
-    setSections(getVCardEditorContent(vcardId))
-    clearVCardProtection(vcardId)
-    setProtection(getVCardProtection(vcardId))
-    resetBusinessCentreControls(vcardId)
-    setCentreControls(getBusinessCentreControls(vcardId))
-    resetAppointmentSettings(vcardId)
-    setAppointment(getAppointmentSettings(vcardId))
+    resetVCardEditorContent(localStoreKey)
+    setSections(getVCardEditorContent(localStoreKey))
+    clearVCardProtection(localStoreKey)
+    setProtection(getVCardProtection(localStoreKey))
+    resetBusinessCentreControls(localStoreKey)
+    setCentreControls(getBusinessCentreControls(localStoreKey))
+    resetAppointmentSettings(localStoreKey)
+    setAppointment(getAppointmentSettings(localStoreKey))
     toast.success('Changes reset to Admin template defaults')
+  }
+
+  if (loading) {
+    return (
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-10 text-center">
+        <p className="text-xs text-gray-400">Loading VCard content…</p>
+      </div>
+    )
   }
 
   if (!apiCardId && !apiCardName) {
@@ -903,7 +984,7 @@ export default function VCardContentEditorPage() {
       <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
         <Link to="/b/vcards" className="hover:text-orange-600">My VCards</Link>
         <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
-        <Link to={`/b/vcards/${vcardId}`} className="hover:text-orange-600">{apiCardName}</Link>
+        <Link to={`/b/vcards/${cardId}`} className="hover:text-orange-600">{apiCardName}</Link>
         <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
         <span className="text-gray-900 dark:text-white font-medium">Edit Content</span>
       </div>
@@ -916,21 +997,21 @@ export default function VCardContentEditorPage() {
               <h1 className="text-sm font-bold text-gray-900 dark:text-white truncate">{apiCardName}</h1>
               <Badge status={apiCardStatus === 'active' ? 'active' : apiCardStatus === 'suspended' ? 'locked' : 'needs_update'} />
             </div>
-            <p className="text-[10px] text-gray-400 truncate">{apiCardCategory} · {apiCardType} · {apiCardSlug}</p>
+            <p className="text-xs text-gray-400 truncate">{apiCardCategory} · {apiCardType} · {apiCardSlug}</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <button onClick={handleReset} className="px-2.5 py-1.5 rounded-lg text-[10px] font-medium text-gray-400 border border-gray-200 dark:border-gray-600 hover:text-gray-600">Reset</button>
-          <button onClick={handleSave} className="px-2.5 py-1.5 rounded-lg text-[10px] font-semibold border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 flex items-center gap-1 hover:bg-gray-50">
+          <button onClick={handleReset} disabled={saving} className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-gray-400 border border-gray-200 dark:border-gray-600 hover:text-gray-600 disabled:opacity-50">Reset</button>
+          <button onClick={handleSave} disabled={saving} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 flex items-center gap-1 hover:bg-gray-50 disabled:opacity-50">
             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" /></svg>
             Save Draft
           </button>
-          <button onClick={handlePublish} className="px-2.5 py-1.5 rounded-lg text-[10px] font-semibold bg-orange-500 text-white flex items-center gap-1 hover:bg-orange-600">
+          <button onClick={handlePublish} disabled={saving} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-orange-500 text-white flex items-center gap-1 hover:bg-orange-600 disabled:opacity-50">
             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
             Publish
           </button>
           <div className="w-px h-6 bg-gray-200 dark:bg-gray-600 mx-1" />
-          <Link to={`/b/vcards/${vcardId}`} className="px-2 py-1.5 rounded-lg text-[10px] font-medium text-gray-400 hover:text-gray-600">Cancel</Link>
+          <Link to={`/b/vcards/${cardId}`} className="px-2 py-1.5 rounded-lg text-xs font-medium text-gray-400 hover:text-gray-600">Cancel</Link>
         </div>
       </div>
 
@@ -940,13 +1021,13 @@ export default function VCardContentEditorPage() {
           <div className="w-8 h-8 rounded-lg bg-orange-500/10 flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
             <svg className="w-4 h-4 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
           </div>
-          <p className="text-[11px] leading-relaxed text-orange-700 dark:text-orange-300">
+          <p className="text-xs leading-relaxed text-orange-700 dark:text-orange-300">
             <span className="font-semibold">Structure from your Admin template.</span> The layout, section order and locked fields are fixed by Admin — you can only edit the <span className="font-semibold">{editableCount} approved fields</span> (marked <span className="font-semibold">Editable</span>). Locked sections show their current values for reference.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 shrink-0">
-          <span className="flex items-center gap-1 text-[9px] text-gray-400"><span className="w-2 h-2 rounded-full bg-emerald-500" /> Editable</span>
-          <span className="flex items-center gap-1 text-[9px] text-gray-400"><span className="w-2 h-2 rounded-full bg-gray-300 dark:bg-gray-600" /> Admin-managed</span>
+          <span className="flex items-center gap-1 text-xs text-gray-400"><span className="w-2 h-2 rounded-full bg-emerald-500" /> Editable</span>
+          <span className="flex items-center gap-1 text-xs text-gray-400"><span className="w-2 h-2 rounded-full bg-gray-300 dark:bg-gray-600" /> Admin-managed</span>
         </div>
       </div>
 
@@ -956,7 +1037,7 @@ export default function VCardContentEditorPage() {
         <div className="space-y-3 min-w-0">
           <div className="flex items-center justify-between">
             <h4 className="text-xs font-semibold text-gray-700 dark:text-gray-300">Card Components</h4>
-            <span className="text-[9px] text-gray-400">{sections.length} sections · {editableCount} editable fields</span>
+            <span className="text-xs text-gray-400">{sections.length} sections · {editableCount} editable fields</span>
           </div>
           {/* Grouped by centre — Header, Share, Exchange, Redeem, More —
               exactly the arrangement the Admin built and the live preview shows. */}
@@ -979,11 +1060,11 @@ export default function VCardContentEditorPage() {
                   <svg className={`w-3.5 h-3.5 shrink-0 ${accent.text}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={centre.icon} />
                   </svg>
-                  <p className={`text-[11px] font-bold ${accent.text}`}>{centre.name}</p>
-                  <span className="ml-auto text-[9px] font-medium text-gray-400">{group.length} {group.length === 1 ? 'section' : 'sections'}</span>
+                  <p className={`text-xs font-bold ${accent.text}`}>{centre.name}</p>
+                  <span className="ml-auto text-xs font-medium text-gray-400">{group.length} {group.length === 1 ? 'section' : 'sections'}</span>
                 </div>
                 <div className="p-2.5 space-y-2.5">
-                  {hasAppointmentPanel && (
+                  {hasAppointmentPanel && can('appointments') && (
                     <AppointmentSettingsPanel settings={appointment} onChange={setAppointment} />
                   )}
                   {group.map(section => (
@@ -1008,20 +1089,22 @@ export default function VCardContentEditorPage() {
           {/* Share / Exchange / Redeem — business controls for each centre.
               Content designed here feeds the Share · Exchange · Redeem sections
               shown on the published card page. */}
-          <div className="pt-1">
+          {(can('share') || can('exchange') || can('redeem')) && <div className="pt-1">
             <h4 className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-2">Share · Exchange · Redeem controls</h4>
             <div className="space-y-3">
-              <ShareCentreControls controls={centreControls} onChange={setCentreControls} />
-              <ExchangeCentreControls controls={centreControls} onChange={setCentreControls} />
-              <RedeemCentreControls controls={centreControls} onChange={setCentreControls} />
+              {can('share') && <ShareCentreControls controls={centreControls} onChange={setCentreControls} />}
+              {can('exchange') && <ExchangeCentreControls controls={centreControls} onChange={setCentreControls} />}
+              {can('redeem') && <RedeemCentreControls controls={centreControls} onChange={setCentreControls} />}
             </div>
-          </div>
+          </div>}
 
-          <PasswordProtectionPanel
-            protection={protection}
-            onChange={setProtection}
-            sections={sections}
-          />
+          {can('passwordAccess') && (
+            <PasswordProtectionPanel
+              protection={protection}
+              onChange={setProtection}
+              sections={sections}
+            />
+          )}
         </div>
 
         {/* ==================== RIGHT — Live Preview ==================== */}
@@ -1030,19 +1113,19 @@ export default function VCardContentEditorPage() {
             <div className="p-3 border-b border-gray-100 dark:border-gray-700 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <h4 className="text-xs font-semibold text-gray-700 dark:text-gray-300">Live Preview</h4>
-                <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-500 shrink-0">Auto-updates</span>
+                <span className="text-xs px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-500 shrink-0">Auto-updates</span>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <div className="flex bg-gray-100 dark:bg-gray-700 rounded-lg p-0.5">
                   {(['phone', 'tablet', 'desktop'] as const).map(d => (
                     <button key={d} onClick={() => { setDevice(d); setAutoScroll(false) }}
-                      className={`px-2 py-1 rounded text-[9px] font-medium transition-colors ${device === d ? 'bg-white dark:bg-gray-600 text-gray-900 dark:text-white shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>
+                      className={`px-2 py-1 rounded text-xs font-medium transition-colors ${device === d ? 'bg-white dark:bg-gray-600 text-gray-900 dark:text-white shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>
                       {d.charAt(0).toUpperCase() + d.slice(1)}
                     </button>
                   ))}
                 </div>
                 <button onClick={() => setAutoScroll(a => !a)}
-                  className={`px-2 py-1 rounded text-[9px] font-semibold transition-colors ${autoScroll ? 'bg-orange-500 text-white' : 'border border-gray-200 dark:border-gray-600 text-gray-500 hover:text-gray-700'}`}>
+                  className={`px-2 py-1 rounded text-xs font-semibold transition-colors ${autoScroll ? 'bg-orange-500 text-white' : 'border border-gray-200 dark:border-gray-600 text-gray-500 hover:text-gray-700'}`}>
                   Auto-scroll
                 </button>
               </div>
@@ -1051,18 +1134,18 @@ export default function VCardContentEditorPage() {
             <div className="p-4 flex justify-center bg-gradient-to-b from-gray-50 to-gray-100 dark:from-gray-800 dark:to-gray-900">
               {autoScroll ? (
                 <ScrollingVCard
-                  sections={sections}
-                  centres={buildBusinessCentres(sections, centreControls, appointment)}
+                  sections={previewSections}
+                  centres={buildBusinessCentres(previewSections, centreControls, appointment)}
                   protection={protection}
-                  widthClass={device === 'phone' ? 'w-[300px]' : device === 'tablet' ? 'w-[480px]' : 'w-[700px]'}
+                  widthClass={device === 'phone' ? 'w-full max-w-[300px]' : device === 'tablet' ? 'w-full max-w-[480px]' : 'w-full max-w-[700px]'}
                   heightClass={device === 'phone' ? 'h-[540px]' : device === 'tablet' ? 'h-[580px]' : 'h-[620px]'}
                 />
               ) : (
-                <div className={`${deviceWidth} rounded-[28px] border-[6px] border-gray-900 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-xl overflow-hidden`}>
+                <div className={`${deviceWidth} max-w-full rounded-[28px] border-[6px] border-gray-900 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-xl overflow-hidden`}>
                   <div className="h-[560px] overflow-y-auto bg-white dark:bg-gray-900">
                     <VCardPhoneContent
-                      sections={sections as never}
-                      centres={buildBusinessCentres(sections, centreControls, appointment)}
+                      sections={previewSections as never}
+                      centres={buildBusinessCentres(previewSections, centreControls, appointment)}
                       protection={protection}
                       interactive
                       selected={previewSection}
@@ -1075,7 +1158,7 @@ export default function VCardContentEditorPage() {
                 </div>
               )}
             </div>
-            <p className="text-center text-[9px] text-gray-400 pb-4 -mt-1">
+            <p className="text-center text-xs text-gray-400 pb-4 -mt-1">
               {autoScroll
                 ? 'Hover the preview to scroll through the whole card · click to pause'
                 : 'Scroll the preview to see the full long-scrolling VCard — edits update instantly'}
@@ -1085,7 +1168,7 @@ export default function VCardContentEditorPage() {
           {/* Template info card */}
           <div className="mt-4 bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
             <h4 className="text-xs font-semibold text-gray-800 dark:text-white mb-3">Template from Admin</h4>
-            <div className="space-y-2 text-[10px]">
+            <div className="space-y-2 text-xs">
               <div className="flex justify-between py-1 border-b border-gray-50 dark:border-gray-700"><span className="text-gray-400">Template</span><span className="font-medium text-gray-700 dark:text-gray-200">{apiCardType}</span></div>
               <div className="flex justify-between py-1 border-b border-gray-50 dark:border-gray-700"><span className="text-gray-400">Business</span><span className="font-medium text-gray-700 dark:text-gray-200">{apiCardName}</span></div>
               <div className="flex justify-between py-1 border-b border-gray-50 dark:border-gray-700"><span className="text-gray-400">Last Admin update</span><span className="font-medium text-gray-700 dark:text-gray-200">—</span></div>

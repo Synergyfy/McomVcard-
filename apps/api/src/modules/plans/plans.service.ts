@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common'
+import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import {
@@ -46,6 +46,10 @@ export class PlansService {
       throw new BadRequestException(`Plan with name "${name}" already exists`)
     }
 
+    if (dto.audience === 'consumer' && dto.isPurchasableByConsumer === true) {
+      throw new BadRequestException('Consumer plans cannot be directly purchased')
+    }
+
     const variants = this.resolveVariantsForCreate(dto)
     const description = dto.description ?? dto.tagline ?? ''
 
@@ -68,6 +72,9 @@ export class PlansService {
       seasonId: dto.seasonId ?? null,
       configuration: dto.configuration ?? null,
       isDefault: dto.isDefault ?? false,
+      isPurchasableByConsumer: dto.audience === 'consumer' ? false : (dto.isPurchasableByConsumer ?? false),
+      displayOrder: dto.displayOrder ?? dto.sortOrder ?? 0,
+      audienceRules: dto.audienceRules ?? {},
       stripeMonthlyPriceId: dto.stripeMonthlyPriceId ?? null,
       stripeQuarterlyPriceId: dto.stripeQuarterlyPriceId ?? null,
       stripeAnnualPriceId: dto.stripeAnnualPriceId ?? null,
@@ -149,6 +156,14 @@ export class PlansService {
     if (dto.seasonId !== undefined) plan.seasonId = dto.seasonId ?? null
     if (dto.configuration !== undefined) plan.configuration = dto.configuration
     if (dto.isDefault !== undefined) plan.isDefault = dto.isDefault
+    if (dto.isPurchasableByConsumer !== undefined) {
+      if (plan.audience === 'consumer' && dto.isPurchasableByConsumer === true) {
+        throw new BadRequestException('Consumer plans cannot be directly purchased')
+      }
+      plan.isPurchasableByConsumer = plan.audience === 'consumer' ? false : dto.isPurchasableByConsumer
+    }
+    if (dto.displayOrder !== undefined) plan.displayOrder = dto.displayOrder
+    if (dto.audienceRules !== undefined) plan.audienceRules = dto.audienceRules
     if (dto.stripeMonthlyPriceId !== undefined) plan.stripeMonthlyPriceId = dto.stripeMonthlyPriceId ?? null
     if (dto.stripeQuarterlyPriceId !== undefined) plan.stripeQuarterlyPriceId = dto.stripeQuarterlyPriceId ?? null
     if (dto.stripeAnnualPriceId !== undefined) plan.stripeAnnualPriceId = dto.stripeAnnualPriceId ?? null
@@ -158,6 +173,15 @@ export class PlansService {
 
     const saved = await this.planRepository.save(plan)
     return PlanResponseDto.fromEntity(saved)
+  }
+
+  async assertPurchasableByUser(planId: string, userRoles: string[] = []): Promise<PlanResponseDto> {
+    const plan = await this.findOne(planId)
+    const isCustomer = userRoles.some((r) => String(r).toUpperCase() === 'CUSTOMER')
+    if (plan.audience === 'consumer' || (isCustomer && !plan.isPurchasableByConsumer)) {
+      throw new ForbiddenException('Consumer plans cannot be purchased directly')
+    }
+    return plan
   }
 
   async remove(id: string): Promise<void> {

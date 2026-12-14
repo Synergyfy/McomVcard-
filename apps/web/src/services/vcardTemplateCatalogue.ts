@@ -25,8 +25,8 @@ export interface BizVCardTemplate {
 
 export const BIZ_VCARD_TEMPLATES: BizVCardTemplate[] = []
 
-/* Map a user-created (localStorage) template onto the full list shape so
-   the workspace and table render it like any platform template. */
+/* Map a server-synced template onto the full list shape so the workspace
+   and table render consistently. */
 export function toBizTemplate(t: StoredTemplate): BizVCardTemplate {
   return {
     id: t.id,

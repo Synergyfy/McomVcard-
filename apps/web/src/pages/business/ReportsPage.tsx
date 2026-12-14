@@ -3,6 +3,7 @@ import { Helmet } from 'react-helmet-async'
 import PageHeader from '../../components/business/primitives/PageHeader'
 import StatCard from '../../components/business/primitives/StatCard'
 import { businessService, type BusinessReport } from '../../services/businessApi'
+import { useCapabilities } from '../../hooks/useCapabilities'
 
 type Section = 'summary' | 'cardAnalytics' | 'vcardAnalytics' | 'qrAnalytics' | 'traffic' | 'profileViews' | 'customerActivity' | 'membershipUsage' | 'exports'
 
@@ -21,6 +22,7 @@ const SECTIONS: { key: Section; label: string }[] = [
 const EMPTY: BusinessReport = { range: '7d', metrics: [], dailyViews: [], dailyScans: [], topLocations: [], deviceBreakdown: [], customerActivity: [], membershipUsage: [] }
 
 export default function ReportsPage() {
+  const { can } = useCapabilities()
   const [active, setActive] = useState<Section>('summary')
   const [range, setRange] = useState<'7d' | '30d' | '90d'>('7d')
   const [report, setReport] = useState<BusinessReport>(EMPTY)
@@ -42,7 +44,7 @@ export default function ReportsPage() {
         </select>
       } />
       <div className="flex gap-1 overflow-x-auto scrollbar-hide -mx-4 sm:-mx-6 px-4 sm:px-6 py-2 mb-6 border-b border-gray-200 dark:border-gray-800">
-        {SECTIONS.map((s) => (
+        {SECTIONS.filter((s) => s.key !== 'exports' || can('reportExports')).map((s) => (
           <button key={s.key} onClick={() => setActive(s.key)} className={`px-3.5 py-2.5 min-h-[44px] rounded-lg text-sm font-medium whitespace-nowrap transition-colors shrink-0 ${active === s.key ? 'bg-white dark:bg-gray-800 text-orange-600 dark:text-orange-400 shadow-sm border border-gray-200 dark:border-gray-700' : 'text-gray-500 dark:text-gray-400 hover:bg-white/60 dark:hover:bg-gray-800/60'}`}>{s.label}</button>
         ))}
       </div>
@@ -58,7 +60,7 @@ export default function ReportsPage() {
           {active === 'profileViews' && <ProfileViews report={report} />}
           {active === 'customerActivity' && <CustomerActivity report={report} />}
           {active === 'membershipUsage' && <MembershipUsage report={report} />}
-          {active === 'exports' && <Exports />}
+          {active === 'exports' && can('reportExports') && <Exports report={report} range={range} />}
         </>
       )}
     </div>
@@ -72,9 +74,9 @@ function BarChart({ data, color = 'from-orange-600 to-orange-400' }: { data: { l
     <div className="flex items-end gap-1.5 h-40 overflow-x-auto">
       {data.map((d, i) => (
         <div key={`${d.label}-${i}`} className="flex-1 min-w-[14px] flex flex-col items-center gap-1.5">
-          <span className="text-[10px] font-medium text-gray-600 dark:text-gray-400">{d.value}</span>
+          <span className="text-xs font-medium text-gray-600 dark:text-gray-400">{d.value}</span>
           <div className={`w-full rounded-t-lg bg-gradient-to-t ${color} transition-all duration-700`} style={{ height: `${Math.max(2, (d.value / max) * 100)}%` }} />
-          <span className="text-[9px] text-gray-400 whitespace-nowrap">{d.label}</span>
+          <span className="text-xs text-gray-400 whitespace-nowrap">{d.label}</span>
         </div>
       ))}
     </div>
@@ -117,17 +119,74 @@ function ProfileViews({ report }: { report: BusinessReport }) { return <div clas
 function CustomerActivity({ report }: { report: BusinessReport }) { return <Card title="Customer actions">{report.customerActivity.length === 0 ? <p className="text-xs text-gray-400">No customer activity recorded yet.</p> : <div className="space-y-3">{report.customerActivity.map((a) => <div key={a.action} className="flex items-center justify-between p-3 rounded-lg border border-gray-100 dark:border-gray-700"><span className="text-sm text-gray-700 dark:text-gray-300">{a.action}</span><span className="text-sm font-semibold text-gray-900 dark:text-white">{a.count.toLocaleString()}</span></div>)}</div>}</Card> }
 function MembershipUsage({ report }: { report: BusinessReport }) { return <Card title="Membership allocation usage">{report.membershipUsage.length === 0 ? <p className="text-xs text-gray-400">No membership limits available yet.</p> : <div className="space-y-4">{report.membershipUsage.map((u) => { const limit = u.limit === 'Unlimited' ? null : Number(u.limit); const pct = limit === null || limit <= 0 ? 0 : Math.min(100, (u.used / limit) * 100); return <div key={u.resource}><div className="flex items-center justify-between mb-1.5"><span className="text-sm font-medium text-gray-900 dark:text-white">{u.resource}</span><span className="text-xs text-gray-500 dark:text-gray-400">{u.used} / {u.limit}</span></div><div className="w-full h-2 rounded-full bg-gray-200 dark:bg-gray-600 overflow-hidden"><div className="h-full bg-orange-500 rounded-full" style={{ width: `${pct}%` }} /></div></div> })}</div>}</Card> }
 
-function Exports() {
-  const [format, setFormat] = useState('csv')
+function escapeCsvCell(value: unknown): string {
+  const s = String(value ?? '')
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+}
+
+function buildReportCsv(report: BusinessReport, range: string): string {
+  const lines: string[] = ['section,label,value,extra']
+  lines.push(`meta,range,${escapeCsvCell(range)},`)
+  for (const m of report.metrics) {
+    lines.push(['metric', escapeCsvCell(m.label), escapeCsvCell(m.value), escapeCsvCell(m.change ?? '')].join(','))
+  }
+  for (const d of report.dailyViews) {
+    lines.push(['daily_views', escapeCsvCell(d.label), escapeCsvCell(d.value), ''].join(','))
+  }
+  for (const d of report.dailyScans) {
+    lines.push(['daily_scans', escapeCsvCell(d.label), escapeCsvCell(d.value), ''].join(','))
+  }
+  for (const l of report.topLocations) {
+    lines.push(['top_location', escapeCsvCell(l.country), escapeCsvCell(l.count), ''].join(','))
+  }
+  for (const d of report.deviceBreakdown) {
+    lines.push(['device', escapeCsvCell(d.device), escapeCsvCell(d.count), ''].join(','))
+  }
+  for (const a of report.customerActivity) {
+    lines.push(['customer_activity', escapeCsvCell(a.action), escapeCsvCell(a.count), ''].join(','))
+  }
+  for (const u of report.membershipUsage) {
+    lines.push(['membership_usage', escapeCsvCell(u.resource), escapeCsvCell(u.used), escapeCsvCell(u.limit)].join(','))
+  }
+  return lines.join('\n')
+}
+
+function Exports({ report, range }: { report: BusinessReport; range: '7d' | '30d' | '90d' }) {
+  const [format, setFormat] = useState<'csv' | 'json'>('csv')
   const [exported, setExported] = useState(false)
+
+  const handleDownload = () => {
+    const content =
+      format === 'json'
+        ? JSON.stringify({ ...report, range, exportedAt: new Date().toISOString() }, null, 2)
+        : buildReportCsv(report, range)
+    const mime = format === 'json' ? 'application/json;charset=utf-8;' : 'text/csv;charset=utf-8;'
+    const blob = new Blob([content], { type: mime })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `mcomvcard-business-report-${range}.${format}`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+    setExported(true)
+    window.setTimeout(() => setExported(false), 2500)
+  }
+
   return (
     <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-6">
       <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-4">Export reports</h3>
       <div className="flex flex-col sm:flex-row gap-3 mb-4">
-        <select value={format} onChange={(e) => setFormat(e.target.value)} aria-label="Export format" className="px-3 py-2.5 min-h-[44px] rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 text-sm text-gray-600 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-orange-500"><option value="csv">CSV</option><option value="pdf">PDF</option><option value="xlsx">Excel (XLSX)</option></select>
-        <button onClick={() => { setExported(true); setTimeout(() => setExported(false), 2000) }} className="px-5 py-3 min-h-[44px] bg-orange-500 text-white text-sm font-semibold rounded-lg hover:bg-orange-600 transition-colors">{exported ? 'Exported ✓' : 'Download report'}</button>
+        <select value={format} onChange={(e) => setFormat(e.target.value as 'csv' | 'json')} aria-label="Export format" className="px-3 py-2.5 min-h-[44px] rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 text-sm text-gray-600 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-orange-500">
+          <option value="csv">CSV (.csv)</option>
+          <option value="json">JSON (.json)</option>
+        </select>
+        <button type="button" onClick={handleDownload} className="px-5 py-3 min-h-[44px] bg-orange-500 text-white text-sm font-semibold rounded-lg hover:bg-orange-600 transition-colors">
+          {exported ? 'Downloaded ✓' : 'Download report'}
+        </button>
       </div>
-      <p className="text-xs text-gray-400">Exports include all analytics for the selected date range.</p>
+      <p className="text-xs text-gray-400">Exports include all loaded analytics for the selected date range ({range}).</p>
     </div>
   )
 }

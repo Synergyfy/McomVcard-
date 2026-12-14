@@ -1,15 +1,15 @@
 import { useState } from 'react'
+import toast from 'react-hot-toast'
 import BottomSheet from '../../business/primitives/BottomSheet'
 import FamilyAvatar from './FamilyAvatar'
 import FamilyQrCode from './FamilyQrCode'
 import { familyService, kindFromRelationship } from '../../../services/familyCards'
-import type { FamilyCardMember } from '../../../services/familyCards'
+import type { FamilyInvitation } from '../../../services/consumer'
 
 interface AddFamilyMemberWizardProps {
     open: boolean
     onClose: () => void
-    onCreated: (member: FamilyCardMember) => void
-    onShareNow: (member: FamilyCardMember) => void
+    onCreated: (invitation: FamilyInvitation) => void
     familyRemaining: number
     friendRemaining: number
     membership: string
@@ -30,15 +30,15 @@ const RELATIONSHIP_EMOJIS: Record<string, string> = {
 }
 
 const RELATIONSHIP_DESC: Record<string, string> = {
-    Wife: 'Family card · shares your wallet',
-    Husband: 'Family card · shares your wallet',
-    Son: 'Family card · shares your wallet',
-    Daughter: 'Family card · shares your wallet',
-    Parent: 'Family card · shares your wallet',
-    Brother: 'Family card · shares your wallet',
-    Sister: 'Family card · shares your wallet',
-    Friend: 'Friend card · gift e-cards only',
-    Other: 'Family card · shares your wallet',
+    Wife: 'FAMILY subcard · shares your cash wallet allocation and eligible eCards',
+    Husband: 'FAMILY subcard · shares your cash wallet allocation and eligible eCards',
+    Son: 'FAMILY subcard · shares your cash wallet allocation and eligible eCards',
+    Daughter: 'FAMILY subcard · shares your cash wallet allocation and eligible eCards',
+    Parent: 'FAMILY subcard · shares your cash wallet allocation and eligible eCards',
+    Brother: 'FAMILY subcard · shares your cash wallet allocation and eligible eCards',
+    Sister: 'FAMILY subcard · shares your cash wallet allocation and eligible eCards',
+    Friend: 'FRIEND subcard · receives gift eCards & offers only (no shared cash wallet access by default)',
+    Other: 'FAMILY subcard · shares your cash wallet allocation and eligible eCards',
 }
 
 const stepLabels = ['Relationship', 'Details', 'Preview + QR', 'Create', 'Share']
@@ -180,7 +180,7 @@ function DetailsStep({ name, phone, email, dob, avatar, onChange }: DetailsStepP
     )
 }
 
-function PreviewStep({ name, phone, relationship, avatar }: { name: string; phone: string; relationship: string; avatar: { emoji: string; gradient: string } }) {
+function PreviewStep({ name, phone, relationship, avatar, membership }: { name: string; phone: string; relationship: string; avatar: { emoji: string; gradient: string }; membership: string }) {
     const isFriend = kindFromRelationship(relationship) === 'Friend'
     const cardId = `CARD-${isFriend ? 'FRD' : 'FAM'}-${name.trim() ? name.trim().toUpperCase().slice(0, 4) : 'XXXX'}`
     const shareLink = window.location.origin
@@ -194,7 +194,7 @@ function PreviewStep({ name, phone, relationship, avatar }: { name: string; phon
                         <FamilyAvatar emoji={avatar.emoji} gradient={avatar.gradient} size="lg" name={name} />
                         <div className="min-w-0">
                             <p className="text-lg font-extrabold truncate">{name || 'Member Name'}</p>
-                            <span className="inline-block px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-bold uppercase tracking-wide mt-1">
+                            <span className="inline-block px-2 py-0.5 rounded-full bg-white/20 text-xs font-bold uppercase tracking-wide mt-1">
                                 {relationship}
                             </span>
                         </div>
@@ -204,10 +204,12 @@ function PreviewStep({ name, phone, relationship, avatar }: { name: string; phon
                     </svg>
                 </div>
                 <div className="flex items-center gap-2 mt-4">
-                    <span className="px-2.5 py-1 rounded-full bg-white/20 text-[10px] font-bold uppercase tracking-wide">
-                        {isFriend ? 'Friend Card' : 'Family Card'}
+                    <span className="px-2.5 py-1 rounded-full bg-white/20 text-xs font-bold uppercase tracking-wide">
+                        {isFriend ? 'FRIEND Subcard' : 'FAMILY Subcard'}
                     </span>
-                    <span className="px-2.5 py-1 rounded-full bg-white/20 text-[10px] font-bold uppercase tracking-wide">Bronze Pro</span>
+                    {membership && (
+                        <span className="px-2.5 py-1 rounded-full bg-white/20 text-xs font-bold uppercase tracking-wide">{membership}</span>
+                    )}
                 </div>
             </div>
 
@@ -216,7 +218,7 @@ function PreviewStep({ name, phone, relationship, avatar }: { name: string; phon
                 <div className="space-y-1.5 text-xs text-gray-600 dark:text-gray-300">
                     <p className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-green-500" /> Instant QR</p>
                     <p className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-green-500" /> Auto-generated</p>
-                    <p className="text-[11px] text-gray-400 dark:text-gray-500">A unique link &amp; QR code are generated automatically for {name || 'this card'}.</p>
+                    <p className="text-xs text-gray-400 dark:text-gray-500">A unique link &amp; QR code are generated automatically for {name || 'this card'}.</p>
                 </div>
             </div>
 
@@ -243,20 +245,30 @@ function PreviewStep({ name, phone, relationship, avatar }: { name: string; phon
 function CreateStep() {
     return (
         <div className="text-center">
-            <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">Everything looks good. Create this card now.</p>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">Everything looks good. Send this invitation now.</p>
             <div className="rounded-2xl bg-gray-50 dark:bg-gray-800/60 p-4 flex gap-3 text-left">
                 <svg className="w-5 h-5 shrink-0 text-accent-500 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
                 <p className="text-sm text-gray-500 dark:text-gray-400">
-                    Your membership allowance will be updated. You can share the card right after.
+                    They will receive an invitation link. The card is created when they accept it.
                 </p>
             </div>
         </div>
     )
 }
 
-function ShareStep({ member, onShareNow, onClose }: { member: FamilyCardMember | null; onShareNow: () => void; onClose: () => void }) {
+function ShareStep({ invitation, onClose }: { invitation: FamilyInvitation | null; onClose: () => void }) {
+    const copyLink = async () => {
+        if (!invitation) return
+        try {
+            await navigator.clipboard.writeText(invitation.invite_url)
+            toast.success('Invitation link copied')
+        } catch {
+            toast.error('Could not copy the invitation link')
+        }
+    }
+
     return (
         <div className="text-center">
             <div className="mx-auto w-20 h-20 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center mb-4 animate-fadeIn">
@@ -264,33 +276,33 @@ function ShareStep({ member, onShareNow, onClose }: { member: FamilyCardMember |
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
             </div>
-            <h3 className="text-xl font-extrabold text-gray-900 dark:text-white">Card Created!</h3>
+            <h3 className="text-xl font-extrabold text-gray-900 dark:text-white">Invitation sent!</h3>
             <p className="text-sm text-gray-500 dark:text-gray-400 mt-2">
-                <span className="font-semibold text-gray-800 dark:text-gray-200">{member?.name}</span>'s card is ready to share.
+                <span className="font-semibold text-gray-800 dark:text-gray-200">{invitation?.name}</span> can accept the invitation with their MCOM account.
             </p>
-            <p className="text-sm font-semibold text-gray-700 dark:text-gray-300 mt-4 mb-5">Share this card now?</p>
-            <div className="space-y-2.5">
+            <p className="text-xs text-gray-400 mt-1 break-all">{invitation?.email}</p>
+            <div className="space-y-2.5 mt-5">
                 <button
-                    onClick={onShareNow}
+                    onClick={copyLink}
                     className="w-full h-12 rounded-2xl bg-accent-500 text-white font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
                 >
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
                     </svg>
-                    Share Now
+                    Copy invitation link
                 </button>
                 <button
                     onClick={onClose}
                     className="w-full h-12 rounded-2xl border border-gray-200 dark:border-gray-700 font-semibold text-gray-600 dark:text-gray-300 active:scale-[0.98] transition-transform"
                 >
-                    Later
+                    Done
                 </button>
             </div>
         </div>
     )
 }
 
-export default function AddFamilyMemberWizard({ open, onClose, onCreated, onShareNow, familyRemaining, friendRemaining, membership }: AddFamilyMemberWizardProps) {
+export default function AddFamilyMemberWizard({ open, onClose, onCreated, familyRemaining, friendRemaining, membership }: AddFamilyMemberWizardProps) {
     const [step, setStep] = useState(1)
     const [relationship, setRelationship] = useState('')
     const [name, setName] = useState('')
@@ -298,7 +310,7 @@ export default function AddFamilyMemberWizard({ open, onClose, onCreated, onShar
     const [email, setEmail] = useState('')
     const [dob, setDob] = useState('')
     const [avatar, setAvatar] = useState({ emoji: '😀', gradient: AVATAR_GRADIENTS[0] })
-    const [created, setCreated] = useState<FamilyCardMember | null>(null)
+    const [created, setCreated] = useState<FamilyInvitation | null>(null)
     const [creating, setCreating] = useState(false)
     const [error, setError] = useState<string | null>(null)
 
@@ -309,7 +321,8 @@ export default function AddFamilyMemberWizard({ open, onClose, onCreated, onShar
     const kindAtLimit = !!selectedKind && kindRemaining <= 0
 
     const validStep1 = relationship !== ''
-    const validStep2 = name.trim() !== '' && phone.trim() !== ''
+    const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+    const validStep2 = name.trim() !== '' && emailValid
     const canCreate = validStep1 && validStep2 && !kindAtLimit
 
     const handleClose = () => {
@@ -331,7 +344,7 @@ export default function AddFamilyMemberWizard({ open, onClose, onCreated, onShar
         setCreating(true)
         setError(null)
         try {
-            const member = await familyService.addMember({
+            const invitation = await familyService.inviteMember({
                 name,
                 relationship,
                 kind: kindFromRelationship(relationship),
@@ -340,19 +353,14 @@ export default function AddFamilyMemberWizard({ open, onClose, onCreated, onShar
                 dob,
                 avatar,
             })
-            setCreated(member)
+            setCreated(invitation)
             setStep(5)
-            onCreated(member)
+            onCreated(invitation)
         } catch (err: any) {
-            setError(err?.message || "We couldn't create this card. Please try again.")
+            setError(err?.response?.data?.message || err?.message || "We couldn't send this invitation. Please try again.")
         } finally {
             setCreating(false)
         }
-    }
-
-    const handleShareNow = () => {
-        handleClose()
-        if (created) onShareNow(created)
     }
 
     return (
@@ -361,7 +369,7 @@ export default function AddFamilyMemberWizard({ open, onClose, onCreated, onShar
                 {stepLabels.map((label, i) => (
                     <div key={label} className="flex-1">
                         <div className={`h-1 rounded-full transition-all ${i < step ? 'bg-accent-500' : 'bg-gray-200 dark:bg-gray-700'}`} />
-                        <p className={`text-[9px] mt-1 text-center font-semibold ${i === step - 1 ? 'text-accent-600 dark:text-accent-400' : 'text-gray-400 dark:text-gray-500'}`}>{label}</p>
+                        <p className={`text-xs mt-1 text-center font-semibold ${i === step - 1 ? 'text-accent-600 dark:text-accent-400' : 'text-gray-400 dark:text-gray-500'}`}>{label}</p>
                     </div>
                 ))}
             </div>
@@ -383,9 +391,9 @@ export default function AddFamilyMemberWizard({ open, onClose, onCreated, onShar
                     }}
                 />
             )}
-            {step === 3 && <PreviewStep name={name} phone={phone} relationship={relationship} avatar={avatar} />}
+            {step === 3 && <PreviewStep name={name} phone={phone} relationship={relationship} avatar={avatar} membership={membership} />}
             {step === 4 && <CreateStep />}
-            {step === 5 && <ShareStep member={created} onShareNow={handleShareNow} onClose={handleClose} />}
+            {step === 5 && <ShareStep invitation={created} onClose={handleClose} />}
 
             {error && (
                 <div className="mt-4 flex items-center gap-2 rounded-2xl bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-800 px-4 py-3">
@@ -402,7 +410,7 @@ export default function AddFamilyMemberWizard({ open, onClose, onCreated, onShar
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
                     </svg>
                     <p className="text-xs font-semibold text-amber-700 dark:text-amber-400 leading-snug">
-                        You've reached your {selectedKind === 'Friend' ? 'friend' : 'family'} card limit for {membership}. Ask the business that issued your card to increase your allowance.
+                        You've reached your {selectedKind === 'Friend' ? 'friend' : 'family'} card limit for {membership}. Ask MCOM Support to increase your allowance.
                     </p>
                 </div>
             )}
@@ -441,14 +449,14 @@ export default function AddFamilyMemberWizard({ open, onClose, onCreated, onShar
                             disabled={!canCreate || creating}
                             className="flex-1 h-12 rounded-2xl bg-accent-500 text-white font-bold disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98] transition-transform"
                         >
-                            {creating ? 'Creating…' : 'Create Card'}
+                            {creating ? 'Sending…' : 'Send Invitation'}
                         </button>
                     )}
                 </div>
             )}
 
             {kindRemaining <= 1 && step < 5 && (
-                <p className="text-[11px] text-center text-gray-400 dark:text-gray-500 mt-3">
+                <p className="text-xs text-center text-gray-400 dark:text-gray-500 mt-3">
                     {kindRemaining <= 0 ? 'No slots remaining for this card type.' : 'This will use your last available slot.'}
                 </p>
             )}

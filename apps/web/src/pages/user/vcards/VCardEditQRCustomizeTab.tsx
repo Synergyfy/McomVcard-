@@ -82,7 +82,20 @@ export default function VCardEditQRCustomizeTab() {
           </div>
 
           <label className="flex items-center gap-3 cursor-pointer">
-            <div className={`relative w-9 h-5 rounded-full transition-colors ${hasLogo ? 'bg-orange-500' : 'bg-gray-300 dark:bg-gray-600'}`} onClick={() => setHasLogo(!hasLogo)}>
+            <div
+              role="switch"
+              tabIndex={0}
+              aria-checked={hasLogo}
+              aria-label="Show MCOM logo in center"
+              className={`relative w-9 h-5 rounded-full transition-colors ${hasLogo ? 'bg-orange-500' : 'bg-gray-300 dark:bg-gray-600'}`}
+              onClick={() => setHasLogo(!hasLogo)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  setHasLogo(!hasLogo)
+                }
+              }}
+            >
               <div className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow-sm transition-transform ${hasLogo ? 'translate-x-4' : ''}`} />
             </div>
             <span className="text-sm text-gray-700 dark:text-gray-300">Show MCOM logo in center</span>

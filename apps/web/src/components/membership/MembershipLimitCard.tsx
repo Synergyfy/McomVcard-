@@ -1,6 +1,5 @@
-import { useMemo } from 'react'
-import { loadMembershipPricing, type PlanLevel, type PlanTier } from '../../services/membershipPricingStore'
 import { formatLimit, getRule, parseLimit, ruleApplies, type RuleContext } from '../../services/membershipEnforcement'
+import { usePublicBusinessPlans, type PlanLevel, type PlanTier } from '../public/PricingCards'
 
 /* ------------------------------------------------------------------ */
 /*  MembershipLimitCard — a small usage-vs-limit card driven by the    */
@@ -18,7 +17,7 @@ export function MembershipLimitCard({ label, used, planLevel = 'Bronze', tier = 
   title?: string
   hint?: string
 }) {
-  const state = useMemo(() => loadMembershipPricing(), [])
+  const { state } = usePublicBusinessPlans()
   const rule = getRule(state, planLevel, label)
   const value = rule?.values[tier]
   const limit = parseLimit(value)
@@ -35,10 +34,10 @@ export function MembershipLimitCard({ label, used, planLevel = 'Bronze', tier = 
     <div className={`rounded-xl border p-3 flex flex-col gap-2 ${atLimit ? 'border-red-200 dark:border-red-500/40 bg-red-50/60 dark:bg-red-500/5' : 'border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800'}`}>
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold text-gray-800 dark:text-gray-100">{title ?? rule.label}</p>
-          {rule.description && <p className="text-[10px] text-gray-400 truncate">{rule.description}</p>}
+          <p className="text-xs font-semibold text-gray-800 dark:text-gray-100">{title ?? rule.label}</p>
+          {rule.description && <p className="text-xs text-gray-400 truncate">{rule.description}</p>}
         </div>
-        <span className={`text-[10px] font-bold whitespace-nowrap shrink-0 ${atLimit ? 'text-red-600 dark:text-red-400' : unlimited ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-500 dark:text-gray-400'}`}>
+        <span className={`text-xs font-bold whitespace-nowrap shrink-0 ${atLimit ? 'text-red-600 dark:text-red-400' : unlimited ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-500 dark:text-gray-400'}`}>
           {used} / {formatLimit(value)}
         </span>
       </div>
@@ -48,7 +47,7 @@ export function MembershipLimitCard({ label, used, planLevel = 'Bronze', tier = 
         </div>
       )}
       {atLimit && (
-        <p className="text-[10px] font-medium text-red-600 dark:text-red-400">{hint ?? `Limit reached — no more ${rule.label.toLowerCase()} can be added on ${planLevel}.`}</p>
+        <p className="text-xs font-medium text-red-600 dark:text-red-400">{hint ?? `Limit reached — no more ${rule.label.toLowerCase()} can be added on ${planLevel}.`}</p>
       )}
     </div>
   )

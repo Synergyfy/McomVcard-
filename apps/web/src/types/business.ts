@@ -3,7 +3,64 @@
 /*  Businesses only receive admin-configured templates. Read-only.     */
 /* ------------------------------------------------------------------ */
 
-import type { PlanLevel, PlanTier } from '../services/membershipPricingStore'
+export type PlanLevel = 'Bronze' | 'Silver' | 'Gold' | 'Platinum'
+export type PlanTier = 'Normal' | 'Pro' | 'Pro+'
+export type BillingCycle = 'monthly' | 'quarterly' | 'semiannual' | 'annual'
+export type RuleScope = 'All' | 'Admin setup' | 'Business usage' | 'Consumer usage' | 'Public page'
+
+export const PLAN_LEVELS: PlanLevel[] = ['Bronze', 'Silver', 'Gold', 'Platinum']
+export const PLAN_TIERS: PlanTier[] = ['Normal', 'Pro', 'Pro+']
+
+export interface PlanTierPricing {
+    monthly: number
+    quarterly: number
+    semiannual: number
+    annual: number
+    description: string
+    scope: RuleScope
+}
+
+export interface PlanFeature {
+    text: string
+    description: string
+    scope: RuleScope
+}
+
+export interface PlanRule {
+    label: string
+    values: Record<PlanTier, string>
+    description: string
+    scope: RuleScope
+}
+
+export interface PlanCard {
+    id: PlanLevel
+    name: PlanLevel
+    tagline: string
+    popular?: boolean
+    features: PlanFeature[]
+    rules: PlanRule[]
+    tiers: Record<PlanTier, PlanTierPricing>
+}
+
+export interface PricingSections {
+    price: { description: string }
+    feature: { description: string }
+    rule: { description: string }
+}
+
+export interface AnnualDiscount {
+    type: 'months' | 'percent'
+    value: number
+}
+
+export interface MembershipPricingState {
+    currency: string
+    updatedAt: string
+    plans: PlanCard[]
+    sections: PricingSections
+    annualDiscount: AnnualDiscount
+}
 
 export interface BusinessBranch {
     id: number

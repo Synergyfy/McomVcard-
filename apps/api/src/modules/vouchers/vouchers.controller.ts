@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common'
+import { Body, Controller, Get, Headers, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common'
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -16,10 +16,11 @@ import {
 } from '@nestjs/swagger'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
 import { CurrentUser } from '../auth/current-user.decorator'
-import { UserResponseDto } from '../../lib/utils/dto/user-response.dto'
+import { CapabilityGuard } from '../capabilities/capability.guard'
+import { RequireCapability } from '../capabilities/require-capability.decorator'
 import { ApiResponse } from '../../lib/utils/api-response'
-import { VouchersService } from './vouchers.service'
-import { CreateVoucherDto } from './dto/voucher.dto'
+import { VouchersService, type VoucherActor } from './vouchers.service'
+import { ClaimVoucherDto, CreateVoucherDto, RedeemVoucherDto } from './dto/voucher.dto'
 import { VoucherResponseDto, VoucherTransactionResponseDto } from './dto/voucher-response.dto'
 import { RedeemableItemResponseDto } from './dto/redeemable-item-response.dto'
 
@@ -31,8 +32,13 @@ export class VouchersController {
   constructor(private readonly vouchersService: VouchersService) {}
 
   @Post()
+  @UseGuards(CapabilityGuard)
+  @RequireCapability('eCards')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Create a voucher', description: 'Creates a voucher for a vendor in AVAILABLE status. The voucher code must be unique. A CREATED ledger row is recorded.' })
+  @ApiOperation({
+    summary: 'Create a voucher / eCard',
+    description: 'Creates a voucher or configurable eCard. Restricted to ADMIN or owning BUSINESS_OWNER.',
+  })
   @ApiBody({
     type: CreateVoucherDto,
     examples: { default: { summary: 'Create a voucher', value: { vendor_id: 'b9e0e8d4-6f1a-4c4e-9b1d-2c3d4e5f6a7b', code: 'TESCO-GIFT-100', title: '£100 Gift Card', value: 100, currency: 'GBP', expires_at: '2027-08-19T00:00:00.000Z' } } },
@@ -46,17 +52,22 @@ export class VouchersController {
       ],
     },
   })
-  @ApiNotFoundResponse({ description: 'Voucher vendor not found' })
+  @ApiNotFoundResponse({ description: 'Voucher vendor or business not found' })
   @ApiBadRequestResponse({ description: 'Invalid input or duplicate voucher code' })
+  @ApiForbiddenResponse({ description: 'Only admins or business owners can issue eCards' })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
-  async createVoucher(@Body() body: CreateVoucherDto) {
-    return this.vouchersService.createVoucher(body)
+  async createVoucher(@CurrentUser() user: VoucherActor, @Body() body: CreateVoucherDto) {
+    return this.vouchersService.createVoucher(body, user)
   }
 
   @Get()
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'List vouchers', description: 'Returns all vouchers (optionally filtered by status), newest first. Vouchers whose expiry has passed are lazily marked EXPIRED.' })
-  @ApiQuery({ name: 'status', required: false, enum: ['AVAILABLE', 'ASSIGNED', 'REDEEMED', 'EXPIRED', 'CANCELLED'], description: 'Filter by voucher status' })
+  @ApiOperation({
+    summary: 'List vouchers / eCards',
+    description: 'Scoped strictly by role: assigned eCards for CUSTOMER, issued/owned business eCards for BUSINESS_OWNER, all for ADMIN.',
+  })
+  @ApiQuery({ name: 'status', required: false, enum: ['AVAILABLE', 'ASSIGNED', 'PARTIALLY_REDEEMED', 'partially_redeemed', 'REDEEMED', 'EXPIRED', 'CANCELLED'], description: 'Filter by voucher status' })
+  @ApiQuery({ name: 'business_id', required: false, description: 'Filter by business ID' })
   @ApiOkResponse({
     description: 'Vouchers',
     schema: {
@@ -72,8 +83,12 @@ export class VouchersController {
   })
   @ApiBadRequestResponse({ description: 'Invalid status filter' })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
-  async listVouchers(@CurrentUser() user: UserResponseDto, @Query('status') status?: string) {
-    return this.vouchersService.listVouchers(user.id, status)
+  async listVouchers(
+    @CurrentUser() user: VoucherActor,
+    @Query('status') status?: string,
+    @Query('business_id') businessId?: string,
+  ) {
+    return this.vouchersService.listVouchers(user, status, businessId)
   }
 
   // --- Redeemable items (consumer discovery) ---
@@ -104,7 +119,7 @@ export class VouchersController {
 
   @Get(':id')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Get a voucher', description: 'Returns a single voucher with its vendor. Expired vouchers are lazily marked EXPIRED.' })
+  @ApiOperation({ summary: 'Get a voucher', description: 'Returns a single voucher if the caller is ADMIN, issuer/business owner, or assigned recipient.' })
   @ApiOkResponse({
     description: 'Voucher found',
     schema: {
@@ -115,14 +130,15 @@ export class VouchersController {
     },
   })
   @ApiNotFoundResponse({ description: 'Voucher not found' })
+  @ApiForbiddenResponse({ description: 'Not authorized to view this eCard' })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
-  async getVoucher(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.vouchersService.getVoucher(id)
+  async getVoucher(@CurrentUser() user: VoucherActor, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.vouchersService.getVoucher(id, user)
   }
 
   @Post(':id/claim')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Claim a voucher', description: 'Claims an AVAILABLE voucher for the authenticated user (→ ASSIGNED). A voucher can only be claimed once. An ASSIGNED ledger row is recorded.' })
+  @ApiOperation({ summary: 'Claim a voucher', description: 'Claims an AVAILABLE voucher for the authenticated user (→ ASSIGNED) inside a locked transaction.' })
   @ApiCreatedResponse({
     description: 'Voucher claimed',
     schema: {
@@ -135,13 +151,21 @@ export class VouchersController {
   @ApiNotFoundResponse({ description: 'Voucher not found' })
   @ApiBadRequestResponse({ description: 'Voucher is not available, already claimed, or expired' })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
-  async claimVoucher(@CurrentUser() user: UserResponseDto, @Param('id', new ParseUUIDPipe()) id: string) {
-    return this.vouchersService.claimVoucher(user.id, id)
+  async claimVoucher(
+    @CurrentUser() user: VoucherActor,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body?: ClaimVoucherDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.vouchersService.claimVoucher(user.id, id, body?.idempotency_key ?? idempotencyKey)
   }
 
   @Post(':id/redeem')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Redeem a voucher', description: 'Redeems an ASSIGNED voucher (→ REDEEMED, terminal state). Only the assigned user can redeem. An REDEEMED ledger row is recorded.' })
+  @ApiOperation({
+    summary: 'Redeem a voucher / eCard',
+    description: 'Transactionally redeems an eCard (full or partial) with pessimistic locking, idempotency key, validity window, minimum spend, and allowlist enforcement.',
+  })
   @ApiCreatedResponse({
     description: 'Voucher redeemed',
     schema: {
@@ -152,16 +176,21 @@ export class VouchersController {
     },
   })
   @ApiNotFoundResponse({ description: 'Voucher not found' })
-  @ApiBadRequestResponse({ description: 'Voucher is not assigned or expired' })
+  @ApiBadRequestResponse({ description: 'Voucher is not assigned, expired, or violates redemption rules' })
   @ApiForbiddenResponse({ description: 'Voucher is assigned to a different user' })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
-  async redeemVoucher(@CurrentUser() user: UserResponseDto, @Param('id', new ParseUUIDPipe()) id: string) {
-    return this.vouchersService.redeemVoucher(user.id, id)
+  async redeemVoucher(
+    @CurrentUser() user: VoucherActor,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body?: RedeemVoucherDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.vouchersService.redeemVoucher(user, id, body, idempotencyKey)
   }
 
   @Post(':id/cancel')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Cancel a voucher', description: 'Cancels a voucher (→ CANCELLED, terminal state). An ASSIGNED voucher may only be cancelled by the assigned user; AVAILABLE ones by anyone. Redeemed vouchers cannot be cancelled. A CANCELLED ledger row is recorded.' })
+  @ApiOperation({ summary: 'Cancel a voucher', description: 'Cancels a voucher (→ CANCELLED). Restricted to ADMIN, issuing business owner, or assigned recipient.' })
   @ApiCreatedResponse({
     description: 'Voucher cancelled',
     schema: {
@@ -173,15 +202,15 @@ export class VouchersController {
   })
   @ApiNotFoundResponse({ description: 'Voucher not found' })
   @ApiBadRequestResponse({ description: 'Voucher is redeemed or already cancelled' })
-  @ApiForbiddenResponse({ description: 'Voucher is assigned to a different user' })
+  @ApiForbiddenResponse({ description: 'Not authorized to cancel this eCard' })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
-  async cancelVoucher(@CurrentUser() user: UserResponseDto, @Param('id', new ParseUUIDPipe()) id: string) {
-    return this.vouchersService.cancelVoucher(user.id, id)
+  async cancelVoucher(@CurrentUser() user: VoucherActor, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.vouchersService.cancelVoucher(user, id)
   }
 
   @Get(':id/transactions')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'List voucher transactions', description: 'Returns the full transaction/history ledger for a voucher (CREATED → ASSIGNED → REDEEMED/EXPIRED/CANCELLED), oldest first.' })
+  @ApiOperation({ summary: 'List voucher transactions', description: 'Returns the transaction/history ledger for a voucher. Restricted to ADMIN, issuer, or assigned recipient.' })
   @ApiOkResponse({
     description: 'Voucher transactions',
     schema: {
@@ -196,8 +225,9 @@ export class VouchersController {
     },
   })
   @ApiNotFoundResponse({ description: 'Voucher not found' })
+  @ApiForbiddenResponse({ description: 'Not authorized to view transactions for this eCard' })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
-  async listTransactions(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.vouchersService.listTransactions(id)
+  async listTransactions(@CurrentUser() user: VoucherActor, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.vouchersService.listTransactions(id, user)
   }
 }

@@ -1,3 +1,4 @@
+import { adminApi as adminClient } from './adminAuth'
 import api from './api'
 
 export type PlanVariantKey = 'standard' | 'pro' | 'pro_plus'
@@ -27,8 +28,6 @@ export interface PlanVariant {
   name: string
   durationDays: number
   price: number
-  setupFee: number
-  trialDays: number
   description: string
   features: PlanFeature[] | null
   rules: PlanRule[] | null
@@ -46,6 +45,9 @@ export interface Plan {
   level: string | null
   popular: boolean
   sortOrder: number
+  displayOrder?: number
+  isPurchasableByConsumer?: boolean
+  audienceRules?: Record<string, unknown>
   features: PlanFeature[]
   rules: PlanRule[]
   configuration: PlanConfiguration | null
@@ -62,8 +64,6 @@ export interface Plan {
 export interface PlanVariantPayload {
   key: PlanVariantKey
   price: number
-  setupFee?: number
-  trialDays?: number
   description?: string
   features?: PlanFeature[]
   rules?: PlanRule[]
@@ -80,6 +80,9 @@ export interface PlanPayload {
   level?: string
   popular?: boolean
   sortOrder?: number
+  displayOrder?: number
+  isPurchasableByConsumer?: boolean
+  audienceRules?: Record<string, unknown>
   features?: PlanFeature[]
   rules?: PlanRule[]
   configuration?: PlanConfiguration
@@ -93,26 +96,40 @@ export interface PlanPayload {
 
 export const plansService = {
   async list(audience?: PlanAudience): Promise<Plan[]> {
-    const res = await api.get('/admin/plans', { params: audience ? { audience } : undefined })
+    const res = await adminClient.get('/admin/plans', { params: audience ? { audience } : undefined })
     return res.data as Plan[]
   },
 
+  async listPublic(audience?: PlanAudience): Promise<Plan[]> {
+    try {
+      const res = await api.get('/plans/public', { params: audience ? { audience } : undefined })
+      return Array.isArray(res.data) ? (res.data as Plan[]) : []
+    } catch {
+      try {
+        const res = await api.get('/plans', { params: audience ? { audience } : undefined })
+        return Array.isArray(res.data) ? (res.data as Plan[]) : []
+      } catch {
+        return []
+      }
+    }
+  },
+
   async get(id: string): Promise<Plan> {
-    const res = await api.get(`/admin/plans/${id}`)
+    const res = await adminClient.get(`/admin/plans/${id}`)
     return res.data as Plan
   },
 
   async create(payload: PlanPayload): Promise<Plan> {
-    const res = await api.post('/admin/plans', payload)
+    const res = await adminClient.post('/admin/plans', payload)
     return res.data as Plan
   },
 
   async update(id: string, payload: Partial<PlanPayload> & { status?: string }): Promise<Plan> {
-    const res = await api.patch(`/admin/plans/${id}`, payload)
+    const res = await adminClient.patch(`/admin/plans/${id}`, payload)
     return res.data as Plan
   },
 
   async remove(id: string): Promise<void> {
-    await api.delete(`/admin/plans/${id}`)
+    await adminClient.delete(`/admin/plans/${id}`)
   },
 }

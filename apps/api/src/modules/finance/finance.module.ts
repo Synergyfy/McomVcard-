@@ -17,7 +17,6 @@ import { CashbackService } from './cashback.service'
 import { CashbackAccount } from './entities/cashback-account.entity'
 import { CashbackTransaction } from './entities/cashback-transaction.entity'
 import { CashbackRule } from './entities/cashback-rule.entity'
-import { CatalogController } from './catalog.controller'
 import { CatalogService } from './catalog.service'
 import { GiftCard } from './entities/gift-card.entity'
 import { CashbackProgram } from './entities/cashback-program.entity'
@@ -34,7 +33,7 @@ import { WithdrawTransaction } from './entities/withdraw-transaction.entity'
     McomModule,
     UsersModule,
   ],
-  controllers: [WalletController, RewardsController, CashbackController, CatalogController],
+  controllers: [WalletController, RewardsController, CashbackController],
   providers: [WalletService, RewardsService, CashbackService, CatalogService, CashPaymentsService, WithdrawTransactionsService],
   exports: [WalletService, RewardsService, CashbackService, CatalogService, CashPaymentsService, WithdrawTransactionsService],
 })

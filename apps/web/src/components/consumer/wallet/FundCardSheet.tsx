@@ -7,6 +7,7 @@ import {
   newIdempotencyKey,
   type WalletSummary,
 } from '../../../services/payments'
+import { useAuth } from '../../../contexts/AuthContext'
 
 interface FundCardSheetProps {
   open: boolean
@@ -47,6 +48,11 @@ function clearPendingTopUp() {
  * carries an idempotency key so a retry cannot debit the wallet twice.
  */
 export default function FundCardSheet({ open, onClose, onFunded }: FundCardSheetProps) {
+  const { user } = useAuth()
+  const isMcomLinked = Boolean(
+    (user as { mcom_user_id?: string | null } | null)?.mcom_user_id ||
+      (user?.access && user.access.source && user.access.source !== 'none'),
+  )
   const [balance, setBalance] = useState(0)
   const [wallet, setWallet] = useState<WalletSummary | null>(null)
   const [walletError, setWalletError] = useState('')
@@ -61,6 +67,8 @@ export default function FundCardSheet({ open, onClose, onFunded }: FundCardSheet
     if (!open) return
     setCustom('')
     setError('')
+    setWalletError('')
+    setWallet(null)
     setTopUpUrl('')
     const pending = loadPendingTopUp()
     if (pending) {
@@ -72,11 +80,15 @@ export default function FundCardSheet({ open, onClose, onFunded }: FundCardSheet
     }
     setBusy(false)
     consumerService.getCardBalance().then(setBalance).catch(() => setBalance(0))
-    paymentsService
-      .getWallet()
-      .then(setWallet)
-      .catch((err: any) => setWalletError(err?.response?.data?.message || 'Could not load your MCOM Wallet.'))
-  }, [open])
+    if (isMcomLinked) {
+      paymentsService
+        .getWallet()
+        .then(setWallet)
+        .catch((err: any) => setWalletError(err?.response?.data?.message || 'Could not load your MCOM Wallet.'))
+    } else {
+      setWalletError('MCOM Pay is not connected to this account yet. Sign in with MCOM Solutions first.')
+    }
+  }, [open, isMcomLinked])
 
   const selected = amount
   const available = wallet?.availableBalance ?? 0
@@ -138,7 +150,7 @@ export default function FundCardSheet({ open, onClose, onFunded }: FundCardSheet
 
       <div className="mb-5 flex items-center justify-between rounded-2xl border border-gray-200 bg-gray-50 p-4">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400">MCOM Wallet</p>
+          <p className="text-xs font-bold uppercase tracking-wide text-gray-400">MCOM Wallet</p>
           <p className="mt-0.5 text-lg font-extrabold text-gray-900">
             {walletError ? '—' : `${available.toFixed(2)} MCOM`}
           </p>
@@ -251,7 +263,7 @@ export default function FundCardSheet({ open, onClose, onFunded }: FundCardSheet
           >
             Add £{(selected || 0).toFixed(2)} from MCOM Wallet
           </button>
-          <p className="mt-3 text-center text-[11px] text-gray-400">
+          <p className="mt-3 text-center text-xs text-gray-400">
             Funds move instantly from your centralized MCOM Wallet. Top-ups via card or PayPal happen on Central Hub.
           </p>
         </>

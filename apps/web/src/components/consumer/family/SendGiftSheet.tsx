@@ -89,11 +89,11 @@ export default function SendGiftSheet({ open, onClose, member, onUpdated }: Send
             {/* Balances */}
             <div className="grid grid-cols-2 gap-3 mb-5">
                 <div className="rounded-2xl bg-gray-50 dark:bg-gray-800/60 p-3.5">
-                    <p className="text-[10px] uppercase tracking-wide text-gray-400 dark:text-gray-500 font-semibold">Your card balance</p>
+                    <p className="text-xs uppercase tracking-wide text-gray-400 dark:text-gray-500 font-semibold">Your card balance</p>
                     <p className="text-lg font-extrabold text-gray-900 dark:text-white mt-0.5">£{ownerBalance.toFixed(2)}</p>
                 </div>
                 <div className="rounded-2xl bg-gray-50 dark:bg-gray-800/60 p-3.5">
-                    <p className="text-[10px] uppercase tracking-wide text-gray-400 dark:text-gray-500 font-semibold">After gift</p>
+                    <p className="text-xs uppercase tracking-wide text-gray-400 dark:text-gray-500 font-semibold">After gift</p>
                     <p className="text-lg font-extrabold text-gray-900 dark:text-white mt-0.5">
                         £{Math.max(0, ownerBalance - amount).toFixed(2)}
                     </p>
@@ -161,7 +161,7 @@ export default function SendGiftSheet({ open, onClose, member, onUpdated }: Send
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={ch.icon} />
                             </svg>
                         </span>
-                        <span className="text-[11px] font-semibold text-gray-600 dark:text-gray-300">{ch.label}</span>
+                        <span className="text-xs font-semibold text-gray-600 dark:text-gray-300">{ch.label}</span>
                     </button>
                 ))}
             </div>
@@ -182,7 +182,7 @@ export default function SendGiftSheet({ open, onClose, member, onUpdated }: Send
             >
                 {sending ? 'Sending…' : `Send £${(amount || 0).toFixed(2)} Gift`}
             </button>
-            <p className="text-[11px] text-center text-gray-400 dark:text-gray-500 mt-3">
+            <p className="text-xs text-center text-gray-400 dark:text-gray-500 mt-3">
                 {member.name} will receive the e-card instantly and keep full control of it.
             </p>
         </BottomSheet>

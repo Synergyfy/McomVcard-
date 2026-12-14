@@ -74,6 +74,38 @@ export class WishlistsController {
     return this.wishlistsService.listForUser(user.id, name)
   }
 
+  @Get('wishlists/shared-with-me')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'List wishlists shared with me', description: 'Returns wishlists that other users have shared with the authenticated user.' })
+  @ApiOkResponse({
+    description: 'Shared wishlists',
+    schema: {
+      allOf: [
+        { $ref: getSchemaPath(ApiResponse) },
+        {
+          properties: {
+            data: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  share_id: { type: 'string' },
+                  permission: { type: 'string', enum: ['view', 'fulfill'] },
+                  shared_at: { type: 'string', format: 'date-time' },
+                  wishlist: { $ref: getSchemaPath(WishlistResponseDto) },
+                },
+              },
+            },
+          },
+        },
+      ],
+    },
+  })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
+  async listSharedWithMe(@CurrentUser() user: UserResponseDto) {
+    return this.wishlistsService.listSharedWithMe(user.id)
+  }
+
   @Get('wishlists/:id')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get a wishlist', description: 'Returns a single wishlist (with its ordered items) the authenticated user owns. Per-user scoped.' })
@@ -228,38 +260,6 @@ export class WishlistsController {
   @ApiBadRequestResponse({ description: 'Cannot share with yourself or already shared' })
   async shareWishlist(@CurrentUser() user: UserResponseDto, @Param('id', new ParseUUIDPipe()) id: string, @Body() body: ShareWishlistDto) {
     return this.wishlistsService.share(user.id, id, body)
-  }
-
-  @Get('wishlists/shared-with-me')
-  @ApiBearerAuth()
-  @ApiOperation({ summary: 'List wishlists shared with me', description: 'Returns wishlists that other users have shared with the authenticated user.' })
-  @ApiOkResponse({
-    description: 'Shared wishlists',
-    schema: {
-      allOf: [
-        { $ref: getSchemaPath(ApiResponse) },
-        {
-          properties: {
-            data: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  share_id: { type: 'string' },
-                  permission: { type: 'string', enum: ['view', 'fulfill'] },
-                  shared_at: { type: 'string', format: 'date-time' },
-                  wishlist: { $ref: getSchemaPath(WishlistResponseDto) },
-                },
-              },
-            },
-          },
-        },
-      ],
-    },
-  })
-  @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
-  async listSharedWithMe(@CurrentUser() user: UserResponseDto) {
-    return this.wishlistsService.listSharedWithMe(user.id)
   }
 
   @Post('wishlists/:id/items/:itemId/fulfill')

@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Delete, Param, Body, Query, UseGuards, ParseUUIDPipe } from '@nestjs/common'
+import { Controller, Get, Post, Patch, Delete, Param, Body, Query, UseGuards, ParseUUIDPipe, Optional } from '@nestjs/common'
 import {
   ApiTags,
   ApiBearerAuth,
@@ -18,10 +18,13 @@ import {
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
 import { RolesGuard } from '../roles/guards/roles.guard'
 import { Roles } from '../roles/decorators/roles.decorator'
+import { CurrentUser } from '../auth/current-user.decorator'
+import { UserResponseDto } from '../../lib/utils/dto/user-response.dto'
 import { ApiResponse } from '../../lib/utils/api-response'
 import { PlansService } from '../plans/plans.service'
 import { CreatePlanDto, UpdatePlanDto, PlanLevel, PlanAudience } from '../plans/dto/plan.dto'
 import { PlanResponseDto } from '../plans/dto/plan-response.dto'
+import { ActivityService } from '../activity/activity.service'
 
 @ApiTags('admin-plans')
 @ApiExtraModels(ApiResponse, PlanResponseDto)
@@ -30,7 +33,10 @@ import { PlanResponseDto } from '../plans/dto/plan-response.dto'
 @ApiBearerAuth()
 @Controller('admin/plans')
 export class AdminPlansController {
-  constructor(private readonly plansService: PlansService) {}
+  constructor(
+    private readonly plansService: PlansService,
+    @Optional() private readonly activityService?: ActivityService,
+  ) {}
 
   @Post()
   @ApiOperation({ summary: 'Create a new plan (Admin only)' })
@@ -39,8 +45,14 @@ export class AdminPlansController {
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
   @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN)' })
   @ApiBadRequestResponse({ description: 'Invalid input or duplicate plan' })
-  async create(@Body() dto: CreatePlanDto) {
+  async create(@CurrentUser() admin: UserResponseDto, @Body() dto: CreatePlanDto) {
     const plan = await this.plansService.create(dto)
+    await this.activityService?.logAdminAction({
+      userId: admin?.id ?? null,
+      type: 'plan',
+      title: `Created plan "${plan.name}"`,
+      metadata: { planId: plan.id, audience: plan.audience },
+    })
     return ApiResponse.success(plan, 'Plan created', 201)
   }
 
@@ -99,8 +111,18 @@ export class AdminPlansController {
   @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN)' })
   @ApiNotFoundResponse({ description: 'Plan not found' })
   @ApiBadRequestResponse({ description: 'Invalid input' })
-  async update(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: UpdatePlanDto) {
+  async update(
+    @CurrentUser() admin: UserResponseDto,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: UpdatePlanDto,
+  ) {
     const plan = await this.plansService.update(id, dto)
+    await this.activityService?.logAdminAction({
+      userId: admin?.id ?? null,
+      type: 'plan',
+      title: `Updated plan "${plan.name}"`,
+      metadata: { planId: plan.id },
+    })
     return ApiResponse.success(plan, 'Plan updated', 200)
   }
 
@@ -111,8 +133,14 @@ export class AdminPlansController {
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
   @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN)' })
   @ApiNotFoundResponse({ description: 'Plan not found' })
-  async remove(@Param('id', new ParseUUIDPipe()) id: string) {
+  async remove(@CurrentUser() admin: UserResponseDto, @Param('id', new ParseUUIDPipe()) id: string) {
     await this.plansService.remove(id)
+    await this.activityService?.logAdminAction({
+      userId: admin?.id ?? null,
+      type: 'plan',
+      title: `Deleted plan ${id}`,
+      metadata: { planId: id },
+    })
     return ApiResponse.message('Plan deleted', 200)
   }
 }

@@ -11,6 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common'
 import {
+  ApiBadRequestResponse,
   ApiBearerAuth,
   ApiBody,
   ApiCreatedResponse,
@@ -27,9 +28,14 @@ import { Roles } from '../roles/decorators/roles.decorator'
 import { UserResponseDto } from '../../lib/utils/dto/user-response.dto'
 import { ApiResponse } from '../../lib/utils/api-response'
 import { ConsumerService } from './consumer.service'
+import { AppointmentsService } from '../appointments/appointments.service'
+import { RescheduleAppointmentDto } from '../appointments/dto/reschedule-appointment.dto'
+import { CreateFamilyInvitationDto } from './dto/family-invitation.dto'
 import {
+  AttachECardSubcardDto,
   ConsumerActivityQueryDto,
   ConsumerClaimCardDto,
+  ClaimConsumerCardIssuanceDto,
   ConsumerInviteDto,
   ConsumerNotificationQueryDto,
   ConsumerNotificationUpdateDto,
@@ -56,7 +62,10 @@ import { UpdateConsumerProfileDto } from './dto/update-consumer-profile.dto'
 @Roles('CUSTOMER')
 @Controller('consumer')
 export class ConsumerController {
-  constructor(private readonly consumerService: ConsumerService) {}
+  constructor(
+    private readonly consumerService: ConsumerService,
+    private readonly appointmentsService: AppointmentsService,
+  ) {}
 
   @Get('access')
   @ApiOperation({
@@ -129,11 +138,80 @@ export class ConsumerController {
     return ApiResponse.success(await this.consumerService.claimCard(user.id, body), 'Card added', 201)
   }
 
+  @Get('card-issuances/:token')
+  @ApiOperation({ summary: 'View a business-issued Consumer VCard invitation' })
+  async cardIssuance(@CurrentUser() user: UserResponseDto, @Param('token') token: string) {
+    return ApiResponse.success(
+      await this.consumerService.getCardIssuance(user.id, token),
+      'Card invitation retrieved',
+      200,
+    )
+  }
+
+  @Post('cards/claim-issuance')
+  @ApiOperation({ summary: 'Claim a business-issued Consumer VCard invitation' })
+  @ApiBody({ type: ClaimConsumerCardIssuanceDto })
+  @ApiCreatedResponse({ description: 'Card claimed' })
+  async claimCardIssuance(
+    @CurrentUser() user: UserResponseDto,
+    @Body() body: ClaimConsumerCardIssuanceDto,
+  ) {
+    return ApiResponse.success(
+      await this.consumerService.claimCardIssuance(user.id, body.token),
+      'Consumer VCard claimed',
+      201,
+    )
+  }
+
   @Get('membership')
   @ApiOperation({ summary: 'Get my membership', description: 'Active purchased plan, membership tier and membership history.' })
   @ApiOkResponse({ description: 'Membership' })
   async membership(@CurrentUser() user: UserResponseDto) {
     return ApiResponse.success(await this.consumerService.getMembership(user.id), 'Membership retrieved', 200)
+  }
+
+  @Get('progression')
+  @ApiOperation({ summary: 'Get my membership level and progression status', description: 'Returns current tier, live progression metrics, active progression rules, and progression history events.' })
+  @ApiOkResponse({ description: 'Progression summary retrieved' })
+  async progression(@CurrentUser() user: UserResponseDto) {
+    return ApiResponse.success(await this.consumerService.getProgression(user.id), 'Progression retrieved', 200)
+  }
+
+  @Post('progression/evaluate')
+  @ApiOperation({ summary: 'Evaluate progression rules and auto-upgrade if eligible', description: 'Evaluates DB ProgressionRule records against live consumer metrics and performs an automatic Membership upgrade when autoUpgrade is enabled.' })
+  @ApiOkResponse({ description: 'Progression evaluated' })
+  async evaluateProgression(@CurrentUser() user: UserResponseDto) {
+    return ApiResponse.success(await this.consumerService.evaluateProgression(user.id), 'Progression evaluated', 200)
+  }
+
+  @Post('ecards/:id/attach-subcard')
+  @ApiOperation({ summary: 'Attach an eligible eCard to a subcard', description: 'Attaches an active, unexpired eCard (Voucher) owned by the consumer to a Family or Friend subcard if allowed.' })
+  @ApiBody({ type: AttachECardSubcardDto })
+  @ApiOkResponse({ description: 'eCard attached to subcard' })
+  async attachECardToSubcard(
+    @CurrentUser() user: UserResponseDto,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: AttachECardSubcardDto,
+  ) {
+    return ApiResponse.success(
+      await this.consumerService.attachECardToSubcard(user.id, id, body.child_card_id),
+      'eCard attached to subcard',
+      200,
+    )
+  }
+
+  @Delete('ecards/:id/attach-subcard')
+  @ApiOperation({ summary: 'Detach an eCard from its subcard' })
+  @ApiOkResponse({ description: 'eCard detached from subcard' })
+  async detachECardFromSubcard(
+    @CurrentUser() user: UserResponseDto,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
+    return ApiResponse.success(
+      await this.consumerService.detachECardFromSubcard(user.id, id),
+      'eCard detached from subcard',
+      200,
+    )
   }
 
   @Get('rewards')
@@ -208,6 +286,66 @@ export class ConsumerController {
   @ApiOkResponse({ description: 'Bookings' })
   async bookings(@CurrentUser() user: UserResponseDto, @Query() query: ConsumerPageQueryDto) {
     return ApiResponse.success(await this.consumerService.getBookings(user.id, query), 'Bookings retrieved', 200)
+  }
+
+  @Patch('bookings/:id/cancel')
+  @ApiOperation({ summary: 'Cancel my appointment', description: 'Cancels an appointment that belongs to the signed-in customer email.' })
+  @ApiOkResponse({ description: 'Appointment cancelled' })
+  @ApiForbiddenResponse({ description: 'Appointment belongs to another customer' })
+  async cancelBooking(@CurrentUser() user: UserResponseDto, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.appointmentsService.cancelForCustomer(id, user.email)
+  }
+
+  @Patch('bookings/:id/reschedule')
+  @ApiOperation({ summary: 'Request an appointment reschedule', description: 'Moves an appointment belonging to the signed-in customer and returns it to pending for business approval.' })
+  @ApiBody({ type: RescheduleAppointmentDto })
+  @ApiOkResponse({ description: 'Reschedule requested' })
+  @ApiForbiddenResponse({ description: 'Appointment belongs to another customer' })
+  @ApiBadRequestResponse({ description: 'Invalid slot or booking rules violated' })
+  async rescheduleBooking(
+    @CurrentUser() user: UserResponseDto,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: RescheduleAppointmentDto,
+  ) {
+    return this.appointmentsService.rescheduleForCustomer(id, user.email, body)
+  }
+
+  @Get('family-invitations')
+  @ApiOperation({ summary: 'List my pending family invitations' })
+  @ApiOkResponse({ description: 'Pending invitations' })
+  async familyInvitations(@CurrentUser() user: UserResponseDto) {
+    return ApiResponse.success(await this.consumerService.listFamilyInvitations(user.id), 'Invitations retrieved', 200)
+  }
+
+  @Post('family-invitations')
+  @ApiOperation({ summary: 'Invite a family member or friend', description: 'Creates a pending invitation. No MCOM account is required until the invitation is accepted.' })
+  @ApiBody({ type: CreateFamilyInvitationDto })
+  @ApiCreatedResponse({ description: 'Invitation created' })
+  @ApiBadRequestResponse({ description: 'Allowance exhausted or duplicate invitation' })
+  async createFamilyInvitation(@CurrentUser() user: UserResponseDto, @Body() body: CreateFamilyInvitationDto) {
+    return ApiResponse.success(await this.consumerService.createFamilyInvitation(user.id, body), 'Invitation sent', 201)
+  }
+
+  @Delete('family-invitations/:id')
+  @ApiOperation({ summary: 'Revoke a pending family invitation' })
+  @ApiOkResponse({ description: 'Invitation revoked' })
+  async revokeFamilyInvitation(@CurrentUser() user: UserResponseDto, @Param('id', new ParseUUIDPipe()) id: string) {
+    return ApiResponse.success(await this.consumerService.revokeFamilyInvitation(user.id, id), 'Invitation revoked', 200)
+  }
+
+  @Get('family-invitations/token/:token')
+  @ApiOperation({ summary: 'View an invitation', description: 'Returns the invitation details for the signed-in recipient.' })
+  @ApiOkResponse({ description: 'Invitation details' })
+  async getFamilyInvitation(@CurrentUser() user: UserResponseDto, @Param('token') token: string) {
+    return ApiResponse.success(await this.consumerService.getFamilyInvitation(user.id, token), 'Invitation retrieved', 200)
+  }
+
+  @Post('family-invitations/token/:token/accept')
+  @ApiOperation({ summary: 'Accept a family invitation', description: 'Creates the family/friend card link after the recipient signs in with the invited email.' })
+  @ApiOkResponse({ description: 'Invitation accepted' })
+  @ApiBadRequestResponse({ description: 'Invitation expired, revoked, or email mismatch' })
+  async acceptFamilyInvitation(@CurrentUser() user: UserResponseDto, @Param('token') token: string) {
+    return ApiResponse.success(await this.consumerService.acceptFamilyInvitation(user.id, token), 'Invitation accepted', 200)
   }
 
   @Get('offers')

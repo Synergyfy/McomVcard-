@@ -7,6 +7,8 @@ interface CardProtectionPanelProps {
     cardId: string
     title?: string
     description?: string
+    /* Limit the toggles to the sections this card actually renders. */
+    sectionKeys?: ProtectedSectionKey[]
 }
 
 type Notice = { type: 'success' | 'error'; text: string } | null
@@ -38,7 +40,7 @@ export const inputClass = 'w-full h-12 rounded-xl border border-gray-200 dark:bo
 
 export const passcodeClass = 'tracking-[0.4em] text-center font-bold'
 
-export default function CardProtectionPanel({ cardId, title = 'Protect My Shared Card', description = 'Require a passcode to open this shared card' }: CardProtectionPanelProps) {
+export default function CardProtectionPanel({ cardId, title = 'Protect My Shared Card', description = 'Require a passcode to open this shared card', sectionKeys }: CardProtectionPanelProps) {
     const [state, setState] = useState<CardProtectionState | null>(null)
     const [enabled, setEnabled] = useState(false)
     const [password, setPassword] = useState('')
@@ -274,7 +276,7 @@ export default function CardProtectionPanel({ cardId, title = 'Protect My Shared
                     <p className="text-base font-semibold text-gray-900 dark:text-white">Protected Sections</p>
                     <p className="text-sm text-gray-500 mt-0.5 mb-2">Choose which sections require the passcode. Identity and contact stay public.</p>
                     <div className="divide-y divide-gray-100 dark:divide-gray-800">
-                        {(Object.keys(PROTECTED_SECTION_LABELS) as ProtectedSectionKey[]).map((key) => (
+                        {(sectionKeys ?? (Object.keys(PROTECTED_SECTION_LABELS) as ProtectedSectionKey[])).map((key) => (
                             <SectionRow
                                 key={key}
                                 label={PROTECTED_SECTION_LABELS[key]}
@@ -310,7 +312,7 @@ export function ExpirySelector({ value, onChange }: { value: AccessExpiry; onCha
     return (
         <div>
             <span className="text-xs font-semibold text-gray-600 dark:text-gray-300">Temporary Access</span>
-            <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5 mb-2">When should access expire? "Today" removes access tomorrow.</p>
+            <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5 mb-2">When should access expire? "Today" removes access tomorrow.</p>
             <div className="grid grid-cols-4 gap-1.5 bg-gray-100 dark:bg-gray-700 rounded-xl p-1">
                 {EXPIRY_OPTIONS.map((key) => (
                     <button

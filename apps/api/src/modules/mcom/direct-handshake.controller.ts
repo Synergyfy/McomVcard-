@@ -19,10 +19,28 @@ import { AuthService, DirectHandshakeJwt } from '../auth/auth.service'
 @ApiTags('auth/sso-login (MCOM Solutions handshake)')
 @Controller('v1/auth/sso-login')
 export class DirectHandshakeController {
+  private readonly seenJti = new Map<string, number>()
+
   constructor(
     private readonly config: ConfigService,
     private readonly authService: AuthService,
   ) {}
+
+  private consumeJti(jti: string, expSeconds?: number): void {
+    const now = Date.now()
+    for (const [key, expiresAt] of this.seenJti.entries()) {
+      if (expiresAt <= now) this.seenJti.delete(key)
+    }
+    if (this.seenJti.has(jti)) {
+      throw new UnauthorizedException('Handshake token has already been used')
+    }
+    if (this.seenJti.size >= 10_000) {
+      const oldest = this.seenJti.keys().next().value
+      if (oldest) this.seenJti.delete(oldest)
+    }
+    const expiresAt = typeof expSeconds === 'number' && Number.isFinite(expSeconds) ? expSeconds * 1000 : now + 120_000
+    this.seenJti.set(jti, expiresAt)
+  }
 
   @Get()
   @HttpCode(200)
@@ -43,11 +61,18 @@ export class DirectHandshakeController {
       throw new BadRequestException('Missing handshake token')
     }
 
-    let identity: DirectHandshakeJwt
+    let identity: DirectHandshakeJwt & { jti?: string; exp?: number }
     try {
-      identity = jwt.verify(token, secret, { issuer: 'mcom-central' }) as DirectHandshakeJwt
+      identity = jwt.verify(token, secret, {
+        algorithms: ['HS256'],
+        issuer: 'mcom-central',
+      }) as DirectHandshakeJwt & { jti?: string; exp?: number }
     } catch {
       throw new UnauthorizedException('Invalid or expired handshake token')
+    }
+
+    if (identity.jti) {
+      this.consumeJti(String(identity.jti), identity.exp)
     }
 
     if (!identity?.email) {
