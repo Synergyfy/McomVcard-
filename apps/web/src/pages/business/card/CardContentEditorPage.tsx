@@ -11,6 +11,7 @@ import {
 } from '../../../services/businessCardEditorStore'
 import { businessService, type VCard, type VCardSection } from '../../../services/businessApi'
 import InfoTooltip from '../../../components/common/InfoTooltip'
+import { fillPersonalizationDeep } from '../../../services/personalization'
 
 /* ------------------------------------------------------------------ */
 /*  Small building blocks                                              */
@@ -338,35 +339,37 @@ function SectionCard({ section, expanded, onToggle, onField, onList, onListAdd, 
 /*  Flip preview (front / back, 85 × 55 mm)                            */
 /* ------------------------------------------------------------------ */
 
-function BizCardFlipPreview({ sections }: { sections: BizCardSectionState[] }) {
-  const [flipped, setFlipped] = useState(false)
-  const faces = sectionsToFaces(sections)
+function BizCardFlipPreview({ sections, personalization, face, onFaceChange }: {
+  sections: BizCardSectionState[]
+  personalization?: Record<string, string>
+  face: CardFace
+  onFaceChange: (face: CardFace) => void
+}) {
+  const flipped = face === 'back'
+  const faces = fillPersonalizationDeep(sectionsToFaces(sections), personalization ?? {})
+  const activeSections = flipped ? faces.back : faces.front
   return (
-    <div style={{ perspective: '1200px' }}>
+    <div className="w-full max-w-[380px] mx-auto" style={{ perspective: '1200px' }}>
       <div
         role="button"
         tabIndex={0}
-        aria-label={flipped ? 'Show front of card' : 'Flip card to back'}
-        className="relative w-[340px] max-w-full aspect-[85/55] cursor-pointer transition-transform duration-700 select-none mx-auto focus:outline-none focus:ring-2 focus:ring-orange-500"
-        style={{ transformStyle: 'preserve-3d', transform: flipped ? 'rotateY(180deg)' : 'rotateY(0deg)' }}
-        onClick={() => setFlipped(!flipped)}
+        aria-label={flipped ? 'Show front of card' : 'Show back of card'}
+        className="relative w-full aspect-[85/55] cursor-pointer select-none rounded-2xl focus:outline-none focus:ring-2 focus:ring-orange-500"
+        onClick={() => onFaceChange(flipped ? 'front' : 'back')}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault()
-            setFlipped(!flipped)
+            onFaceChange(flipped ? 'front' : 'back')
           }
         }}
         title="Click to flip"
       >
-        <div className="absolute inset-0 rounded-[10px] overflow-hidden shadow-lg" style={{ backfaceVisibility: 'hidden' }}>
-          <LayoutFaceContent face="front" sections={faces.front} />
-        </div>
-        <div className="absolute inset-0 rounded-[10px] overflow-hidden shadow-lg" style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}>
-          <LayoutFaceContent face="back" sections={faces.back} />
+        <div key={face} className="absolute inset-0 rounded-[10px] overflow-hidden shadow-lg animate-card-face-in">
+          <LayoutFaceContent face={face} sections={activeSections} />
         </div>
       </div>
       <p className="text-center text-xs font-medium text-gray-500 dark:text-gray-300 mt-2">
-        {flipped ? 'Back' : 'Front'} · click the card to flip · 85 × 55 mm
+        Showing <span className="font-semibold text-gray-700 dark:text-gray-200">{flipped ? 'back' : 'front'}</span> face · click the card or use the buttons to flip · 85 × 55 mm
       </p>
     </div>
   )
@@ -390,7 +393,7 @@ function apiToEditorSections(apiSections: VCardSection[]): BizCardSectionState[]
     })
     return {
       uid: apiSec.id,
-      face: (apiSec.face as 'front' | 'back' | undefined) ?? (raw.face as 'front' | 'back' | undefined) ?? def?.face ?? 'front',
+      face: (raw.face as 'front' | 'back' | undefined) ?? (apiSec.face as 'front' | 'back' | undefined) ?? def?.face ?? 'front',
       schemaId: apiSec.schema_id,
       name: apiSec.name ?? def?.name ?? apiSec.schema_id,
       enabled: apiSec.enabled !== false,
@@ -427,6 +430,7 @@ export default function CardContentEditorPage() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [card, setCard] = useState<VCard | null>(null)
+  const [personalization, setPersonalization] = useState<Record<string, string> | undefined>(undefined)
   const [sections, setSections] = useState<BizCardSectionState[]>([])
   const [expanded, setExpanded] = useState<string | null>('front-branding')
   const [face, setFace] = useState<CardFace>('front')
@@ -439,9 +443,14 @@ export default function CardContentEditorPage() {
       setLoading(true)
       try {
         const c = await businessService.getVCard(id)
+        const resolved = await businessService.getVCardResolved(id).catch(() => null)
         if (cancelled) return
         setCard(c)
-        setSections(c ? apiToEditorSections(c.sections ?? []) : [])
+        setPersonalization(resolved?.personalization)
+        /* Prefer the resolved sections so the business sees their own details
+           (logo, name, membership…) rather than the Admin template tokens. */
+        const apiSections = resolved?.sections?.length ? resolved.sections : (c?.sections ?? [])
+        setSections(c ? apiToEditorSections(apiSections) : [])
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -542,8 +551,11 @@ export default function CardContentEditorPage() {
     if (!id) return
     try {
       const fresh = await businessService.getVCard(id)
+      const resolved = await businessService.getVCardResolved(id).catch(() => null)
       setCard(fresh)
-      setSections(fresh ? apiToEditorSections(fresh.sections ?? []) : [])
+      setPersonalization(resolved?.personalization)
+      const apiSections = resolved?.sections?.length ? resolved.sections : (fresh?.sections ?? [])
+      setSections(fresh ? apiToEditorSections(apiSections) : [])
       toast.success('Changes reset to Admin template defaults')
     } catch {
       toast.error('Could not reset changes')
@@ -685,7 +697,7 @@ export default function CardContentEditorPage() {
             </div>
 
             <div className="p-6 flex justify-center bg-gradient-to-b from-gray-50 to-gray-100 dark:from-gray-800 dark:to-gray-900">
-              <BizCardFlipPreview sections={sections} />
+              <BizCardFlipPreview sections={sections} personalization={personalization} face={previewFace} onFaceChange={setPreviewFace} />
             </div>
             <p className="text-center text-xs text-gray-400 pb-4 -mt-1">
               Click the card to flip between front and back — edits update instantly

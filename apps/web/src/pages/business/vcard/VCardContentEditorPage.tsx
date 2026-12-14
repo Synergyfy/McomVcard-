@@ -148,6 +148,152 @@ export function ImageUploadField({ label, value, onChange, placeholder, disabled
 
 const inputCls = 'w-full border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40 focus:border-orange-400'
 
+/* ------------------------------------------------------------------ */
+/*  Time-of-day helpers for business hours                            */
+/* ------------------------------------------------------------------ */
+
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+
+function parseClock(text: string): string | null {
+  const match = text.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/i)
+  if (!match) return null
+  let hours = Number(match[1])
+  const minutes = Number(match[2] ?? 0)
+  const meridiem = match[3]?.toLowerCase()
+  if (meridiem) {
+    if (hours < 1 || hours > 12) return null
+    if (meridiem === 'pm' && hours !== 12) hours += 12
+    if (meridiem === 'am' && hours === 12) hours = 0
+  }
+  if (hours > 23 || minutes > 59) return null
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`
+}
+
+/* Accepts "9:00 AM – 5:00 PM", "09:00-17:00", "9am to 5pm", etc. */
+export function parseTimeRange(value: string): { start: string; end: string } | null {
+  const parts = value.trim().split(/\s*(?:–|—|-|\bto\b)\s*/i).filter(Boolean)
+  if (parts.length !== 2) return null
+  const start = parseClock(parts[0])
+  const end = parseClock(parts[1])
+  return start && end ? { start, end } : null
+}
+
+function displayClock(hhmm: string): string {
+  const [hours, minutes] = hhmm.split(':').map(Number)
+  const suffix = hours >= 12 ? 'PM' : 'AM'
+  return `${hours % 12 || 12}:${String(minutes).padStart(2, '0')} ${suffix}`
+}
+
+export function formatTimeRange(start: string, end: string): string {
+  return `${displayClock(start)} – ${displayClock(end)}`
+}
+
+export function timeRangeError(value: string): string | null {
+  if (!value.trim()) return 'Enter a start and end time.'
+  const parsed = parseTimeRange(value)
+  if (!parsed) return 'Enter a valid start and end time.'
+  if (parsed.end <= parsed.start) return 'End time must be after start time.'
+  return null
+}
+
+/* Returns a readable message for the first business-hours entry that is not
+   a valid time range. Closed days are skipped. */
+export function findInvalidBusinessHours(sections: BizSectionState[]): string | null {
+  for (const section of sections) {
+    if (section.schemaId !== 'hours' || section.locked) continue
+    const items = section.items.days ?? []
+    for (let index = 0; index < items.length; index += 1) {
+      const item = items[index]
+      if (item.closed === 'true') continue
+      const error = timeRangeError(item.hours ?? '')
+      if (error) return `${item.day || `Day ${index + 1}`}: ${error}`
+    }
+  }
+  return null
+}
+
+/* Picks the next weekday not already present when the business adds a day. */
+export function nextHoursDay(items: Record<string, string>[]): string {
+  const used = new Set(items.map(item => item.day))
+  return WEEKDAYS.find(day => !used.has(day)) ?? ''
+}
+
+export function countEditableFields(sections: BizSectionState[]): number {
+  let count = 0
+  for (const section of sections) {
+    if (section.locked) continue
+    const def = BIZ_SECTIONS.find(d => d.id === section.schemaId)
+    if (!def) continue
+    for (const field of def.fields) {
+      if (field.type === 'list' && field.itemFields) {
+        if (!(section.fieldAccess?.[field.key] ?? field.editable !== false)) continue
+        for (const itemField of field.itemFields) {
+          if (section.fieldAccess?.[`${field.key}.${itemField.key}`] ?? itemField.editable !== false) count += 1
+        }
+      } else if (section.fieldAccess?.[field.key] ?? field.editable !== false) {
+        count += 1
+      }
+    }
+  }
+  return count
+}
+
+function TimeRangeInput({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const initial = parseTimeRange(value)
+  const [start, setStart] = useState(initial?.start ?? '')
+  const [end, setEnd] = useState(initial?.end ?? '')
+  const [touched, setTouched] = useState(false)
+
+  useEffect(() => {
+    const parsed = parseTimeRange(value)
+    if (parsed) {
+      setStart(parsed.start)
+      setEnd(parsed.end)
+    } else if (!value) {
+      setStart('')
+      setEnd('')
+    }
+  }, [value])
+
+  const update = (nextStart: string, nextEnd: string) => {
+    setStart(nextStart)
+    setEnd(nextEnd)
+    setTouched(true)
+    onChange(nextStart && nextEnd ? formatTimeRange(nextStart, nextEnd) : '')
+  }
+
+  const unreadable = Boolean(value.trim()) && !parseTimeRange(value)
+  const orderError = Boolean(start && end && end <= start)
+
+  return (
+    <div>
+      <div className="flex items-center gap-1.5">
+        <input
+          type="time"
+          step={900}
+          value={start}
+          onChange={e => update(e.target.value, end)}
+          aria-label="Opening time"
+          className={inputCls}
+        />
+        <span className="text-xs text-gray-400 shrink-0">to</span>
+        <input
+          type="time"
+          step={900}
+          value={end}
+          onChange={e => update(start, e.target.value)}
+          aria-label="Closing time"
+          className={inputCls}
+        />
+      </div>
+      {unreadable && (
+        <p className="text-xs text-amber-600 mt-1">Existing value “{value}” isn’t a time range — choose an opening and closing time.</p>
+      )}
+      {touched && orderError && <p className="text-xs text-red-500 mt-1">Closing time must be after opening time.</p>}
+    </div>
+  )
+}
+
 export function LockedValue({ label, value }: { label: string; value: string }) {
   return (
     <div>
@@ -163,12 +309,13 @@ export function LockedValue({ label, value }: { label: string; value: string }) 
   )
 }
 
-function FieldEditor({ field, value, onChange }: {
+function FieldEditor({ field, value, onChange, editable: editableOverride }: {
   field: BizFieldDef
   value: string
   onChange: (v: string) => void
+  editable?: boolean
 }) {
-  const editable = field.editable !== false
+  const editable = editableOverride ?? field.editable !== false
 
   if (field.type === 'image') {
     return <ImageUploadField label={field.label} value={value} onChange={onChange} placeholder={field.placeholder} disabled={!editable} />
@@ -210,20 +357,22 @@ function FieldEditor({ field, value, onChange }: {
   )
 }
 
-export function ListItemEditor({ field, item, onUpdate }: {
+export function ListItemEditor({ field, item, onUpdate, section }: {
   field: BizFieldDef
   item: Record<string, string>
   onUpdate: (fieldKey: string, value: string) => void
+  section?: BizSectionState
 }) {
   const itemFields = field.itemFields ?? []
   return (
     <div className="grid grid-cols-2 gap-2">
       {itemFields.map(ifd => {
-        const editable = ifd.editable !== false
+        const accessKey = `${field.key}.${ifd.key}`
+        const editable = !section?.locked && (section?.fieldAccess?.[accessKey] ?? ifd.editable !== false)
         const val = item[ifd.key] ?? ''
         if (!editable) {
           return (
-            <div key={ifd.key} className={ifd.type === 'textarea' || ifd.type === 'image' ? 'col-span-2' : ''}>
+            <div key={ifd.key} className={ifd.type === 'textarea' || ifd.type === 'image' || ifd.type === 'time' ? 'col-span-2' : ''}>
               {ifd.type === 'image' ? (
                 <ImageUploadField label={ifd.label} value={val} onChange={() => {}} disabled />
               ) : (
@@ -233,9 +382,14 @@ export function ListItemEditor({ field, item, onUpdate }: {
           )
         }
         return (
-          <div key={ifd.key} className={ifd.type === 'textarea' || ifd.type === 'image' ? 'col-span-2' : ''}>
+          <div key={ifd.key} className={ifd.type === 'textarea' || ifd.type === 'image' || ifd.type === 'time' ? 'col-span-2' : ''}>
             {ifd.type === 'image' ? (
               <ImageUploadField label={ifd.label} value={val} onChange={v => onUpdate(ifd.key, v)} placeholder={ifd.placeholder} />
+            ) : ifd.type === 'time' ? (
+              <div>
+                <label className="flex items-center text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{ifd.label}<InfoTooltip text="Choose an opening and closing time. Only valid times are saved." /></label>
+                <TimeRangeInput value={val} onChange={v => onUpdate(ifd.key, v)} />
+              </div>
             ) : ifd.type === 'toggle' ? (
               <div className="flex items-center justify-between bg-gray-50 dark:bg-gray-700/40 border border-gray-100 dark:border-gray-700 rounded-lg px-3 py-2">
                 <span className="text-xs font-medium text-gray-500 dark:text-gray-400">{ifd.label}</span>
@@ -427,11 +581,24 @@ export function SectionCard({ section, expanded, onToggle, onField, onList, onLi
 }) {
   const def = BIZ_SECTIONS.find(d => d.id === section.schemaId)!
   const locked = section.locked
+  const canEditField = (field: BizFieldDef) => (
+    !locked && (section.fieldAccess?.[field.key] ?? field.editable !== false)
+  )
+  const canEditItem = (field: BizFieldDef, itemFieldKey: string, fallback?: boolean) => (
+    canEditField(field) && (section.fieldAccess?.[`${field.key}.${itemFieldKey}`] ?? fallback !== false)
+  )
+  const hasEditableContent = !locked && (
+    def.fields.some(field => field.type === 'list' && field.itemFields
+      ? canEditField(field) && field.itemFields.some(ifd => canEditItem(field, ifd.key, ifd.editable))
+      : canEditField(field))
+    || section.blocksAllowed
+  )
+  const readOnly = locked || !hasEditableContent
 
   return (
-    <div className={`bg-white dark:bg-gray-800 rounded-xl border transition-colors ${locked ? 'border-dashed border-gray-200 dark:border-gray-700' : 'border-gray-100 dark:border-gray-700'}`}>
+    <div className={`bg-white dark:bg-gray-800 rounded-xl border transition-colors ${readOnly ? 'border-dashed border-gray-200 dark:border-gray-700' : 'border-gray-100 dark:border-gray-700'}`}>
       <div className="p-3 flex items-center gap-2.5">
-        <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${locked ? 'bg-gray-100 dark:bg-gray-700 text-gray-400' : 'bg-orange-500/10 text-orange-500'}`}>
+        <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${readOnly ? 'bg-gray-100 dark:bg-gray-700 text-gray-400' : 'bg-orange-500/10 text-orange-500'}`}>
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={def.icon} /></svg>
         </div>
         <div className="flex-1 min-w-0">
@@ -439,7 +606,7 @@ export function SectionCard({ section, expanded, onToggle, onField, onList, onLi
             <button onClick={onToggle} className="text-xs font-semibold text-gray-800 dark:text-gray-200 hover:text-orange-600 text-left truncate">{section.name}</button>
           </div>
           <div className="flex items-center gap-1.5 mt-0.5">
-            {locked ? <LockTag /> : <EditableTag />}
+            {readOnly ? <LockTag /> : <EditableTag />}
           </div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
@@ -452,7 +619,7 @@ export function SectionCard({ section, expanded, onToggle, onField, onList, onLi
 
       {expanded && (
         <div className="border-t border-gray-100 dark:border-gray-700 px-3 py-3 space-y-3">
-          {locked && (
+          {readOnly && (
             <p className="text-xs text-gray-400 flex items-center gap-1.5 bg-gray-50 dark:bg-gray-700/40 rounded-lg px-2.5 py-2">
               <svg className="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
               This section is fixed by your Admin template. You can view it but not change it.
@@ -461,7 +628,7 @@ export function SectionCard({ section, expanded, onToggle, onField, onList, onLi
 
           {def.fields.map(field => {
             if (field.type === 'list' && field.itemFields) {
-              const fieldLocked = field.editable === false
+              const fieldLocked = !canEditField(field)
               const items = section.items[field.key] ?? []
               return (
                 <div key={field.key}>
@@ -499,7 +666,7 @@ export function SectionCard({ section, expanded, onToggle, onField, onList, onLi
                             </div>
                           )}
                         </div>
-                        <ListItemEditor field={field} item={item} onUpdate={(k, v) => onList(field.key, itemIndex, k, v)} />
+                        <ListItemEditor field={field} item={item} onUpdate={(k, v) => onList(field.key, itemIndex, k, v)} section={section} />
                       </div>
                     ))}
                     {items.length === 0 && !fieldLocked && (
@@ -515,7 +682,7 @@ export function SectionCard({ section, expanded, onToggle, onField, onList, onLi
               )
             }
             return (
-              <FieldEditor key={field.key} field={field} value={section.values[field.key] ?? ''} onChange={v => onField(field.key, v)} />
+              <FieldEditor key={field.key} field={field} value={section.values[field.key] ?? ''} onChange={v => onField(field.key, v)} editable={canEditField(field)} />
             )
           })}
 
@@ -750,21 +917,7 @@ export default function VCardContentEditorPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [centreParam])
 
-  const editableCount = useMemo(() => {
-    let n = 0
-    sections.forEach(s => {
-      if (s.locked) return
-      const def = BIZ_SECTIONS.find(d => d.id === s.schemaId)
-      def?.fields.forEach(f => {
-        if (f.type === 'list') {
-          if (f.editable !== false) n += 1
-        } else if (f.editable !== false) {
-          n += 1
-        }
-      })
-    })
-    return n
-  }, [sections])
+  const editableCount = useMemo(() => countEditableFields(sections), [sections])
 
   const updateValue = (uid: string, key: string, value: string) => {
     setSections(prev => prev.map(s => (s.uid === uid ? { ...s, values: { ...s.values, [key]: value } } : s)))
@@ -785,6 +938,9 @@ export default function VCardContentEditorPage() {
       const field = def?.fields.find(f => f.key === listKey)
       const empty: Record<string, string> = {}
       field?.itemFields?.forEach(ifd => { empty[ifd.key] = '' })
+      if (s.schemaId === 'hours' && listKey === 'days') {
+        empty.day = nextHoursDay(s.items.days ?? [])
+      }
       return { ...s, items: { ...s.items, [listKey]: [...(s.items[listKey] ?? []), empty] } }
     }))
   }
@@ -855,6 +1011,7 @@ export default function VCardContentEditorPage() {
             items: s.items,
             blocks: s.blocks,
             order: s.order ?? [],
+            fieldAccess: s.fieldAccess ?? {},
           },
         }))),
         businessService.upsertVCardCentreControls(apiCardId, [
@@ -904,7 +1061,17 @@ export default function VCardContentEditorPage() {
     }
   }
 
+  const validateBusinessHours = (): boolean => {
+    const error = findInvalidBusinessHours(sections)
+    if (error) {
+      toast.error(error)
+      return false
+    }
+    return true
+  }
+
   const handleSave = async () => {
+    if (!validateBusinessHours()) return
     const ok = await persistToApi()
     if (!ok) {
       toast.error('Could not save VCard content')
@@ -922,6 +1089,7 @@ export default function VCardContentEditorPage() {
       toast.error('Could not publish VCard content')
       return
     }
+    if (!validateBusinessHours()) return
     const ok = await persistToApi()
     if (!ok) {
       toast.error('Could not publish VCard content')

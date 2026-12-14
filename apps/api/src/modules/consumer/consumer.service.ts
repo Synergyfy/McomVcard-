@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { DataSource, In, IsNull, Repository } from 'typeorm'
+import { DataSource, ILike, In, IsNull, Repository } from 'typeorm'
 import { UsersService } from '../users/users.service'
 import { User } from '../users/entities/user.entity'
 import { MembershipTier } from '../memberships/entities/membership-tier.entity'
@@ -62,6 +62,10 @@ const iso = (value?: Date | string | null): string => {
 }
 
 const money = (value: unknown): number => Math.round((Number(value) || 0) * 100) / 100
+
+function baseMembershipLevel(level: string): string {
+  return level.trim().toLowerCase().replace(/\s+(pro\+?|standard)$/i, '')
+}
 
 type PageMeta = { page: number; limit: number; total: number; totalPages: number }
 
@@ -325,6 +329,88 @@ export class ConsumerService {
     }
   }
 
+  /* Membership levels selected by Admin for a Consumer template. Empty means
+     the template is open to every level. */
+  private templateAssignmentTiers(template: Template): string[] {
+    const content = template.content as { assignment?: { requiredTierNames?: unknown } } | null
+    const raw = content?.assignment?.requiredTierNames
+    if (!Array.isArray(raw)) return []
+    return [...new Set(
+      raw
+        .filter((name): name is string => typeof name === 'string' && name.trim().length > 0)
+        .map(name => name.trim()),
+    )]
+  }
+
+  private async assertConsumerTemplateEligibility(userId: string, template: Template) {
+    const allowedNames = this.templateAssignmentTiers(template)
+    const required = template.requiredMembershipLevel?.trim()
+    if (allowedNames.length === 0 && !required) return
+
+    const membership = await this.membershipsRepo.findOne({
+      where: { userId, status: 'active' },
+      relations: { tier: true },
+    })
+
+    let currentName = ''
+    if (membership?.tier) {
+      if (!isMembershipActive(membership)) {
+        throw new ForbiddenException(
+          allowedNames.length
+            ? `This template is available to ${allowedNames.join(', ')} memberships.`
+            : `This template requires a ${required} membership`,
+        )
+      }
+      currentName = membership.tier.name.trim()
+    } else {
+      /* Central Hub can carry a membership level before the local
+         membership record exists (e.g. a freshly linked account). */
+      const user = await this.usersService.findById(userId)
+      currentName = (user?.mcomMembershipTier || user?.mcomMembershipLevel || '').trim()
+    }
+
+    if (!currentName) {
+      throw new ForbiddenException(
+        allowedNames.length
+          ? `This template is available to ${allowedNames.join(', ')} memberships.`
+          : `This template requires a ${required} membership`,
+      )
+    }
+
+    if (allowedNames.length) {
+      const currentLower = currentName.toLowerCase()
+      const currentBase = baseMembershipLevel(currentName)
+      const allowed = allowedNames.some(name => {
+        const allowedName = name.toLowerCase()
+        return allowedName === currentLower || allowedName === currentBase
+      })
+      if (!allowed) {
+        throw new ForbiddenException(
+          `This template is available to ${allowedNames.join(', ')} memberships. Your current level: ${currentName}`,
+        )
+      }
+    }
+
+    if (!required) return
+
+    const requiredTier = await this.membershipTiersRepo.findOne({
+      where: { name: ILike(required) },
+      order: { sortOrder: 'ASC' },
+    })
+    if (!requiredTier) {
+      throw new ForbiddenException(`This template is restricted to the ${required} membership tier`)
+    }
+    const currentTier = membership?.tier ?? await this.membershipTiersRepo.findOne({
+      where: { name: ILike(currentName) },
+      order: { sortOrder: 'ASC' },
+    })
+    if (Number(currentTier?.sortOrder ?? 0) < Number(requiredTier.sortOrder ?? 0)) {
+      throw new ForbiddenException(
+        `This template requires ${requiredTier.name} membership or higher. Your current tier: ${currentName}`,
+      )
+    }
+  }
+
   /**
    * Add an existing business card (or a published template) to the customer's
    * account. This is the customer-safe alternative to the business-only
@@ -368,6 +454,16 @@ export class ConsumerService {
     }
 
     if (!source && !template) throw new NotFoundException('Card not found')
+
+    /* Enforce the Admin's membership assignment for the Consumer template.
+       A card claimed by id follows the template it was built from. */
+    let eligibilityTemplate = template
+    if (!eligibilityTemplate && source?.templateId) {
+      eligibilityTemplate = await this.templatesRepo.findOne({ where: { id: source.templateId } })
+    }
+    if (eligibilityTemplate) {
+      await this.assertConsumerTemplateEligibility(userId, eligibilityTemplate)
+    }
 
     const templateId = source?.templateId ?? template?.id ?? null
     const businessId = source?.businessId ?? dto.business_id ?? null
@@ -551,6 +647,7 @@ export class ConsumerService {
         await this.cardSectionsRepo.save(sourceSections.map((section) => this.cardSectionsRepo.create({
           cardId,
           schemaId: section.schemaId,
+          face: typeof section.content?.face === 'string' ? section.content.face : (section.face ?? 'front'),
           name: section.name,
           locked: section.locked,
           enabled: section.enabled,
@@ -583,6 +680,7 @@ export class ConsumerService {
       await this.cardSectionsRepo.save(sections.map((section, index) => this.cardSectionsRepo.create({
         cardId,
         schemaId: String(section.schemaId ?? section.id ?? `section-${index}`),
+        face: typeof section.face === 'string' ? section.face : 'front',
         name: String(section.name ?? section.schemaId ?? `Section ${index + 1}`),
         locked: Boolean(section.locked),
         enabled: true,

@@ -70,8 +70,14 @@ const CARD_RELATIONS = {
 const RESOLVED_CARD_RELATIONS = {
   ...CARD_RELATIONS,
   owner: true,
-  business: { locations: true, category: true },
+  business: { locations: true, category: true, brands: true, owner: true },
 } as const
+
+/* "Gold Pro+" and "Gold" share the same base level. An assignment that
+   allows the base level also covers its plan variants. */
+function baseMembershipLevel(level: string): string {
+  return level.trim().toLowerCase().replace(/\s+(pro\+?|standard)$/i, '')
+}
 
 @Injectable()
 export class CardsService {
@@ -728,11 +734,13 @@ export class CardsService {
             name: String(section.name ?? section.schemaId ?? section.id ?? 'Section'),
             locked: Boolean(section.locked),
             sortOrder: index,
+            face: typeof section.face === 'string' ? section.face : 'front',
             content: {
               values: (section.values as Record<string, unknown>) ?? {},
               items: (section.items as Record<string, unknown>) ?? {},
               blocks: Array.isArray(section.blocks) ? section.blocks : [],
               order: Array.isArray(section.order) ? section.order : [],
+              fieldAccess: (section.fieldAccess && typeof section.fieldAccess === 'object') ? section.fieldAccess : null,
               centre: section.centre ?? null,
               face: section.face ?? null,
               layout: section.layout ?? null,
@@ -743,6 +751,7 @@ export class CardsService {
           .filter(([, enabled]) => enabled)
           .map(([schemaId], index) => ({
             schemaId,
+            face: 'front',
             name: schemaId.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
             locked: false,
             sortOrder: index,
@@ -822,6 +831,7 @@ export class CardsService {
         sectionRows.map(row => this.sectionsRepo.create({
           cardId: card.id,
           schemaId: row.schemaId,
+          face: row.face,
           name: row.name,
           locked: row.locked,
           enabled: true,
@@ -877,7 +887,7 @@ export class CardsService {
       const rowFace = faceOf(row.content as Record<string, unknown>)
       const match = existing.find(s => s.schemaId === row.schemaId && faceOf(s.content as Record<string, unknown>) === rowFace)
       if (match) {
-        const patch: Partial<CardSection> = { enabled: true, sortOrder: row.sortOrder, name: row.name }
+        const patch: Partial<CardSection> = { enabled: true, sortOrder: row.sortOrder, name: row.name, face: rowFace }
         if (!match.content || Object.keys(match.content).length === 0) patch.content = row.content
         await this.sectionsRepo.update({ id: match.id }, patch as any)
       } else {
@@ -885,6 +895,7 @@ export class CardsService {
           this.sectionsRepo.create({
             cardId,
             schemaId: row.schemaId,
+            face: rowFace,
             name: row.name,
             locked: row.locked,
             enabled: true,
@@ -962,6 +973,7 @@ export class CardsService {
             name: row.name,
             locked: row.locked,
             sortOrder: row.sortOrder,
+            face: rowFace,
             enabled: true,
             content: {
               ...templateContent,
@@ -976,6 +988,7 @@ export class CardsService {
             this.sectionsRepo.create({
               cardId: card.id,
               schemaId: row.schemaId,
+              face: rowFace,
               name: row.name,
               locked: row.locked,
               enabled: true,
@@ -1039,6 +1052,7 @@ export class CardsService {
           this.sectionsRepo.create({
             cardId: copy.id,
             schemaId: s.schemaId,
+            face: typeof s.content?.face === 'string' ? s.content.face : (s.face ?? 'front'),
             name: s.name,
             locked: s.locked,
             enabled: s.enabled,
@@ -1574,13 +1588,28 @@ export class CardsService {
     }
   }
 
+  /* Membership levels selected in the Admin template builder. Stored in the
+     template content so multiple exact levels can be supported without a
+     schema change; an empty list means "all levels". */
+  private templateAssignmentTiers(template: Template): string[] {
+    const content = template.content as { assignment?: { requiredTierNames?: unknown } } | null
+    const raw = content?.assignment?.requiredTierNames
+    if (!Array.isArray(raw)) return []
+    return [...new Set(
+      raw
+        .filter((name): name is string => typeof name === 'string' && name.trim().length > 0)
+        .map(name => name.trim()),
+    )]
+  }
+
   /* Resolve the membership gate on a template. Returns null when the template
      is open to every tier. Unknown required tiers are denied rather than
      silently allowed, and tiers are compared by their configured sort order so
      arbitrary tier names (Bronze/Silver/Gold/…) work without a hard-coded list. */
   private async resolveTemplateMembership(userId: string, template: Template) {
     const required = template.requiredMembershipLevel?.trim()
-    if (!required) return null
+    const allowedNames = this.templateAssignmentTiers(template)
+    if (!required && allowedNames.length === 0) return null
 
     const membership = await this.membershipsRepo.findOne({
       where: { userId, status: 'active' },
@@ -1588,11 +1617,31 @@ export class CardsService {
     })
 
     if (!membership?.tier || !isMembershipActive(membership)) {
-      throw new ForbiddenException(`This template requires a ${required} membership`)
+      throw new ForbiddenException(
+        allowedNames.length
+          ? `This template is available to ${allowedNames.join(', ')} memberships.`
+          : `This template requires a ${required} membership`,
+      )
+    }
+
+    const currentName = membership.tier.name.trim()
+    if (allowedNames.length) {
+      const currentLower = currentName.toLowerCase()
+      const currentBase = baseMembershipLevel(currentName)
+      const allowed = allowedNames.some(name => {
+        const allowedName = name.toLowerCase()
+        return allowedName === currentLower || allowedName === currentBase
+      })
+      if (!allowed) {
+        throw new ForbiddenException(
+          `This template is available to ${allowedNames.join(', ')} memberships. Your current level: ${currentName}`,
+        )
+      }
+      if (!required) return { membership, requiredTier: null, allowedNames }
     }
 
     const requiredTier = await this.tiersRepo.findOne({
-      where: { name: ILike(required) },
+      where: { name: ILike(required as string) },
       order: { sortOrder: 'ASC' },
     })
 
@@ -1609,7 +1658,7 @@ export class CardsService {
       )
     }
 
-    return { membership, requiredTier }
+    return { membership, requiredTier, allowedNames }
   }
 
   private async assertTemplateClaimable(userId: string, template: Template, type: CardType) {
@@ -1629,7 +1678,8 @@ export class CardsService {
             allowed: true,
             reason: 'membership_sufficient',
             user_tier: gate.membership.tier.name,
-            required_tier: gate.requiredTier.name,
+            required_tier: gate.requiredTier?.name ?? null,
+            allowed_tiers: gate.allowedNames,
           }
         : { allowed: true, reason: 'no_membership_required' },
       'Template access checked',

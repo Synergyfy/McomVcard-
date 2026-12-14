@@ -20,6 +20,7 @@ describe('BusinessConsumerDistributionService', () => {
   let cardsRepo: ReturnType<typeof repo>
   let templatesRepo: ReturnType<typeof repo>
   let usersRepo: ReturnType<typeof repo>
+  let membershipsRepo: ReturnType<typeof repo>
   let activityRepo: ReturnType<typeof repo>
   let mail: { sendMail: jest.Mock }
   let capabilities: { resolveForUser: jest.Mock }
@@ -31,6 +32,7 @@ describe('BusinessConsumerDistributionService', () => {
     cardsRepo = repo()
     templatesRepo = repo()
     usersRepo = repo()
+    membershipsRepo = repo()
     activityRepo = repo()
     mail = { sendMail: jest.fn().mockResolvedValue(undefined) }
     capabilities = { resolveForUser: jest.fn().mockResolvedValue({ quotas: { maxConsumerCardsIssued: 5 } }) }
@@ -45,6 +47,7 @@ describe('BusinessConsumerDistributionService', () => {
       cardsRepo as any,
       templatesRepo as any,
       usersRepo as any,
+      membershipsRepo as any,
       activityRepo as any,
       capabilities as any,
       mail as any,

@@ -10,7 +10,7 @@ import { buildDefaultCentreConfigs, type CentreConfig } from '../pages/admin/car
 /*  Types                                                              */
 /* ------------------------------------------------------------------ */
 
-export type BizFieldType = 'text' | 'textarea' | 'image' | 'select' | 'toggle' | 'list'
+export type BizFieldType = 'text' | 'textarea' | 'image' | 'select' | 'toggle' | 'list' | 'time'
 
 export interface BizItemFieldDef {
   key: string
@@ -67,6 +67,10 @@ export interface BizSectionState {
   /* Runtime locked flag copied from the Admin template definition. */
   locked: boolean
   blocksAllowed: boolean
+  /* Per-field editability from the Admin template. Keys are a field key
+     (`name`) or `<listKey>.<itemFieldKey>` (`days.hours`). Missing keys fall
+     back to the schema defaults in BIZ_SECTIONS. */
+  fieldAccess?: Record<string, boolean>
   /* Which Share / Exchange / Redeem centre this section belongs to. */
   centre?: string
 }
@@ -386,8 +390,8 @@ export const BIZ_SECTIONS: BizSectionDef[] = [
         itemLabel: 'Day',
         editable: true,
         itemFields: [
-          { key: 'day', label: 'Day', type: 'select', editable: false, options: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] },
-          { key: 'hours', label: 'Hours', type: 'text', editable: true, placeholder: '9:00 AM – 5:00 PM' },
+          { key: 'day', label: 'Day', type: 'select', editable: true, options: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] },
+          { key: 'hours', label: 'Hours', type: 'time', editable: true, placeholder: '9:00 AM – 5:00 PM' },
           { key: 'closed', label: 'Closed', type: 'toggle', editable: true },
         ],
       },

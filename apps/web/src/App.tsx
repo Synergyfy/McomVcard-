@@ -1,9 +1,10 @@
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { HelmetProvider } from 'react-helmet-async'
+import { Toaster } from 'react-hot-toast'
 import { AuthProvider } from './contexts/AuthContext'
 import { AdminAuthProvider } from './contexts/AdminAuthContext'
-import { ThemeProvider } from './contexts/ThemeContext'
+import { ThemeProvider, useTheme } from './contexts/ThemeContext'
 import Layout from './components/layout/Layout'
 import UserLayout from './components/user/UserLayout'
 import ConsumerLayout from './components/consumer/ConsumerLayout'
@@ -120,6 +121,37 @@ function PageLoader() {
     <div className="min-h-screen flex items-center justify-center">
       <div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
     </div>
+  )
+}
+
+/** Global toast host. Toast styles follow the active light/dark theme. */
+function AppToaster() {
+  const { theme } = useTheme()
+  const dark = theme === 'dark'
+
+  return (
+    <Toaster
+      position="top-center"
+      gutter={10}
+      containerStyle={{ top: 76 }}
+      toastOptions={{
+        duration: 3000,
+        style: {
+          background: dark ? '#1f2937' : '#ffffff',
+          color: dark ? '#f9fafb' : '#111827',
+          border: `1px solid ${dark ? '#374151' : '#e5e7eb'}`,
+          borderRadius: '12px',
+          fontSize: '14px',
+          maxWidth: '420px',
+        },
+        success: {
+          iconTheme: { primary: '#16a34a', secondary: dark ? '#1f2937' : '#ffffff' },
+        },
+        error: {
+          iconTheme: { primary: '#dc2626', secondary: dark ? '#1f2937' : '#ffffff' },
+        },
+      }}
+    />
   )
 }
 
@@ -270,6 +302,7 @@ export default function App() {
               </Routes>
             </Suspense>
           </BrowserRouter>
+          <AppToaster />
         </ThemeProvider>
         </AdminAuthProvider>
       </AuthProvider>

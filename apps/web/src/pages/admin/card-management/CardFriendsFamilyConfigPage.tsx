@@ -9,6 +9,7 @@ import {
 } from '../../../services/cardTemplateStore'
 import { adminService } from '../../../services/admin'
 import { LayoutFaceContent } from '../../../components/admin/CardPreview'
+import { fillPersonalizationDeep } from '../../../services/personalization'
 
 /* ------------------------------------------------------------------ */
 /*  Small building blocks                                              */
@@ -348,7 +349,7 @@ export default function CardFriendsFamilyConfigPage() {
                     <div key={f} className="shrink-0">
                       <div className="rounded-lg border border-gray-200 dark:border-gray-600 p-1.5 bg-gray-50 dark:bg-gray-700/40">
                         <div className="relative w-[260px] aspect-[85/55] rounded-[6px] overflow-hidden shadow-md">
-                          <LayoutFaceContent face={f} sections={f === 'front' ? template.builder.faces.front : template.builder.faces.back} ff={config} />
+                          <LayoutFaceContent face={f} sections={fillPersonalizationDeep(f === 'front' ? template.builder.faces.front : template.builder.faces.back)} ff={config} />
                         </div>
                       </div>
                       <p className="text-center text-xs font-medium text-gray-500 dark:text-gray-300 mt-1 capitalize">{f === 'front' ? 'Front' : 'Back'}</p>

@@ -19,7 +19,10 @@ export class CardSectionResponseDto {
     dto.id = s.id
     dto.card_id = s.cardId
     dto.schema_id = s.schemaId
-    dto.face = s.face ?? (typeof s.content?.face === 'string' ? s.content.face : 'front')
+    const contentFace = s.content && typeof s.content.face === 'string' && (s.content.face === 'front' || s.content.face === 'back')
+      ? s.content.face
+      : null
+    dto.face = contentFace ?? s.face ?? 'front'
     dto.name = s.name
     dto.locked = s.locked
     dto.enabled = s.enabled

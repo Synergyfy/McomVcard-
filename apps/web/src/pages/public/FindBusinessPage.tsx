@@ -8,6 +8,7 @@ import type { PlanLevel } from '../../components/public/PricingCards'
 import QrImage from '../../components/common/QrImage'
 import { useAuth } from '../../contexts/AuthContext'
 import api from '../../services/api'
+import { pickConsumerTemplate } from '../../services/templateAssignment'
 
 type Step = 'find' | 'connect' | 'receive'
 
@@ -146,7 +147,11 @@ export default function FindBusinessPage() {
             if (isAuthenticated && role === 'CUSTOMER') {
                 const tplRes = await api.get('/templates').catch(() => ({ data: [] }))
                 const rawTemplates = Array.isArray(tplRes.data) ? tplRes.data : (tplRes.data?.data ?? [])
-                const consumerTpl = rawTemplates.find((t: any) => t.status === 'published' && t.is_consumer) ?? rawTemplates.find((t: any) => t.status === 'published')
+                const consumerTpl = pickConsumerTemplate(rawTemplates, user?.membership_level)
+                if (!consumerTpl?.id) {
+                    toast.error('No Consumer VCard template is available for your membership level. Ask the business to check its template assignment.')
+                    return
+                }
                 if (consumerTpl?.id) {
                     const res = await api.post('/consumer/cards/claim', {
                         template_id: consumerTpl.id,

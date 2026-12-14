@@ -1,9 +1,10 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import ScrollingVCard, { type ScrollingVCardHandle } from '../../../components/common/ScrollingVCard'
 import { businessService } from '../../../services/businessApi'
 import { buildBusinessCentres, BIZ_SECTIONS, type BizSectionState, type BizCustomBlock, type BizCustomBlockType } from '../../../services/businessVCardEditorStore'
-import { SectionCard } from './VCardContentEditorPage'
+import { useAuth } from '../../../contexts/AuthContext'
+import { SectionCard, countEditableFields, findInvalidBusinessHours, nextHoursDay } from './VCardContentEditorPage'
 
 type BizVCardTemplate = {
   id: string
@@ -17,10 +18,44 @@ type BizVCardTemplate = {
   version: number
   businessesUsing: number
   customization: { logo: boolean; banner: boolean; colors: boolean; font: boolean; layout: boolean }
+  content?: Record<string, unknown> | null
 }
 
-/* Build editor sections from the template features (API-driven, no mock) */
+/* Build editor sections from the template content saved by Admin. The
+   features list is only a fallback for legacy templates with no content. */
 function toEditorSections(t: BizVCardTemplate): BizSectionState[] {
+  const rawSections = (t.content as { sections?: Record<string, unknown>[] } | null)?.sections
+  const builderSections = Array.isArray(rawSections) ? rawSections : []
+
+  if (builderSections.length > 0) {
+    return builderSections
+      .filter(section => section.enabled !== false)
+      .map((section, idx) => {
+        const schemaId = String(section.schemaId ?? section.id ?? '')
+        const def = BIZ_SECTIONS.find(d => d.id === schemaId)
+        const rawAccess = section.fieldAccess
+        const fieldAccess = rawAccess && typeof rawAccess === 'object'
+          ? Object.fromEntries(
+              Object.entries(rawAccess as Record<string, unknown>).map(([key, allowed]) => [key, allowed === true]),
+            )
+          : undefined
+        return {
+          uid: String(section.uid ?? schemaId ?? idx),
+          schemaId,
+          name: String(section.name ?? def?.name ?? schemaId),
+          enabled: true,
+          values: (section.values as Record<string, string>) ?? {},
+          items: (section.items as Record<string, Record<string, string>[]>) ?? {},
+          blocks: Array.isArray(section.blocks) ? section.blocks as BizCustomBlock[] : [],
+          order: Array.isArray(section.order) ? section.order as string[] : undefined,
+          locked: Boolean(section.locked) || (fieldAccess == null && (def?.locked ?? false)),
+          blocksAllowed: !section.locked,
+          fieldAccess,
+          centre: typeof section.centre === 'string' ? section.centre : undefined,
+        } as BizSectionState
+      })
+  }
+
   return t.features.map((feature, idx) => {
     const def = BIZ_SECTIONS.find(d => d.id === feature)
     return {
@@ -45,29 +80,54 @@ export default function ClaimTemplateModal({ template, onClose, onClaimed }: {
   onClose: () => void
   onClaimed: (id: string) => void
 }) {
+  const { user } = useAuth()
   const [sections, setSections] = useState<BizSectionState[]>(() => toEditorSections(template))
-  const [expanded, setExpanded] = useState<string | null>(sections[0]?.uid ?? null)
+  const [expanded, setExpanded] = useState<string | null>(() => sections.find(s => !s.locked)?.uid ?? sections[0]?.uid ?? null)
   const scrollRef = useRef<ScrollingVCardHandle>(null)
   const [scrollActive, setScrollActive] = useState(false)
   const [claiming, setClaiming] = useState(false)
+  const [claimError, setClaimError] = useState('')
+  const [templateMissing, setTemplateMissing] = useState(false)
+  const edited = useRef(false)
 
-  const editableCount = useMemo(() => {
-    let n = 0
-    sections.forEach(s => {
-      if (s.locked) return
-      const def = BIZ_SECTIONS.find(d => d.id === s.schemaId)
-      def?.fields.forEach(f => {
-        if (f.editable !== false) n += 1
+  /* Refresh the template when the modal opens. The business list can be
+     stale if an Admin updated or removed the template after the page loaded. */
+  useEffect(() => {
+    let cancelled = false
+    businessService.listTemplates()
+      .then(list => {
+        if (cancelled) return
+        const latest = list.find(t => t.id === template.templateId)
+        if (!latest) {
+          setTemplateMissing(true)
+          setClaimError('This template is no longer available. Refresh the template list and try again.')
+          return
+        }
+        setTemplateMissing(false)
+        if (!edited.current) {
+          const fresh = toEditorSections({
+            ...template,
+            name: latest.name || template.name,
+            category: latest.category || template.category,
+            content: latest.content ?? template.content,
+          })
+          setSections(fresh)
+          setExpanded(fresh.find(s => !s.locked)?.uid ?? fresh[0]?.uid ?? null)
+        }
       })
-    })
-    return n
-  }, [sections])
+      .catch(() => { /* claim will surface any real error */ })
+    return () => { cancelled = true }
+  }, [template.templateId])
+
+  const editableCount = useMemo(() => countEditableFields(sections), [sections])
 
   const updateValue = (uid: string, key: string, value: string) => {
+    edited.current = true
     setSections(prev => prev.map(s => (s.uid === uid ? { ...s, values: { ...s.values, [key]: value } } : s)))
   }
 
   const updateItem = (uid: string, listKey: string, itemIndex: number, fieldKey: string, value: string) => {
+    edited.current = true
     setSections(prev => prev.map(s => {
       if (s.uid !== uid) return s
       const items = (s.items[listKey] ?? []).map((it, j) => (j === itemIndex ? { ...it, [fieldKey]: value } : it))
@@ -76,17 +136,22 @@ export default function ClaimTemplateModal({ template, onClose, onClaimed }: {
   }
 
   const addListItem = (uid: string, listKey: string) => {
+    edited.current = true
     setSections(prev => prev.map(s => {
       if (s.uid !== uid) return s
       const def = BIZ_SECTIONS.find(d => d.id === s.schemaId)
       const field = def?.fields.find(f => f.key === listKey)
       const empty: Record<string, string> = {}
       field?.itemFields?.forEach(ifd => { empty[ifd.key] = '' })
+      if (s.schemaId === 'hours' && listKey === 'days') {
+        empty.day = nextHoursDay(s.items.days ?? [])
+      }
       return { ...s, items: { ...s.items, [listKey]: [...(s.items[listKey] ?? []), empty] } }
     }))
   }
 
   const removeListItem = (uid: string, listKey: string, itemIndex: number) => {
+    edited.current = true
     setSections(prev => prev.map(s => {
       if (s.uid !== uid) return s
       const items = (s.items[listKey] ?? []).filter((_, j) => j !== itemIndex)
@@ -95,6 +160,7 @@ export default function ClaimTemplateModal({ template, onClose, onClaimed }: {
   }
 
   const moveListItem = (uid: string, listKey: string, itemIndex: number, dir: -1 | 1) => {
+    edited.current = true
     setSections(prev => prev.map(s => {
       if (s.uid !== uid) return s
       const items = [...(s.items[listKey] ?? [])]
@@ -107,6 +173,7 @@ export default function ClaimTemplateModal({ template, onClose, onClaimed }: {
   }
 
   const handleBlock = (uid: string, op: 'add' | 'update' | 'move' | 'remove', payload: { type?: BizCustomBlockType; blockId?: number; patch?: Partial<BizCustomBlock>; dir?: -1 | 1 }) => {
+    edited.current = true
     setSections(prev => prev.map(s => {
       if (s.uid !== uid) return s
       if (op === 'add' && payload.type) {
@@ -132,38 +199,109 @@ export default function ClaimTemplateModal({ template, onClose, onClaimed }: {
     }))
   }
 
+  const fail = (message: string) => {
+    setClaimError(message)
+    toast.error(message)
+  }
+
   const handleClaim = async () => {
+    setClaimError('')
+    const hoursError = findInvalidBusinessHours(sections)
+    if (hoursError) {
+      fail(hoursError)
+      return
+    }
     setClaiming(true)
     try {
-      // Get business ID from API
-      const businesses = await businessService.getMyBusinesses()
-      if (businesses.length === 0) {
-        toast.error('No business found — create a business first')
-        setClaiming(false)
+      /* The business dashboard can be opened before a local business profile
+         exists (Central Hub only sends the BUSINESS role). Load it, fall back
+         to the permissions endpoint, then create one from the account's
+         company name so the first claim is not a dead end. */
+      let businesses
+      try {
+        businesses = await businessService.getMyBusinesses()
+      } catch {
+        fail('Could not load your business profile. Please refresh the page and try again.')
         return
       }
 
-      // Claim template via API
-      const claimed = await businessService.claimTemplate(businesses[0].id, template.templateId)
+      let businessId = businesses[0]?.id ?? ''
+      if (!businessId) {
+        const permissions = await businessService.getBusinessPermissions().catch(() => null)
+        businessId = permissions?.business?.id ?? ''
+      }
+
+      if (!businessId) {
+        const businessName = user?.company_name?.trim()
+          || user?.name?.trim()
+          || user?.email?.split('@')[0]
+          || 'My Business'
+        const created = await businessService.createBusiness({ name: businessName, email: user?.email })
+        if (!created) {
+          fail('We could not create your business profile. Open Settings → My Business, save it, then try again.')
+          return
+        }
+        businessId = created.id
+        toast.success('Business profile created — claiming your template')
+      }
+
+      /* A card in the business list can outlive the template it points at.
+         Verify it still exists and use the latest published content when the
+         user has not edited anything in this modal. */
+      let sectionsToUse = sections
+      try {
+        const latestList = await businessService.listTemplates()
+        const latest = latestList.find(t => t.id === template.templateId)
+        if (!latest) {
+          setTemplateMissing(true)
+          fail('This template is no longer available. Refresh the template list and try again.')
+          return
+        }
+        setTemplateMissing(false)
+        if (!edited.current) {
+          sectionsToUse = toEditorSections({
+            ...template,
+            name: latest.name || template.name,
+            category: latest.category || template.category,
+            content: latest.content ?? template.content,
+          })
+          const latestHoursError = findInvalidBusinessHours(sectionsToUse)
+          if (latestHoursError) {
+            fail(latestHoursError)
+            return
+          }
+        }
+      } catch {
+        fail('Could not verify this template. Refresh the page and try again.')
+        return
+      }
+
+      // Claim template via API, keeping the server reason if it is rejected.
+      const { card: claimed, error } = await businessService.claimTemplateWithError(businessId, template.templateId)
       if (!claimed) {
-        toast.error('Failed to claim template')
-        setClaiming(false)
+        fail(error || 'Could not claim this template.')
         return
       }
 
-      // Save sections to the API
-      await businessService.upsertVCardSections(claimed.id, sections.map(s => ({
+      // Save the business's edits (or the latest template content) to the card.
+      await businessService.upsertVCardSections(claimed.id, sectionsToUse.map(s => ({
         schema_id: s.schemaId,
         name: s.name,
         locked: s.locked,
         enabled: s.enabled,
-        content: { ...s.values },
+        content: {
+          values: s.values,
+          items: s.items,
+          blocks: s.blocks,
+          order: s.order ?? [],
+          fieldAccess: s.fieldAccess ?? {},
+        },
       })))
 
       toast.success(`"${template.name}" claimed — added to your VCards`)
       onClaimed(claimed.id)
-    } catch {
-      toast.error('Failed to claim template')
+    } catch (error) {
+      fail(error instanceof Error ? error.message : 'Failed to claim template')
     } finally {
       setClaiming(false)
     }
@@ -229,13 +367,25 @@ export default function ClaimTemplateModal({ template, onClose, onClaimed }: {
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between px-6 py-4 border-t border-gray-100 dark:border-gray-700 shrink-0">
-          <span className="text-xs text-gray-400">Grey sections are Admin-managed and fixed to the template — they're shown for reference.</span>
-          <div className="flex gap-2">
-            <button onClick={onClose} disabled={claiming} className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-40">Cancel</button>
-            <button onClick={handleClaim} disabled={claiming} className="px-4 py-2 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600 disabled:opacity-40">
-              {claiming ? 'Claiming...' : 'Claim VCard'}
-            </button>
+        <div className="px-6 py-4 border-t border-gray-100 dark:border-gray-700 shrink-0">
+          {claimError && (
+            <div role="alert" className="mb-2 rounded-lg border border-red-100 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-3 py-2 text-xs font-medium text-red-600 dark:text-red-400">
+              <p>{claimError}</p>
+              {templateMissing && (
+                <button type="button" onClick={() => window.location.reload()} className="mt-1 font-semibold underline underline-offset-2 hover:text-red-700 dark:hover:text-red-300">
+                  Refresh template list
+                </button>
+              )}
+            </div>
+          )}
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs text-gray-400">Grey sections are Admin-managed and fixed to the template — they're shown for reference.</span>
+            <div className="flex gap-2 shrink-0">
+              <button type="button" onClick={onClose} disabled={claiming} className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-40">Cancel</button>
+              <button type="button" onClick={handleClaim} disabled={claiming || templateMissing} className="px-4 py-2 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600 disabled:opacity-40">
+                {claiming ? 'Claiming...' : 'Claim VCard'}
+              </button>
+            </div>
           </div>
         </div>
       </div>

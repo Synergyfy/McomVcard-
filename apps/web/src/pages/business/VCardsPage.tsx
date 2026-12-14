@@ -12,6 +12,7 @@ import { businessService, type VCard as ApiVCard, type Template as ApiTemplate, 
 import { useCapabilities } from '../../hooks/useCapabilities'
 import type { AssignedVCard } from '../../types/business'
 import { apiCentreControlsToConfigs, apiSectionsToBizStates } from '../../services/vcardSectionMapping'
+import { baseMembershipLevel, templateAssignmentTiers } from '../../services/templateAssignment'
 import { publicCardUrl } from '../../services/publicUrls'
 
 /* Map API template to the BizVCardTemplate shape used by the template cards */
@@ -24,6 +25,7 @@ function tierRank(value: string): number {
 }
 
 function apiTemplateToBiz(t: ApiTemplate): BizVCardTemplate {
+    const assignmentTiers = templateAssignmentTiers(t.content)
     return {
         id: t.id,
         templateId: t.id,
@@ -31,13 +33,17 @@ function apiTemplateToBiz(t: ApiTemplate): BizVCardTemplate {
         description: t.category ?? t.name,
         category: t.category ?? 'General',
         status: t.status === 'published' ? 'Published' : 'Draft',
-        requiresMembership: Boolean(t.required_membership_level),
-        membershipSupport: t.required_membership_level
-            ? [t.required_membership_level]
-            : ['Gold', 'Silver', 'Bronze', 'Platinum'],
+        requiresMembership: Boolean(t.required_membership_level) || assignmentTiers.length > 0,
+        membershipSupport: assignmentTiers.length
+            ? assignmentTiers
+            : t.required_membership_level
+                ? [t.required_membership_level]
+                : ['Gold', 'Silver', 'Bronze', 'Platinum'],
+        exactMembershipLevels: assignmentTiers,
         features: (t.sections ? Object.keys(t.sections) : []).slice(0, 5),
         version: 1,
         businessesUsing: t.usage ?? 0,
+        content: t.content ?? null,
         customization: { logo: true, banner: true, colors: true, font: false, layout: false },
     }
 }
@@ -51,10 +57,12 @@ type BizVCardTemplate = {
     status: string
     requiresMembership: boolean
     membershipSupport: string[]
+    exactMembershipLevels?: string[]
     features: string[]
     version: number
     businessesUsing: number
     customization: { logo: boolean; banner: boolean; colors: boolean; font: boolean; layout: boolean }
+    content?: Record<string, unknown> | null
 }
 
 function templateSectors(t: BizVCardTemplate): string[] {
@@ -226,17 +234,18 @@ export default function VCardsPage() {
     const isEligible = (t: BizVCardTemplate) => {
         if (!t.requiresMembership) return true
         if (!effectiveMembershipTier) return false
+        if (t.exactMembershipLevels?.length) {
+            const current = effectiveMembershipTier.trim().toLowerCase()
+            const base = baseMembershipLevel(effectiveMembershipTier)
+            return t.exactMembershipLevels.some(level => {
+                const allowed = level.trim().toLowerCase()
+                return allowed === current || allowed === base
+            })
+        }
         return t.membershipSupport.some((minimumTier) => tierRank(minimumTier) <= tierRank(effectiveMembershipTier))
     }
     const publishedTemplates = useMemo(() => allTemplates.filter(t => t.status === 'Published'), [allTemplates])
-    const availableTemplates = useMemo(
-        () => publishedTemplates.filter((t) => {
-            if (!t.requiresMembership) return true
-            if (!effectiveMembershipTier) return false
-            return t.membershipSupport.some((minimumTier) => tierRank(minimumTier) <= tierRank(effectiveMembershipTier))
-        }),
-        [publishedTemplates, effectiveMembershipTier, membershipTier],
-    )
+    const availableTemplates = publishedTemplates.filter(t => isEligible(t))
 
     const categories = [...new Set(publishedTemplates.map((t) => t.category))]
 

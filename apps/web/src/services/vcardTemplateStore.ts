@@ -24,6 +24,8 @@ export interface StoredSection {
   blocks: StoredBlock[]
   centre?: string
   order?: string[]
+  locked?: boolean
+  fieldAccess?: Record<string, boolean>
 }
 
 /* Centre-level configuration — name, visibility, title size, password,
@@ -58,6 +60,10 @@ export interface StoredBuilder {
   templateUses?: string[]
   seasons?: string[]
   sectors?: string[]
+  assignment?: {
+    audience?: 'business' | 'consumer'
+    requiredTierNames?: string[]
+  }
   sections: StoredSection[]
   centres?: StoredCentreConfig[]
 }

@@ -1,6 +1,6 @@
 import type { VCardSection, VCardCentreControl } from './businessApi'
 import type { BizSectionState } from './businessVCardEditorStore'
-import { BIZ_SECTION_CENTRES } from './businessVCardEditorStore'
+import { BIZ_SECTIONS, BIZ_SECTION_CENTRES } from './businessVCardEditorStore'
 import { BIZ_CARD_SECTIONS } from './businessCardEditorStore'
 import type { CardFaces, CardSectionState } from './cardTemplateStore'
 import { buildDefaultCentreConfigs, type CentreConfig } from '../pages/admin/card-management/TemplateBuilderPage'
@@ -26,6 +26,12 @@ export function apiSectionsToBizStates(
     const raw = (section.content ?? {}) as Record<string, unknown>
     const values = { ...(((raw.values ?? raw) as Record<string, string>) || {}) }
     const items = { ...(((raw.items ?? {}) as Record<string, Record<string, string>[]>) || {}) }
+    const fieldAccess = raw.fieldAccess && typeof raw.fieldAccess === 'object'
+      ? Object.fromEntries(
+          Object.entries(raw.fieldAccess as Record<string, unknown>).map(([key, allowed]) => [key, allowed === true]),
+        )
+      : undefined
+    const defaultLocked = BIZ_SECTIONS.find(d => d.id === section.schema_id)?.locked === true
 
     if (section.schema_id === 'qr' && options.publicUrl) {
       values.qrDestination = options.publicUrl
@@ -41,8 +47,11 @@ export function apiSectionsToBizStates(
       items,
       blocks: (Array.isArray(raw.blocks) ? raw.blocks : []) as BizSectionState['blocks'],
       order: Array.isArray(raw.order) ? (raw.order as string[]) : undefined,
-      locked: section.locked,
+      /* Older cards stored no field access — keep the original schema lock
+         for those. Newer templates carry explicit per-field access. */
+      locked: section.locked || (fieldAccess == null && defaultLocked),
       blocksAllowed: !section.locked,
+      fieldAccess,
       centre: (raw.centre as string | undefined) ?? BIZ_SECTION_CENTRES[section.schema_id] ?? 'other',
     }
   })

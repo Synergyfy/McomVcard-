@@ -103,8 +103,8 @@ export default function ConsumerCardDesignsPage() {
             const isFlipped = flipCardId === card.id
 
             return (
-              <div key={card.id} className="group bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden hover:shadow-lg transition-all" style={{ perspective: 1200 }}>
-                {/* Flip Card */}
+              <div key={card.id} className="group bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden hover:shadow-lg transition-all">
+                {/* Card face — only the active face is rendered so it never appears mirrored */}
                 <div
                     role="button"
                     tabIndex={0}
@@ -117,36 +117,36 @@ export default function ConsumerCardDesignsPage() {
                             setFlipCardId(isFlipped ? null : card.id)
                         }
                     }}
-                    style={{ transformStyle: 'preserve-3d', transition: 'transform 0.6s ease', transform: isFlipped ? 'rotateY(180deg)' : 'rotateY(0deg)' }}
                 >
-                  {/* Front */}
-                  <div className="absolute inset-0" style={{ backfaceVisibility: 'hidden' }}>
-                    <div className="w-full h-full p-4 flex flex-col justify-between relative" style={{ background: `linear-gradient(135deg, ${card.primaryColor}, ${card.secondaryColor})` }}>
-                      <div className="absolute top-3 right-3 opacity-20 text-white text-3xl font-black">MCOM</div>
-                      <div className="z-10">
-                        <p className="text-xs text-white/60 uppercase tracking-wider mb-1">{card.type}</p>
-                        <p className="text-sm font-bold text-white">{card.name}</p>
-                        <p className="text-xs text-white/70">{card.style} · {card.layout}</p>
+                  {isFlipped ? (
+                    <div key="back" className="absolute inset-0 animate-card-face-in">
+                      <div className="w-full h-full bg-white dark:bg-gray-900 p-4 flex flex-col items-center justify-center text-center">
+                        <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-orange-400 to-orange-600 flex items-center justify-center text-white text-lg font-bold mb-3 shadow">M</div>
+                        <p className="text-sm font-bold text-gray-900 dark:text-white">{data?.name || card.name}</p>
                       </div>
-                      <div className="z-10 flex items-end justify-between">
-                        <div className="flex gap-1">
-                          {[card.primaryColor, card.secondaryColor, card.accentColor].map((color, i) => (
-                            <div key={i} className="w-4 h-4 rounded-full border border-white/30" style={{ background: color }} />
-                          ))}
+                    </div>
+                  ) : (
+                    <div key="front" className="absolute inset-0 animate-card-face-in">
+                      <div className="w-full h-full p-4 flex flex-col justify-between relative" style={{ background: `linear-gradient(135deg, ${card.primaryColor}, ${card.secondaryColor})` }}>
+                        <div className="absolute top-3 right-3 opacity-20 text-white text-3xl font-black">MCOM</div>
+                        <div className="z-10">
+                          <p className="text-xs text-white/60 uppercase tracking-wider mb-1">{card.type}</p>
+                          <p className="text-sm font-bold text-white">{card.name}</p>
+                          <p className="text-xs text-white/70">{card.style} · {card.layout}</p>
                         </div>
-                        <div className="w-8 h-8 rounded bg-white/20 flex items-center justify-center">
-                          <div className="w-6 h-6 grid grid-cols-3 gap-[1px]">{Array.from({ length: 9 }).map((_, i) => <div key={i} className="bg-white/80 rounded-[1px]" />)}</div>
+                        <div className="z-10 flex items-end justify-between">
+                          <div className="flex gap-1">
+                            {[card.primaryColor, card.secondaryColor, card.accentColor].map((color, i) => (
+                              <div key={i} className="w-4 h-4 rounded-full border border-white/30" style={{ background: color }} />
+                            ))}
+                          </div>
+                          <div className="w-8 h-8 rounded bg-white/20 flex items-center justify-center">
+                            <div className="w-6 h-6 grid grid-cols-3 gap-[1px]">{Array.from({ length: 9 }).map((_, i) => <div key={i} className="bg-white/80 rounded-[1px]" />)}</div>
+                          </div>
                         </div>
                       </div>
                     </div>
-                  </div>
-                  {/* Back — logo + name only */}
-                  <div className="absolute inset-0" style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}>
-                    <div className="w-full h-full bg-white dark:bg-gray-900 p-4 flex flex-col items-center justify-center text-center">
-                      <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-orange-400 to-orange-600 flex items-center justify-center text-white text-lg font-bold mb-3 shadow">M</div>
-                      <p className="text-sm font-bold text-gray-900 dark:text-white">{data?.name || card.name}</p>
-                    </div>
-                  </div>
+                  )}
                 </div>
 
                 {/* Card Info + Actions */}
