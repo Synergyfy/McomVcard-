@@ -222,13 +222,12 @@ export function CardFlip({ d, className }: { d: CardDesignData; className?: stri
   const [flipped, setFlipped] = useState(false)
 
   return (
-    <div className={className || ''} style={{ perspective: '1200px' }}>
+    <div className={className || ''}>
       <div
         role="button"
         tabIndex={0}
         aria-label={flipped ? 'Show front of card' : 'Flip card to back'}
-        className="relative w-full aspect-[1.75/1] cursor-pointer transition-transform duration-700 focus:outline-none focus:ring-2 focus:ring-orange-500"
-        style={{ transformStyle: 'preserve-3d', transform: flipped ? 'rotateY(180deg)' : 'rotateY(0deg)' }}
+        className="relative w-full aspect-[1.75/1] cursor-pointer focus:outline-none focus:ring-2 focus:ring-orange-500 rounded-2xl"
         onClick={() => setFlipped(!flipped)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -237,11 +236,8 @@ export function CardFlip({ d, className }: { d: CardDesignData; className?: stri
           }
         }}
       >
-        <div className="absolute inset-0 rounded-2xl shadow-xl overflow-hidden" style={{ backfaceVisibility: 'hidden' }}>
-          <CardFront d={d} />
-        </div>
-        <div className="absolute inset-0 rounded-2xl shadow-xl overflow-hidden" style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}>
-          <CardBack d={d} />
+        <div key={flipped ? 'back' : 'front'} className="absolute inset-0 rounded-2xl shadow-xl overflow-hidden animate-card-face-in">
+          {flipped ? <CardBack d={d} /> : <CardFront d={d} />}
         </div>
       </div>
     </div>

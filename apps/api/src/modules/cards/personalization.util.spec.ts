@@ -45,6 +45,22 @@ describe('personalization.util', () => {
     expect(context.membership).toBe('Pro+')
   })
 
+  it('builds logo, photo and membership aliases from card customization and owner data', () => {
+    const context = buildPersonalizationContext({
+      ...card,
+      owner: { ...card.owner, companyLogo: 'https://cdn.example.com/company-logo.png' },
+      profile: { ...card.profile, avatar: 'https://cdn.example.com/avatar.png' },
+      customization: { logo: 'https://cdn.example.com/card-logo.png' },
+    } as any)
+    expect(context.logo).toBe('https://cdn.example.com/card-logo.png')
+    expect(context.business_logo).toBe('https://cdn.example.com/card-logo.png')
+    expect(context.company_logo).toBe('https://cdn.example.com/card-logo.png')
+    expect(context.photo).toBe('https://cdn.example.com/avatar.png')
+    expect(context.avatar).toBe('https://cdn.example.com/avatar.png')
+    expect(context.membership_level).toBe('Pro+')
+    expect(context.tier).toBe('Pro+')
+  })
+
   it('resolves nested section content without touching dates or unknown tokens', () => {
     const context = buildPersonalizationContext(card)
     const created = new Date('2026-01-01T00:00:00.000Z')
@@ -64,5 +80,24 @@ describe('personalization.util', () => {
     expect(resolved.values.unknown).toBe('{not_a_token}')
     expect(resolved.blocks).toEqual(['Call +15550001111', 'Visit https://vanna.example'])
     expect(resolved.createdAt).toBe(created)
+  })
+
+  it('resolves camelCase tokens such as {firstName}, {businessName} and {logo}', () => {
+    const context = buildPersonalizationContext({
+      ...card,
+      owner: { ...card.owner, companyLogo: 'https://cdn.example.com/logo.png' },
+    } as any)
+    const resolved = resolvePersonalizationDeep({
+      values: {
+        memberName: '{firstName} {lastName}',
+        brandName: '{businessName}',
+        logo: '{logo}',
+        greeting: 'Hi {fullName} from {companyName}',
+      },
+    }, context)
+    expect(resolved.values.memberName).toBe('Vanna Sparks')
+    expect(resolved.values.brandName).toBe('Vanna Sparks Studio')
+    expect(resolved.values.logo).toBe('https://cdn.example.com/logo.png')
+    expect(resolved.values.greeting).toBe('Hi Vanna Sparks from Vanna Sparks Studio')
   })
 })

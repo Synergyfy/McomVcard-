@@ -246,8 +246,11 @@ interface RemoteCardTemplate {
   description?: string | null
   category?: string | null
   status?: string | null
+  /** Admin list returns entities as camelCase; other endpoints use snake_case. */
   is_business?: boolean
   is_consumer?: boolean
+  isBusiness?: boolean
+  isConsumer?: boolean
   kind?: string | null
   content?: Record<string, unknown> | null
 }
@@ -261,8 +264,10 @@ export function importServerCardTemplates(remote: RemoteCardTemplate[], type: 'b
 
   for (const template of remote) {
     if ((template.kind ?? 'vcard') !== 'card') continue
-    if (type === 'business' && template.is_business === false) continue
-    if (type === 'consumer' && template.is_consumer === false) continue
+    const isBusiness = template.is_business ?? template.isBusiness
+    const isConsumer = template.is_consumer ?? template.isConsumer
+    if (type === 'business' && isBusiness !== true) continue
+    if (type === 'consumer' && isConsumer !== true) continue
     const templateId = template.code || template.slug || template.id
     if (!templateId || existingIds.has(templateId)) continue
 

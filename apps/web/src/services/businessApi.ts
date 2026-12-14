@@ -1016,11 +1016,22 @@ export const businessService = {
   },
 
   async issueConsumerCard(businessId: string, data: { email: string; template_id?: string }): Promise<ConsumerCardIssuanceItem | null> {
+    const { issuance } = await this.issueConsumerCardWithError(businessId, data)
+    return issuance
+  },
+
+  async issueConsumerCardWithError(
+    businessId: string,
+    data: { email: string; template_id?: string },
+  ): Promise<{ issuance: ConsumerCardIssuanceItem | null; error: string | null }> {
     try {
       const res = await api.post(`/businesses/${businessId}/consumer-cards/issue`, data)
-      return unwrap(res)
-    } catch {
-      return null
+      return { issuance: unwrap<ConsumerCardIssuanceItem>(res), error: null }
+    } catch (caught) {
+      const error = caught as { response?: { data?: { message?: string | string[] } }; message?: string }
+      const raw = error.response?.data?.message
+      const message = Array.isArray(raw) ? raw.join(' ') : raw
+      return { issuance: null, error: message || error.message || 'Could not issue this card invitation' }
     }
   },
 
@@ -1195,11 +1206,26 @@ export const businessService = {
   },
 
   async claimTemplate(businessId: string, templateId: string, customSlug?: string, type?: 'BUSINESS_VCARD' | 'BUSINESS_CARD'): Promise<VCard | null> {
+    const { card } = await this.claimTemplateWithError(businessId, templateId, customSlug, type)
+    return card
+  },
+
+  /* Same as claimTemplate but keeps the API message so the UI can explain
+     exactly why a claim was rejected (quota, membership, missing business…). */
+  async claimTemplateWithError(
+    businessId: string,
+    templateId: string,
+    customSlug?: string,
+    type?: 'BUSINESS_VCARD' | 'BUSINESS_CARD',
+  ): Promise<{ card: VCard | null; error: string | null }> {
     try {
       const res = await api.post('/cards/claim', { business_id: businessId, template_id: templateId, custom_slug: customSlug, type })
-      return unwrap(res)
-    } catch {
-      return null
+      return { card: unwrap<VCard>(res), error: null }
+    } catch (caught) {
+      const error = caught as { response?: { data?: { message?: string | string[] } }; message?: string }
+      const raw = error.response?.data?.message
+      const message = Array.isArray(raw) ? raw.join(' ') : raw
+      return { card: null, error: message || error.message || 'Failed to claim template' }
     }
   },
 

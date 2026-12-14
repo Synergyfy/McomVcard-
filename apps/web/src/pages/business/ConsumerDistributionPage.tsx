@@ -5,6 +5,10 @@ import QRCode from 'qrcode'
 import toast from 'react-hot-toast'
 import { businessService, type Business, type ConsumerCardIssuanceItem, type Template, type VCard } from '../../services/businessApi'
 import { useCapabilities } from '../../hooks/useCapabilities'
+import { copyText } from '../../utils/clipboard'
+import { templateAssignmentTiers } from '../../services/templateAssignment'
+import { fillPersonalizationDeep } from '../../services/personalization'
+import ScrollingVCard from '../../components/common/ScrollingVCard'
 
 function formatDate(value: string | null | undefined): string {
     if (!value) return '—'
@@ -21,9 +25,14 @@ export default function ConsumerDistributionPage() {
     const [issueTemplateId, setIssueTemplateId] = useState('')
     const [issuing, setIssuing] = useState(false)
     const [busyId, setBusyId] = useState<string | null>(null)
+    const [copied, setCopied] = useState(false)
+    const [pickerOpen, setPickerOpen] = useState(false)
+    const [pickerStep, setPickerStep] = useState<'select' | 'preview'>('select')
+    const [issueError, setIssueError] = useState('')
     const [loading, setLoading] = useState(true)
     const { capabilities } = useCapabilities()
     const canvasRef = useRef<HTMLCanvasElement>(null)
+    const copiedTimer = useRef<number | null>(null)
 
     const claimUrl = useMemo(() => {
         if (!business) return ''
@@ -55,7 +64,7 @@ export default function ConsumerDistributionPage() {
             setIssuances(invitations)
             const consumerTemplates = allTemplates.filter((template) => template.status === 'published' && template.is_consumer)
             setTemplates(consumerTemplates)
-            setIssueTemplateId((current) => current || consumerTemplates[0]?.id || '')
+            setIssueTemplateId((current) => consumerTemplates.some(t => String(t.id) === current) ? current : '')
         } catch {
             toast.error('Could not load your consumer distribution')
         } finally {
@@ -72,31 +81,60 @@ export default function ConsumerDistributionPage() {
         QRCode.toCanvas(canvasRef.current, claimUrl, { width: 148, margin: 1, errorCorrectionLevel: 'H' }).catch(() => {})
     }, [claimUrl])
 
+    useEffect(() => () => {
+        if (copiedTimer.current) window.clearTimeout(copiedTimer.current)
+    }, [])
+
     const copyLink = async () => {
         if (!claimUrl) return
-        try {
-            await navigator.clipboard.writeText(claimUrl)
-            toast.success('Claim link copied')
-        } catch {
+        const copiedOk = await copyText(claimUrl)
+        if (!copiedOk) {
             toast.error('Could not copy the claim link')
+            return
         }
+        setCopied(true)
+        if (copiedTimer.current) window.clearTimeout(copiedTimer.current)
+        copiedTimer.current = window.setTimeout(() => setCopied(false), 2000)
+        toast.success('Claim link copied')
     }
 
-    const issue = async (event: React.FormEvent) => {
-        event.preventDefault()
+    const openTemplatePicker = (event?: React.FormEvent) => {
+        event?.preventDefault()
         if (!business || issuing) return
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(issueEmail.trim())) {
+            toast.error('Enter a valid customer email first')
+            return
+        }
+        if (templates.length === 0) {
+            toast.error('No published Consumer VCard templates are available')
+            return
+        }
+        if (!issueTemplateId || !templates.some(t => String(t.id) === issueTemplateId)) {
+            setIssueTemplateId(String(templates[0].id))
+        }
+        setIssueError('')
+        setPickerStep('select')
+        setPickerOpen(true)
+    }
+
+    const sendInvitation = async () => {
+        if (!business || issuing || !issueTemplateId) return
         setIssuing(true)
+        setIssueError('')
         try {
-            const created = await businessService.issueConsumerCard(business.id, {
+            const { issuance: created, error } = await businessService.issueConsumerCardWithError(business.id, {
                 email: issueEmail.trim(),
-                template_id: issueTemplateId || undefined,
+                template_id: issueTemplateId,
             })
             if (!created) {
-                toast.error('Could not issue that card invitation')
+                setIssueError(error || 'Could not issue that card invitation')
+                toast.error(error || 'Could not issue that card invitation')
                 return
             }
             toast.success(`Invitation sent to ${created.email}`)
             setIssueEmail('')
+            setPickerOpen(false)
+            setPickerStep('select')
             await load()
         } finally {
             setIssuing(false)
@@ -128,6 +166,12 @@ export default function ConsumerDistributionPage() {
             setBusyId(null)
         }
     }
+
+    const selectedTemplate = templates.find(t => String(t.id) === issueTemplateId)
+    const selectedLevels = selectedTemplate ? templateAssignmentTiers(selectedTemplate.content) : []
+    const previewSections = selectedTemplate
+        ? fillPersonalizationDeep(templatePreviewSections(selectedTemplate))
+        : []
 
     return (
         <div className="space-y-6 animate-fadeIn">
@@ -168,9 +212,20 @@ export default function ConsumerDistributionPage() {
                                 type="button"
                                 onClick={copyLink}
                                 disabled={!claimUrl}
-                                className="px-4 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-sm font-bold disabled:opacity-50"
+                                className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white transition-colors disabled:opacity-50 ${
+                                    copied ? 'bg-emerald-600' : 'bg-orange-500 hover:bg-orange-600'
+                                }`}
                             >
-                                Copy claim link
+                                {copied ? (
+                                    <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                                    </svg>
+                                ) : (
+                                    <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 5H6a2 2 0 00-2 2v11a2 2 0 002 2h9a2 2 0 002-2v-2M8 5a2 2 0 012-2h6a2 2 0 012 2v1M8 5a2 2 0 002 2h4a2 2 0 002-2M14 10h4a2 2 0 012 2v7a2 2 0 01-2 2h-4a2 2 0 01-2-2v-7a2 2 0 012-2z" />
+                                    </svg>
+                                )}
+                                {copied ? 'Copied' : 'Copy claim link'}
                             </button>
                             {business && (
                                 <Link
@@ -189,38 +244,57 @@ export default function ConsumerDistributionPage() {
                 <div>
                     <h2 className="text-base font-bold text-gray-900 dark:text-white">Issue a VCard to a customer</h2>
                     <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                        Send an invitation to their email. They claim it with their MCOM account, and the card appears below once accepted.
+                        Enter the customer’s email, choose one of your published Consumer VCard templates, preview it, then send the invitation.
                     </p>
                 </div>
-                <form onSubmit={issue} className="grid grid-cols-1 sm:grid-cols-[1fr_220px_auto] gap-2">
-                    <input
-                        type="email"
-                        required
-                        value={issueEmail}
-                        onChange={(event) => setIssueEmail(event.target.value)}
-                        placeholder="customer@email.com"
-                        aria-label="Customer email"
-                        className="h-11 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 text-sm text-gray-900 dark:text-white"
-                    />
-                    <select
-                        value={issueTemplateId}
-                        onChange={(event) => setIssueTemplateId(event.target.value)}
-                        aria-label="Consumer card template"
-                        className="h-11 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 text-sm text-gray-900 dark:text-white"
-                    >
-                        {templates.length === 0 && <option value="">No published consumer template</option>}
-                        {templates.map((template) => (
-                            <option key={template.id} value={template.id}>{template.name}</option>
-                        ))}
-                    </select>
-                    <button
-                        type="submit"
-                        disabled={issuing || !issueEmail.trim() || !issueTemplateId || remaining === 0}
-                        className="h-11 px-4 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-sm font-bold disabled:opacity-50"
-                    >
-                        {issuing ? 'Sending…' : 'Send invitation'}
-                    </button>
-                </form>
+
+                {templates.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-4 py-3">
+                        <p className="text-sm font-semibold text-amber-800 dark:text-amber-200">No published Consumer VCard templates yet</p>
+                        <p className="text-xs text-amber-700/80 dark:text-amber-300/80 mt-1">
+                            Ask your Admin to publish one under Admin → VCard Management → Consumer VCard Templates. It will then appear in the template picker.
+                        </p>
+                    </div>
+                ) : (
+                    <form onSubmit={openTemplatePicker} className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2">
+                        <input
+                            type="email"
+                            required
+                            value={issueEmail}
+                            onChange={(event) => setIssueEmail(event.target.value)}
+                            placeholder="customer@email.com"
+                            aria-label="Customer email"
+                            className="h-11 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 text-sm text-gray-900 dark:text-white"
+                        />
+                        <button
+                            type="submit"
+                            disabled={issuing || remaining === 0}
+                            className="h-11 px-4 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-sm font-bold disabled:opacity-50"
+                        >
+                            Select template
+                        </button>
+                    </form>
+                )}
+
+                {selectedTemplate && (
+                    <div className="rounded-xl border border-orange-200 dark:border-orange-500/30 bg-orange-50/60 dark:bg-orange-500/5 px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3">
+                        <div className="min-w-0 flex-1">
+                            <p className="text-xs font-bold uppercase tracking-wide text-orange-600 dark:text-orange-400">Selected template</p>
+                            <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">{selectedTemplate.name}</p>
+                            <p className="text-xs text-gray-500 dark:text-gray-400">
+                                {selectedLevels.length ? `Allowed levels: ${selectedLevels.join(', ')}` : 'Allowed for all membership levels'}
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => openTemplatePicker()}
+                            className="shrink-0 px-3 py-1.5 rounded-lg border border-orange-200 dark:border-orange-500/40 text-xs font-semibold text-orange-700 dark:text-orange-300 hover:bg-orange-100 dark:hover:bg-orange-500/10"
+                        >
+                            Change template
+                        </button>
+                    </div>
+                )}
+
                 {remaining === 0 && <p className="text-xs text-red-600">Your plan allowance is fully used. Revoke a pending invitation or upgrade the plan.</p>}
             </section>
 
@@ -330,11 +404,154 @@ export default function ConsumerDistributionPage() {
                 )}
             </section>
 
+            {pickerOpen && (
+                <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" onClick={() => { if (!issuing) setPickerOpen(false) }}>
+                    <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden" onClick={event => event.stopPropagation()}>
+                        <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-gray-100 dark:border-gray-800">
+                            <div>
+                                <h2 className="text-base font-bold text-gray-900 dark:text-white">
+                                    {pickerStep === 'select' ? 'Select Consumer VCard Template' : 'Preview & Send'}
+                                </h2>
+                                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                                    {pickerStep === 'select'
+                                        ? `Choose the template for ${issueEmail.trim() || 'this customer'}.`
+                                        : 'Review the card before sending the invitation.'}
+                                </p>
+                            </div>
+                            <button type="button" disabled={issuing} onClick={() => setPickerOpen(false)} className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-40">
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                            </button>
+                        </div>
+
+                        <div className="flex items-center gap-2 px-5 py-3 border-b border-gray-100 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-800/40">
+                            {[{ id: 'select', label: '1. Select template' }, { id: 'preview', label: '2. Preview & send' }].map((step, index) => {
+                                const active = pickerStep === step.id
+                                const done = pickerStep === 'preview' && step.id === 'select'
+                                return (
+                                    <div key={step.id} className="flex items-center gap-2">
+                                        {index > 0 && <span className="w-6 h-px bg-gray-300 dark:bg-gray-700" />}
+                                        <span className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs font-semibold ${active ? 'bg-orange-500 text-white' : done ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'text-gray-400'}`}>
+                                            {done ? '✓' : index + 1}. {step.label.replace(/^\d+\.\s*/, '')}
+                                        </span>
+                                    </div>
+                                )
+                            })}
+                        </div>
+
+                        <div className="flex-1 overflow-y-auto p-5">
+                            {pickerStep === 'select' ? (
+                                <div className="space-y-3">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        {templates.map((template) => {
+                                            const selected = String(template.id) === issueTemplateId
+                                            const levels = templateAssignmentTiers(template.content)
+                                            return (
+                                                <button
+                                                    key={template.id}
+                                                    type="button"
+                                                    onClick={() => setIssueTemplateId(String(template.id))}
+                                                    className={`text-left rounded-xl border p-3 transition-colors ${selected
+                                                        ? 'border-orange-400 bg-orange-50 dark:bg-orange-500/10 ring-2 ring-orange-200 dark:ring-orange-500/30'
+                                                        : 'border-gray-200 dark:border-gray-700 hover:border-orange-300 dark:hover:border-orange-500/40'}`}
+                                                >
+                                                    <div className="flex items-start justify-between gap-2">
+                                                        <div className="min-w-0">
+                                                            <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">{template.name}</p>
+                                                            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{template.category || 'Consumer VCard'}</p>
+                                                        </div>
+                                                        <span className={`mt-0.5 w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center ${selected ? 'border-orange-500' : 'border-gray-300 dark:border-gray-600'}`}>
+                                                            {selected && <span className="w-2 h-2 rounded-full bg-orange-500" />}
+                                                        </span>
+                                                    </div>
+                                                    <span className={`inline-block mt-2 px-2 py-0.5 rounded-full text-xs font-medium ${levels.length ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400'}`}>
+                                                        {levels.length ? levels.join(', ') : 'All membership levels'}
+                                                    </span>
+                                                </button>
+                                            )
+                                        })}
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+                                    <div className="rounded-2xl bg-gradient-to-b from-gray-100 to-gray-200 dark:from-gray-800 dark:to-gray-900 p-4 flex justify-center">
+                                        {previewSections.length > 0 ? (
+                                            <ScrollingVCard sections={previewSections} widthClass="w-[280px]" heightClass="h-[52vh]" />
+                                        ) : (
+                                            <div className="w-[280px] h-[52vh] rounded-2xl border border-dashed border-gray-300 dark:border-gray-600 flex flex-col items-center justify-center text-center p-6">
+                                                <p className="text-sm font-bold text-gray-700 dark:text-gray-200">{selectedTemplate?.name}</p>
+                                                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">This template has no preview sections.</p>
+                                            </div>
+                                        )}
+                                    </div>
+                                    <div className="space-y-4">
+                                        <div className="rounded-xl border border-gray-200 dark:border-gray-700 p-4">
+                                            <p className="text-xs font-bold uppercase tracking-wide text-gray-400 mb-2">Invitation details</p>
+                                            <div className="space-y-2 text-sm">
+                                                <div className="flex justify-between gap-3"><span className="text-gray-500 dark:text-gray-400">Customer</span><span className="font-medium text-gray-900 dark:text-white break-all text-right">{issueEmail.trim()}</span></div>
+                                                <div className="flex justify-between gap-3"><span className="text-gray-500 dark:text-gray-400">Template</span><span className="font-medium text-gray-900 dark:text-white text-right">{selectedTemplate?.name}</span></div>
+                                                <div className="flex justify-between gap-3"><span className="text-gray-500 dark:text-gray-400">Membership levels</span><span className="font-medium text-gray-900 dark:text-white text-right">{selectedLevels.length ? selectedLevels.join(', ') : 'All levels'}</span></div>
+                                            </div>
+                                        </div>
+                                        <p className="text-xs text-gray-500 dark:text-gray-400">
+                                            If this email already belongs to a customer, their membership level is checked before the invitation is sent. If they do not have an account yet, the same check runs when they sign up and claim the card.
+                                        </p>
+                                    </div>
+                                </div>
+                            )}
+
+                            {issueError && (
+                                <p role="alert" className="mt-3 rounded-lg border border-red-100 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-3 py-2 text-xs font-medium text-red-600 dark:text-red-400">
+                                    {issueError}
+                                </p>
+                            )}
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 px-5 py-3 border-t border-gray-100 dark:border-gray-800 shrink-0">
+                            <button
+                                type="button"
+                                disabled={issuing}
+                                onClick={() => {
+                                    if (pickerStep === 'preview') { setPickerStep('select'); return }
+                                    setPickerOpen(false)
+                                }}
+                                className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-40"
+                            >
+                                {pickerStep === 'preview' ? 'Back' : 'Cancel'}
+                            </button>
+                            {pickerStep === 'select' ? (
+                                <button
+                                    type="button"
+                                    disabled={!issueTemplateId}
+                                    onClick={() => { setIssueError(''); setPickerStep('preview') }}
+                                    className="px-4 py-2 rounded-lg bg-orange-500 hover:bg-orange-600 text-white text-xs font-semibold disabled:opacity-50"
+                                >
+                                    Preview template
+                                </button>
+                            ) : (
+                                <button
+                                    type="button"
+                                    disabled={issuing || !issueTemplateId}
+                                    onClick={() => void sendInvitation()}
+                                    className="px-4 py-2 rounded-lg bg-orange-500 hover:bg-orange-600 text-white text-xs font-semibold disabled:opacity-50"
+                                >
+                                    {issuing ? 'Sending…' : 'Send invitation'}
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
             <p className="text-xs text-gray-500 dark:text-gray-400">
                 Consumers never purchase access directly. Cards are issued through a participating business, campaign, loyalty milestone or invitation — and your plan allowance controls how many consumer VCards you can distribute.
             </p>
         </div>
     )
+}
+
+function templatePreviewSections(template: Template): unknown[] {
+    const content = template.content as { sections?: unknown[] } | null | undefined
+    return Array.isArray(content?.sections) ? content.sections : []
 }
 
 function Stat({ label, value, accent }: { label: string; value: string; accent: string }) {

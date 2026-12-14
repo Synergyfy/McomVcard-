@@ -79,6 +79,10 @@ export interface BuilderDraft {
   templateUses?: string[]
   seasons?: string[]
   sectors?: string[]
+  assignment?: {
+    audience?: 'business' | 'consumer'
+    requiredTierNames?: string[]
+  }
   activeStep: string
   sections: Array<{
     uid: string
@@ -90,6 +94,8 @@ export interface BuilderDraft {
     blocks: Array<{ id: number; type: string; values: Record<string, string>; options: string[]; formats: string[] }>
     fontSize?: number
     order?: string[]
+    locked?: boolean
+    fieldAccess?: Record<string, boolean>
   }>
   centres?: BuilderDraftCentre[]
 }

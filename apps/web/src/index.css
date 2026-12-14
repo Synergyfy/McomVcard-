@@ -24,6 +24,14 @@
     max-width: 100%;
     overflow-x: clip;
   }
+
+  /* Buttons use the browser's default arrow cursor, which makes enabled
+     controls feel inert. Show the hand cursor on interactive controls and
+     leave disabled buttons alone. */
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
 }
 
 /* Hide scrollbars on horizontal tab scrollers while keeping scroll */
@@ -34,6 +42,24 @@
   &::-webkit-scrollbar {
     display: none;
   }
+}
+
+/* Gentle face-change animation for card previews. Only the active face is
+   rendered, avoiding mirrored back-face issues with 3D backface-visibility. */
+@keyframes card-face-in {
+  from {
+    opacity: 0;
+    transform: rotateY(-12deg) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: rotateY(0deg) scale(1);
+  }
+}
+
+.animate-card-face-in {
+  animation: card-face-in 0.28s ease-out;
+  transform-origin: center;
 }
 
 /* ================================================================ */

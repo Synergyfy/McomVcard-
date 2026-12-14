@@ -14,6 +14,140 @@ import ErrorState from '../../components/common/ErrorState'
 
 type ActionTab = 'share' | 'exchange' | 'redeem'
 
+interface TabGuideContent {
+  icon: string
+  eyebrow: string
+  title: string
+  summary: string
+  steps: string[]
+  note: string
+}
+
+const TAB_GUIDES: Record<ActionTab, TabGuideContent> = {
+  share: {
+    icon: 'M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z',
+    eyebrow: 'About sharing',
+    title: 'Share your VCard and business stories',
+    summary:
+      'Share your public VCard link or a featured business story. Every share is logged and counts toward your membership progression.',
+    steps: [
+      'Copy your VCard link, or pick a business story or offer.',
+      'Send it via WhatsApp, X / LinkedIn, or your device’s share sheet.',
+      'The share is recorded in your activity and builds toward your next tier.',
+    ],
+    note: 'Only the public link is shared — wallet balances and private details stay hidden.',
+  },
+  exchange: {
+    icon: 'M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4',
+    eyebrow: 'About contact exchange',
+    title: 'Connect with another member',
+    summary:
+      'A digital handshake that swaps verified card details with another member using a short-lived code — no typing required.',
+    steps: [
+      'Pick a channel (code, QR, link or NFC) and generate an exchange code.',
+      'Share it — the code is single-use and expires after 30 minutes.',
+      'The other member accepts it; both cards link and both get exchange credit.',
+    ],
+    note: 'You cannot accept your own code, and pending codes can be cancelled.',
+  },
+  redeem: {
+    icon: 'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z',
+    eyebrow: 'About verify & redeem',
+    title: 'Verify checks a code — Redeem uses it',
+    summary:
+      'Two separate steps: Verify is a free, read-only eligibility check. Redeem is what actually consumes an eCard balance or coupon use.',
+    steps: [
+      'Enter the eCard (EC-…) or coupon code, plus the order total if there is a minimum spend.',
+      'Verify Eligibility checks the code is active, yours, in date, funded and valid for that business, product or location — nothing is used.',
+      'Confirm Redemption applies it once, updating your wallet balance or coupon usage.',
+    ],
+    note: 'Redemptions are idempotent — retries cannot consume a code twice, and verifying never changes your balance.',
+  },
+}
+
+function TabGuide({ tab }: { tab: ActionTab }) {
+  const [open, setOpen] = useState(false)
+  const guide = TAB_GUIDES[tab]
+  const panelId = `action-guide-${tab}`
+
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        aria-expanded={open}
+        aria-controls={panelId}
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+      >
+        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        How it works
+        <svg
+          className={`w-3.5 h-3.5 transition-transform ${open ? 'rotate-180' : ''}`}
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+
+      {open && (
+        <section
+          id={panelId}
+          aria-label={guide.title}
+          className="mt-3 rounded-2xl border border-accent-100 bg-accent-50/50 dark:border-accent-900/40 dark:bg-accent-950/20 p-5"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-accent-600 text-white flex items-center justify-center shrink-0">
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d={guide.icon} />
+                </svg>
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-bold uppercase tracking-wider text-accent-700 dark:text-accent-300">{guide.eyebrow}</p>
+                <h2 className="text-sm font-bold text-gray-900 dark:text-white mt-0.5">{guide.title}</h2>
+                <p className="text-xs text-gray-600 dark:text-gray-300 mt-1 leading-relaxed">{guide.summary}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              aria-label="Close explanation"
+              className="p-1.5 -m-1 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-white/60 dark:hover:bg-gray-800 transition-colors shrink-0"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+
+          <div className="mt-4">
+            <p className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-2">How it works</p>
+            <ol className="space-y-2 list-none">
+              {guide.steps.map((step, index) => (
+                <li key={index} className="flex items-start gap-2.5">
+                  <span className="mt-0.5 w-5 h-5 shrink-0 rounded-full bg-accent-100 dark:bg-accent-500/20 text-accent-700 dark:text-accent-300 text-[10px] font-extrabold flex items-center justify-center">
+                    {index + 1}
+                  </span>
+                  <span className="text-xs text-gray-700 dark:text-gray-300 leading-relaxed">{step}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+
+          <p className="mt-3 pt-3 border-t border-accent-100 dark:border-accent-900/40 text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
+            <span className="font-semibold text-gray-700 dark:text-gray-200">Good to know: </span>
+            {guide.note}
+          </p>
+        </section>
+      )}
+    </div>
+  )
+}
+
 export default function ConsumerActionsPage() {
   const [tab, setTab] = useState<ActionTab>('share')
   const [profile, setProfile] = useState<ConsumerProfile | null>(null)
@@ -230,6 +364,7 @@ export default function ConsumerActionsPage() {
             key={item.id}
             type="button"
             onClick={() => setTab(item.id)}
+            aria-pressed={tab === item.id}
             className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors ${
               tab === item.id
                 ? 'bg-accent-600 text-white'
@@ -240,6 +375,8 @@ export default function ConsumerActionsPage() {
           </button>
         ))}
       </div>
+
+      <TabGuide key={tab} tab={tab} />
 
       {tab === 'share' && (
         <div className="space-y-4">

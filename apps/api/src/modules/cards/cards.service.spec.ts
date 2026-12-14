@@ -1103,6 +1103,131 @@ describe('CardsService', () => {
       expect((res.data as any).membership_level).toBe('Bronze')
     })
 
+    it('resolves personalisation tokens in a business card returned to its owner', async () => {
+      cardsRepo.findOne!.mockResolvedValue(
+        makeCard({
+          id: 'card-1',
+          ownerId: 'u1',
+          status: 'active',
+          type: CardType.BUSINESS_CARD,
+          name: 'Gold Business Card',
+          owner: {
+            id: 'u1',
+            firstName: 'Grace',
+            lastName: 'Hopper',
+            email: 'grace@example.com',
+            jobTitle: 'Founder',
+            companyName: 'Compiler Co',
+            mcomMembershipTier: 'Gold',
+          } as any,
+          business: {
+            id: 'biz-1',
+            name: 'Compiler Co',
+            slug: 'compiler-co',
+            email: 'hello@compiler.example',
+            phone: '+15550100',
+            website: 'https://compiler.example',
+            category: { name: 'Technology' },
+            locations: [{ address: '1 Debug Lane', city: 'London', country: 'UK' }],
+          } as any,
+          customization: makeCustomization({ logo: 'https://cdn.example.com/logo.png' }),
+          sections: [
+            {
+              id: 's1', cardId: 'card-1', schemaId: 'branding', face: 'front', name: 'Branding', locked: false, enabled: true, sortOrder: 0,
+              content: { values: { logo: '{logo}', brandName: '{businessName}', tagline: '{designation}' }, items: {}, blocks: [] },
+            } as any,
+            {
+              id: 's2', cardId: 'card-1', schemaId: 'memberPhoto', face: 'front', name: 'Member Identity', locked: false, enabled: true, sortOrder: 1,
+              content: { values: { photo: '{profilePhoto}', memberName: '{firstName} {lastName}', membershipLabel: '{membership}' }, items: {}, blocks: [] },
+            } as any,
+          ],
+        }),
+      )
+
+      const res = await service.findResolvedOne('card-1', { id: 'u1' })
+      const data = res.data as any
+
+      expect(data.sections[0].content.values).toEqual({
+        logo: 'https://cdn.example.com/logo.png',
+        brandName: 'Compiler Co',
+        tagline: 'Founder',
+      })
+      expect(data.sections[1].content.values).toEqual({
+        photo: 'https://cdn.example.com/logo.png',
+        memberName: 'Grace Hopper',
+        membershipLabel: 'Gold',
+      })
+    })
+
+    it('resolves personalisation tokens in a consumer card on the public link', async () => {
+      cardsRepo.findOne!.mockResolvedValue(
+        makeCard({
+          id: 'card-1',
+          ownerId: 'u1',
+          status: 'active',
+          type: CardType.CONSUMER_STORE_CARD,
+          slug: 'ada-card',
+          name: 'Gold Member Card',
+          owner: {
+            id: 'u1',
+            firstName: 'Ada',
+            lastName: 'Lovelace',
+            email: 'ada@example.com',
+            phone: '+15550111',
+            mcomMembershipTier: 'Gold',
+          } as any,
+          business: {
+            id: 'biz-1',
+            name: 'Analytical Engines',
+            slug: 'analytical-engines',
+            email: 'hello@engines.example',
+            phone: '+15550222',
+            website: 'engines.example',
+            category: { name: 'Technology' },
+            locations: [{ address: '12 St James Square', city: 'London', country: 'UK' }],
+          } as any,
+          profile: makeProfile({
+            displayName: 'Ada Lovelace',
+            avatar: 'https://cdn.example.com/ada.png',
+          }) as any,
+          customization: makeCustomization({ logo: 'https://cdn.example.com/engines-logo.png' }),
+          sections: [
+            {
+              id: 's1', cardId: 'card-1', schemaId: 'branding', face: 'front', name: 'Branding', locked: false, enabled: true, sortOrder: 0,
+              content: { values: { logo: '{businessLogo}', brandName: '{business_name}', tagline: '{sector}' }, items: {}, blocks: [] },
+            } as any,
+            {
+              id: 's2', cardId: 'card-1', schemaId: 'memberPhoto', face: 'front', name: 'Member Identity', locked: false, enabled: true, sortOrder: 1,
+              content: { values: { photo: '{photo}', memberName: '{fullName}', membershipLabel: '{membershipLevel}' }, items: {}, blocks: [] },
+            } as any,
+            {
+              id: 's3', cardId: 'card-1', schemaId: 'contactInfo', face: 'back', name: 'Contact Info', locked: false, enabled: true, sortOrder: 2,
+              content: { values: {}, items: { rows: [{ type: 'Email', label: 'Email', value: '{email}' }, { type: 'Phone', label: 'Phone', value: '{phone}' }] }, blocks: [] },
+            } as any,
+          ],
+        }),
+      )
+
+      const res = await service.findResolvedBySlug('ada-card')
+      const data = res.data as any
+      const bySchema = Object.fromEntries(data.sections.map((section: any) => [section.schema_id, section.content]))
+
+      expect(bySchema.branding.values).toEqual({
+        logo: 'https://cdn.example.com/engines-logo.png',
+        brandName: 'Analytical Engines',
+        tagline: 'Technology',
+      })
+      expect(bySchema.memberPhoto.values).toEqual({
+        photo: 'https://cdn.example.com/ada.png',
+        memberName: 'Ada Lovelace',
+        membershipLabel: 'Gold',
+      })
+      expect(bySchema.contactInfo.items.rows).toEqual([
+        { type: 'Email', label: 'Email', value: 'ada@example.com' },
+        { type: 'Phone', label: 'Phone', value: '+15550111' },
+      ])
+    })
+
     it('verifies passcode on unlockPublicCard and rejects wrong passcode', async () => {
       const hash = await bcrypt.hash('123456', 4)
       cardsRepo.findOne!.mockResolvedValue(

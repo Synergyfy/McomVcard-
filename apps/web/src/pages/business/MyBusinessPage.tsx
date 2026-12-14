@@ -42,6 +42,13 @@ function timeAgo(dateStr: string | null | undefined): string {
     return `${days}d ago`
 }
 
+function formatDate(value: string | null): string | null {
+    if (!value) return null
+    const date = new Date(value)
+    if (Number.isNaN(date.getTime())) return null
+    return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
 export default function BusinessHomePage() {
     const { user } = useAuth()
     const { can, capabilities } = useCapabilities()
@@ -59,6 +66,7 @@ export default function BusinessHomePage() {
     const [cards, setCards] = useState<VCard[]>([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
+    const [planOpen, setPlanOpen] = useState(false)
 
     useEffect(() => {
         async function fetchDashboard() {
@@ -113,6 +121,7 @@ export default function BusinessHomePage() {
         if (!started || !expires || expires <= started) return 0
         return Math.min(100, Math.max(0, Math.round(((Date.now() - started) / (expires - started)) * 100)))
     })()
+    const membershipExpired = Boolean(planExpiresAt && new Date(planExpiresAt).getTime() < Date.now())
     const membershipDaysLeft = planExpiresAt
         ? Math.max(0, Math.ceil((new Date(planExpiresAt).getTime() - Date.now()) / 86400000))
         : null
@@ -124,13 +133,18 @@ export default function BusinessHomePage() {
         ? Math.max(0, Math.ceil((new Date(season.ends_at).getTime() - Date.now()) / 86400000))
         : null
 
+    // Surface the details automatically when a renewal is close.
+    useEffect(() => {
+        if (!loading && membershipDaysLeft !== null && (membershipExpired || membershipDaysLeft <= 14)) {
+            setPlanOpen(true)
+        }
+    }, [loading, membershipDaysLeft, membershipExpired])
+
     const businessName = business?.name ?? 'Your Business'
     const categoryName = business?.category?.name ?? 'Business'
-    const locationStr = business?.locations?.length
-        ? [business.locations[0].city, business.locations[0].country].filter(Boolean).join(', ')
-        : ''
 
     const membershipName = activeMembership?.tier?.name ?? capabilities?.planName ?? 'No membership level'
+    const planExpiryLabel = formatDate(planExpiresAt)
     const walletBalance = wallet?.balance ?? 0
     const walletCurrency = wallet?.currency ?? 'GBP'
     const symbol = walletCurrency === 'GBP' ? '\u00A3' : walletCurrency === 'USD' ? '$' : walletCurrency + ' '
@@ -142,13 +156,36 @@ export default function BusinessHomePage() {
         { label: 'My Wallet', subtitle: wallet ? `${wallet.currency} balance` : 'Wallet not connected', value: wallet ? `${symbol}${walletBalance.toFixed(2)}` : '--', icon: walletIcon, gradient: 'from-emerald-500 to-teal-600', to: '/b/wallet', capability: 'wallet' },
     ]
 
+    const quickLinks = [
+        ...(can('customQrCodes') ? [{ to: '/b/qr', label: 'Dynamic QR Manager' }] : []),
+        { to: '/b/ecards', label: 'Issue eCards' },
+        { to: '/b/distribution', label: 'Consumer Distribution' },
+        { to: '/b/catalog', label: 'Catalog & Shareable Content' },
+    ]
+
+    const visibleNotifications = notifications.slice(0, 5)
+    const visibleActivity = activity.slice(0, 5)
 
     if (loading) {
         return (
-            <div className="flex items-center justify-center min-h-[400px]">
-                <div className="text-center">
-                    <div className="w-8 h-8 border-4 border-orange-500 border-t-transparent rounded-full animate-spin mx-auto" />
-                    <p className="text-sm text-gray-500 dark:text-gray-400 mt-3">Loading your dashboard...</p>
+            <div className="space-y-5 animate-pulse sm:space-y-6" aria-busy="true" aria-label="Loading dashboard">
+                <div>
+                    <div className="h-7 w-44 rounded-lg bg-gray-200 dark:bg-gray-800" />
+                    <div className="mt-2.5 h-4 w-56 rounded bg-gray-100 dark:bg-gray-800/70" />
+                </div>
+                <div className="h-[68px] rounded-2xl border border-gray-100 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
+                    <div className="flex items-center gap-3 p-4">
+                        <div className="h-10 w-10 rounded-xl bg-gray-200 dark:bg-gray-700" />
+                        <div className="flex-1 space-y-2">
+                            <div className="h-3.5 w-32 rounded bg-gray-200 dark:bg-gray-700" />
+                            <div className="h-3 w-24 rounded bg-gray-100 dark:bg-gray-700/60" />
+                        </div>
+                    </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+                    {[0, 1, 2, 3].map((i) => (
+                        <div key={i} className="h-32 rounded-2xl border border-gray-100 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800" />
+                    ))}
                 </div>
             </div>
         )
@@ -156,166 +193,213 @@ export default function BusinessHomePage() {
 
     if (error) {
         return (
-            <div className="flex items-center justify-center min-h-[400px]">
+            <div className="flex min-h-[400px] items-center justify-center">
                 <div className="text-center">
-                    <p className="text-sm text-red-500">{error}</p>
-                    <button onClick={() => window.location.reload()} className="mt-3 text-sm text-orange-600 underline">Retry</button>
+                    <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+                    <button onClick={() => window.location.reload()} className="mt-3 min-h-[44px] text-sm font-semibold text-orange-700 underline dark:text-orange-400">
+                        Retry
+                    </button>
                 </div>
             </div>
         )
     }
 
     return (
-        <div className="space-y-6 animate-fadeIn">
+        <div className="space-y-5 animate-fadeIn sm:space-y-6">
             <Helmet><title>Home - Business Dashboard - MCOMVCard</title></Helmet>
 
-            <section>
-                <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{greeting()}</h1>
-                <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Here's your business at a glance.</p>
+            <section className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                    <h1 className="text-xl font-bold tracking-tight text-gray-900 dark:text-white sm:text-2xl">{greeting()}</h1>
+                    <p className="mt-1 truncate text-sm text-gray-500 dark:text-gray-400">
+                        {business ? `${businessName} · ${categoryName}` : "Here's your business at a glance."}
+                    </p>
+                </div>
+                <button
+                    type="button"
+                    onClick={() => setPlanOpen((open) => !open)}
+                    aria-expanded={planOpen}
+                    aria-controls="plan-details"
+                    className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-700 shadow-sm transition-colors hover:border-orange-300 hover:text-orange-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-orange-500/50 dark:hover:text-orange-300"
+                >
+                    <svg className="h-4 w-4 text-orange-600 dark:text-orange-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={bookIcon} />
+                    </svg>
+                    Plan &amp; season
+                    <svg className={`h-3.5 w-3.5 transition-transform duration-200 ${planOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                    </svg>
+                </button>
             </section>
 
+            {planOpen && (
+                <section id="plan-details" className="animate-slideDown rounded-2xl border border-gray-100 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-50 px-2.5 py-1 text-xs font-semibold text-orange-800 dark:bg-orange-500/10 dark:text-orange-300">
+                            <span className="h-1.5 w-1.5 rounded-full bg-orange-500" />
+                            {membershipName}
+                        </span>
+                        <span className="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-700 dark:bg-gray-700/60 dark:text-gray-200">
+                            {seasonName}
+                        </span>
+                    </div>
+
+                    <dl className="mt-3 grid grid-cols-2 gap-2 sm:gap-3">
+                        <div className="rounded-xl bg-gray-50 px-3 py-2.5 dark:bg-gray-900/40">
+                            <dt className="text-xs font-medium text-gray-500 dark:text-gray-400">Season ends in</dt>
+                            <dd className="mt-0.5 text-base font-bold tabular-nums text-gray-900 dark:text-white">
+                                {seasonDaysLeft === null ? '—' : `${seasonDaysLeft} days`}
+                            </dd>
+                        </div>
+                        <div className="rounded-xl bg-gray-50 px-3 py-2.5 dark:bg-gray-900/40">
+                            <dt className="text-xs font-medium text-gray-500 dark:text-gray-400">Plan expires</dt>
+                            <dd className="mt-0.5 text-base font-bold tabular-nums text-gray-900 dark:text-white">
+                                {membershipExpired ? 'Expired' : membershipDaysLeft === null ? 'N/A' : `${membershipDaysLeft} days`}
+                            </dd>
+                            {planExpiryLabel && (
+                                <dd className="text-[11px] text-gray-500 dark:text-gray-400">{planExpiryLabel}</dd>
+                            )}
+                        </div>
+                    </dl>
+
+                    <div className="mt-3">
+                        <div className="h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700">
+                            <div
+                                className="h-full rounded-full bg-gradient-to-r from-orange-500 to-amber-400 transition-all duration-700"
+                                style={{ width: `${membershipPct}%` }}
+                            />
+                        </div>
+                        <div className="mt-1.5 flex items-center justify-between gap-3 text-xs">
+                            <span className="tabular-nums text-gray-500 dark:text-gray-400">
+                                {membershipExpired
+                                    ? 'Plan has expired'
+                                    : membershipDaysLeft === null || membershipTotalDays === null
+                                        ? 'Plan dates unavailable'
+                                        : `${membershipDaysLeft} of ${membershipTotalDays} days left`}
+                            </span>
+                            <Link to="/b/membership" className="shrink-0 font-semibold text-orange-700 hover:underline dark:text-orange-400">
+                                View membership
+                            </Link>
+                        </div>
+                    </div>
+                </section>
+            )}
+
             {!business && (
-                <section className="rounded-2xl border border-orange-200 bg-orange-50 p-5 dark:border-orange-500/30 dark:bg-orange-500/10">
+                <section className="rounded-2xl border border-orange-200 bg-orange-50 p-4 dark:border-orange-500/30 dark:bg-orange-500/10 sm:p-5">
                     <h2 className="text-base font-bold text-gray-900 dark:text-white">Set up your business profile</h2>
-                    <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
+                    <p className="mt-1 text-sm leading-relaxed text-gray-600 dark:text-gray-300">
                         Add your business name, contact details and location. Your VCard and business card use this information.
                     </p>
                     <Link
                         to="/b/settings"
-                        className="mt-4 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-orange-500 px-4 py-2.5 text-sm font-bold text-white hover:bg-orange-600"
+                        className="mt-3 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-orange-700"
                     >
                         Set up business profile
                     </Link>
                 </section>
             )}
 
-            <section className="bg-gradient-to-br from-orange-500 to-orange-600 rounded-2xl p-5 text-white shadow-lg shadow-orange-200 dark:shadow-none">
-                <div className="flex items-center gap-4">
-                    <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur flex items-center justify-center text-2xl font-bold shrink-0">
-                        {businessName.charAt(0)}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                        <p className="text-lg font-bold truncate">{businessName}</p>
-                        <p className="text-xs text-white/80">{categoryName}{locationStr ? ` . ${locationStr}` : ''}</p>
-                        <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 text-xs font-semibold">
-                                <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-                                {membershipName}
-                            </span>
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 text-xs font-semibold">
-                                {seasonName}
-                            </span>
-                        </div>
-                    </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 mt-4 pt-3 border-t border-white/20">
-                    <div>
-                        <p className="text-xs text-white/70">Season ends in</p>
-                        <p className="text-lg font-bold">{seasonDaysLeft === null ? '—' : `${seasonDaysLeft} days`}</p>
-                    </div>
-                    <div>
-                        <p className="text-xs text-white/70">Plan expires</p>
-                        <p className="text-lg font-bold">{membershipDaysLeft === null ? 'N/A' : `${membershipDaysLeft} days`}</p>
-                        {planExpiresAt && (
-                            <p className="text-xs text-white/70">{new Date(planExpiresAt).toLocaleDateString()}</p>
-                        )}
-                    </div>
-                </div>
-                <div className="mt-3">
-                    <div className="h-1.5 rounded-full bg-white/20 overflow-hidden">
-                        <div className="h-full rounded-full bg-white transition-all duration-700" style={{ width: `${membershipPct}%` }} />
-                    </div>
-                    <div className="flex items-center justify-between mt-1.5 text-xs text-white/80">
-                        <span>{membershipDaysLeft === null || membershipTotalDays === null ? 'Plan dates unavailable' : `${membershipDaysLeft} of ${membershipTotalDays} days left`}</span>
-                        <Link to="/b/vcards" className="underline font-semibold">View membership</Link>
-                    </div>
-                </div>
-            </section>
-
             <section>
-                <SectionTitle>Your Business</SectionTitle>
-                <div className="grid grid-cols-2 gap-3">
+                <SectionTitle className="mb-3">Your Business</SectionTitle>
+                <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
                     {mainCards.filter((c) => !c.capability || can(c.capability)).map((c) => (
-                        <Link key={c.label} to={c.to} className="group bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-4 hover:shadow-md transition-all">
-                            <div className="flex items-center justify-between mb-2">
-                                <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${c.gradient} flex items-center justify-center text-white shadow-sm group-hover:scale-105 transition-transform`}>
-                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={c.icon} /></svg>
+                        <Link
+                            key={c.label}
+                            to={c.to}
+                            className="group flex flex-col rounded-2xl border border-gray-100 bg-white p-3.5 shadow-sm transition-all hover:border-orange-200 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-orange-500/40 sm:p-4"
+                        >
+                            <div className="mb-2.5 flex items-start justify-between gap-2">
+                                <div className={`flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br ${c.gradient} text-white shadow-sm transition-transform group-hover:scale-105 sm:h-10 sm:w-10`}>
+                                    <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={c.icon} /></svg>
                                 </div>
-                                <svg className="w-4 h-4 text-gray-300 dark:text-gray-600 group-hover:text-orange-500 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+                                <svg className="mt-1 h-4 w-4 shrink-0 text-gray-300 transition-all group-hover:translate-x-0.5 group-hover:text-orange-500 dark:text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                             </div>
-                            <p className="text-lg font-bold text-gray-900 dark:text-white leading-tight">{c.value}</p>
-                            <p className="text-sm font-semibold text-gray-900 dark:text-white mt-0.5">{c.label}</p>
-                            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{c.subtitle}</p>
+                            <p className="text-xs font-medium text-gray-500 dark:text-gray-400">{c.label}</p>
+                            <p className="mt-0.5 truncate text-lg font-bold tabular-nums leading-tight text-gray-900 dark:text-white">{c.value}</p>
+                            <p className="mt-1 line-clamp-2 text-xs leading-snug text-gray-500 dark:text-gray-400">{c.subtitle}</p>
                         </Link>
                     ))}
                 </div>
                 <div className="mt-3 flex flex-wrap gap-2">
-                    {can('customQrCodes') && (
-                        <Link to="/b/qr" className="px-3 py-1.5 rounded-xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-200 hover:border-orange-300">
-                            Dynamic QR Manager
+                    {quickLinks.map((link) => (
+                        <Link
+                            key={link.to}
+                            to={link.to}
+                            className="inline-flex min-h-[36px] items-center rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 transition-colors hover:border-orange-300 hover:text-orange-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-orange-500/50 dark:hover:text-orange-300"
+                        >
+                            {link.label}
                         </Link>
-                    )}
-                    <Link to="/b/ecards" className="px-3 py-1.5 rounded-xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-200 hover:border-orange-300">
-                        Issue eCards
-                    </Link>
-                    <Link to="/b/distribution" className="px-3 py-1.5 rounded-xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-200 hover:border-orange-300">
-                        Consumer Distribution
-                    </Link>
-                    <Link to="/b/catalog" className="px-3 py-1.5 rounded-xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-200 hover:border-orange-300">
-                        Catalog &amp; Shareable Content
-                    </Link>
-                </div>
-            </section>
-
-            <section>
-                <SectionTitle>For You</SectionTitle>
-                <div className="space-y-3">
-                    {notifications.length === 0 && (
-                        <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-4"><p className="text-sm text-gray-500 dark:text-gray-400">No notifications yet.</p></div>
-                    )}
-                    {notifications.slice(0, 10).map((n) => (
-                        <div key={n.id} className="flex items-start gap-3 p-4 rounded-2xl border shadow-sm bg-blue-50/80 dark:bg-blue-900/10 border-blue-100 dark:border-blue-900/40">
-                            <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400">
-                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                            </div>
-                            <div className="min-w-0 flex-1">
-                                <p className="text-sm font-semibold text-gray-900 dark:text-white">{n.title}</p>
-                                {n.message && <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{n.message}</p>}
-                            </div>
-                            <span className="text-xs text-gray-400 shrink-0">{timeAgo(n.created_at ?? n.createdAt)}</span>
-                        </div>
                     ))}
                 </div>
             </section>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 gap-5 sm:gap-6 xl:grid-cols-2">
                 <section>
-                    <div className="flex items-center justify-between mb-3">
-                        <SectionTitle>Recent Activity</SectionTitle>
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                        <SectionTitle>For You</SectionTitle>
+                        {notifications.length > visibleNotifications.length && can('notifications') && (
+                            <Link to="/b/notifications" className="shrink-0 text-xs font-semibold text-orange-700 hover:underline dark:text-orange-400">
+                                View all
+                            </Link>
+                        )}
                     </div>
-                    <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm divide-y divide-gray-100 dark:divide-gray-800">
-                        {activity.length === 0 && <div className="p-4 text-center"><p className="text-sm text-gray-500 dark:text-gray-400">No recent activity yet.</p></div>}
-                        {activity.slice(0, 5).map(a => (
-                            <div key={a.id} className="flex items-start gap-3 p-3.5">
-                                <div className="w-9 h-9 rounded-lg bg-gray-100 dark:bg-gray-800 flex items-center justify-center shrink-0"><ActivityIcon type={a.type} /></div>
-                                <div className="min-w-0 flex-1">
-                                    <p className="text-sm font-medium text-gray-900 dark:text-white">{a.title}</p>
-                                    <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{a.description}</p>
-                                </div>
-                                <span className="text-xs text-gray-400 shrink-0">{timeAgo(a.created_at ?? a.createdAt)}</span>
+                    {notifications.length === 0 ? (
+                        <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+                            <p className="text-sm text-gray-500 dark:text-gray-400">No notifications yet.</p>
+                        </div>
+                    ) : (
+                        <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
+                            <div className="divide-y divide-gray-100 dark:divide-gray-700">
+                                {visibleNotifications.map((n) => (
+                                    <div key={n.id} className="flex items-start gap-3 p-3.5 sm:p-4">
+                                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400">
+                                            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                                        </div>
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex items-start justify-between gap-3">
+                                                <p className="text-sm font-semibold leading-snug text-gray-900 dark:text-white">{n.title}</p>
+                                                <span className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-gray-400 dark:text-gray-500">{timeAgo(n.created_at ?? n.createdAt)}</span>
+                                            </div>
+                                            {n.message && <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-gray-500 dark:text-gray-400">{n.message}</p>}
+                                        </div>
+                                    </div>
+                                ))}
                             </div>
-                        ))}
-                    </div>
+                        </div>
+                    )}
                 </section>
 
+                <section>
+                    <SectionTitle className="mb-3">Recent Activity</SectionTitle>
+                    <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
+                        {activity.length === 0 ? (
+                            <p className="p-4 text-sm text-gray-500 dark:text-gray-400">No recent activity yet.</p>
+                        ) : (
+                            <div className="divide-y divide-gray-100 dark:divide-gray-700">
+                                {visibleActivity.map((a) => (
+                                    <div key={a.id} className="flex items-start gap-3 p-3.5 sm:p-4">
+                                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gray-50 dark:bg-gray-900/60">
+                                            <ActivityIcon type={a.type} />
+                                        </div>
+                                        <div className="min-w-0 flex-1">
+                                            <p className="text-sm font-medium leading-snug text-gray-900 dark:text-white">{a.title}</p>
+                                            <p className="mt-0.5 truncate text-xs text-gray-500 dark:text-gray-400">{a.description}</p>
+                                        </div>
+                                        <span className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-gray-400 dark:text-gray-500">{timeAgo(a.created_at ?? a.createdAt)}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </section>
             </div>
         </div>
     )
 }
 
-function SectionTitle({ children }: { children: ReactNode }) {
-    return <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-3">{children}</h2>
+function SectionTitle({ children, className = '' }: { children: ReactNode; className?: string }) {
+    return <h2 className={`text-base font-bold tracking-tight text-gray-900 dark:text-white sm:text-lg ${className}`}>{children}</h2>
 }
 
 function ActivityIcon({ type }: { type: string }) {
@@ -329,7 +413,7 @@ function ActivityIcon({ type }: { type: string }) {
         system: 'M13 10V3L4 14h7v7l9-11h-7z',
     }
     return (
-        <svg className="w-4 h-4 text-gray-500 dark:text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg className="h-4 w-4 text-gray-500 dark:text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={icons[type] || icons.system} />
         </svg>
     )

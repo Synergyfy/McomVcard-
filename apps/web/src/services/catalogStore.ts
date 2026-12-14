@@ -1,4 +1,5 @@
 import api from './api'
+import type { AxiosInstance } from 'axios'
 
 /* ------------------------------------------------------------------ */
 /*  Sectors & Seasons — admin-managed catalogues that card and vcard   */
@@ -39,9 +40,9 @@ function uid(prefix: string): string {
 /*  Sectors                                                            */
 /* ------------------------------------------------------------------ */
 
-export async function fetchSectors(): Promise<Sector[]> {
+export async function fetchSectors(client: AxiosInstance = api): Promise<Sector[]> {
   try {
-    const res = await api.get<any[]>('/business-categories')
+    const res = await client.get<any[]>('/business-categories')
     const rows = Array.isArray(res.data) ? res.data : []
     sectorsMemory = rows.map((c) => ({
       id: c.id,

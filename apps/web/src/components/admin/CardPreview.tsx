@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import toast from 'react-hot-toast'
 import type { CardFaces, CardSectionLayout, CardSectionState, CustomBlock, FriendsFamilyConfig } from '../../services/cardTemplateStore'
+import { fillPersonalizationDeep } from '../../services/personalization'
 import QrCodeSvg from './QrCodeSvg'
 import { SeasonCountdown } from './SeasonCountdown'
 
@@ -211,24 +212,24 @@ function CardFaceContent({ face, sections, useLayout, ff }: { face: Face; sectio
 /* ------------------------------------------------------------------ */
 
 const DEFAULT_LAYOUTS: Record<string, CardSectionLayout> = {
-  branding: { x: 4, y: 6, w: 55, h: 16 },
-  tierBadge: { x: 58, y: 6, w: 38, h: 9 },
-  memberPhoto: { x: 4, y: 44, w: 55, h: 18 },
-  cardDetails: { x: 4, y: 64, w: 92, h: 14 },
-  ffIndicator: { x: 4, y: 74, w: 34, h: 8 },
-  qr: { x: 72, y: 42, w: 24, h: 22 },
-  security: { x: 4, y: 81, w: 32, h: 9 },
-  rewardsProgress: { x: 68, y: 81, w: 28, h: 9 },
-  countdown: { x: 4, y: 88, w: 92, h: 10 },
-  magneticStripe: { x: 0, y: 3, w: 100, h: 8 },
-  signature: { x: 6, y: 14, w: 60, h: 16 },
-  terms: { x: 6, y: 86, w: 88, h: 8 },
-  contactInfo: { x: 6, y: 32, w: 60, h: 26 },
+  branding: { x: 5, y: 7, w: 62, h: 19 },
+  tierBadge: { x: 68, y: 7, w: 27, h: 10 },
+  memberPhoto: { x: 5, y: 40, w: 64, h: 24 },
+  cardDetails: { x: 5, y: 67, w: 63, h: 14 },
+  ffIndicator: { x: 5, y: 84, w: 36, h: 9 },
+  qr: { x: 72, y: 37, w: 23, h: 34 },
+  security: { x: 5, y: 84, w: 36, h: 10 },
+  rewardsProgress: { x: 68, y: 83, w: 27, h: 11 },
+  countdown: { x: 5, y: 90, w: 90, h: 9 },
+  magneticStripe: { x: 0, y: 3, w: 100, h: 9 },
+  signature: { x: 6, y: 12, w: 64, h: 17 },
+  terms: { x: 6, y: 83, w: 88, h: 11 },
+  contactInfo: { x: 6, y: 28, w: 64, h: 30 },
   footerBranding: { x: 0, y: 94, w: 100, h: 6 },
-  share: { x: 6, y: 60, w: 44, h: 12 },
-  exchange: { x: 52, y: 60, w: 42, h: 12 },
-  redeem: { x: 6, y: 73, w: 44, h: 12 },
-  buildGroup: { x: 52, y: 73, w: 42, h: 12 },
+  share: { x: 6, y: 58, w: 43, h: 12 },
+  exchange: { x: 51, y: 58, w: 43, h: 12 },
+  redeem: { x: 6, y: 71, w: 43, h: 11.5 },
+  buildGroup: { x: 51, y: 71, w: 43, h: 11.5 },
 }
 
 function defaultLayout(schemaId: string): CardSectionLayout | undefined {
@@ -271,28 +272,34 @@ function FfIndicatorContent({ section }: { section: CardSectionState }) {
   if (style === 'None' || style === 'Hidden Until Allocated') return null
   if (style === 'Numeric Badge') {
     return (
-      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-white/15 border border-white/20 text-white font-bold whitespace-nowrap" style={{ fontSize: 7 }}>
-        <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+      <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white/15 border border-white/25 text-white font-bold whitespace-nowrap" style={{ fontSize: 9 }}>
+        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
         {count}
       </span>
     )
   }
   if (style === 'Progress Indicator') {
     return (
-      <div className="flex items-center gap-1 min-w-0">
-        <div className="w-8 h-1.5 rounded-full bg-white/20 overflow-hidden shrink-0">
+      <div className="flex items-center gap-1.5 min-w-0">
+        <div className="w-12 h-2.5 rounded-full bg-white/20 overflow-hidden shrink-0">
           <div className="h-full bg-amber-300 rounded-full" style={{ width: '60%' }} />
         </div>
-        <span className="text-white/80 font-semibold whitespace-nowrap" style={{ fontSize: 6 }}>{count}</span>
+        <span className="text-white/85 font-semibold whitespace-nowrap" style={{ fontSize: 8.5 }}>{count}</span>
       </div>
     )
   }
   return (
-    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-white/15 border border-white/20 text-white font-bold whitespace-nowrap" style={{ fontSize: 7 }}>
-      <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 8h16M4 12h16M4 16h10M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white/15 border border-white/25 text-white font-bold whitespace-nowrap" style={{ fontSize: 9 }}>
+      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 8h16M4 12h16M4 16h10M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
       {count}
     </span>
   )
+}
+
+function initialsOf(name?: string): string {
+  const parts = (name ?? '').trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return 'M'
+  return parts.slice(0, 2).map(part => part.charAt(0).toUpperCase()).join('')
 }
 
 function LayoutSectionContent({ section }: { section: CardSectionState }) {
@@ -302,39 +309,45 @@ function LayoutSectionContent({ section }: { section: CardSectionState }) {
   switch (section.schemaId) {
     case 'branding':
       return (
-        <div className="absolute inset-0 p-1 flex items-center gap-1.5 min-w-0">
-          {v.logo && <img src={v.logo} alt="" className="w-5 h-5 rounded-full object-cover border border-white/40 shrink-0" onError={hideImg} />}
-          <div className="min-w-0">
-            <p className="font-bold truncate leading-tight" style={{ fontSize: ts(10) }}>{v.brandName || 'BRAND NAME'}</p>
-            {v.tagline && <p className="text-white/70 truncate" style={{ fontSize: ts(6) }}>{v.tagline}</p>}
+        <div className="absolute inset-0 px-1 py-0.5 flex items-center gap-2 min-w-0">
+          <div className="relative h-[76%] aspect-square max-w-[36%] rounded-2xl shrink-0 overflow-hidden border border-white/35 bg-white/15 flex items-center justify-center">
+            <span className="font-extrabold text-white/90 leading-none" style={{ fontSize: ts(17) }}>{(v.brandName || 'M').trim().charAt(0).toUpperCase()}</span>
+            {v.logo && <img src={v.logo} alt="" className="absolute inset-0 w-full h-full object-cover" onError={hideImg} />}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="font-bold truncate leading-tight" style={{ fontSize: ts(16) }}>{v.brandName || 'BRAND NAME'}</p>
+            {v.tagline && <p className="text-white/75 truncate mt-0.5" style={{ fontSize: ts(9.5) }}>{v.tagline}</p>}
           </div>
         </div>
       )
     case 'tierBadge':
       return (
-        <div className="absolute inset-0 p-0.5 flex items-center justify-center">
-          <span className="px-1.5 py-0.5 rounded-full bg-white/15 border border-white/30 font-bold whitespace-nowrap" style={{ fontSize: ts(7) }}>
+        <div className="absolute inset-0 flex items-center justify-end">
+          <span className="px-2.5 py-1 rounded-full bg-white/15 border border-white/30 font-bold whitespace-nowrap" style={{ fontSize: ts(9.5) }}>
             {v.showIcon === 'true' && <span className="mr-0.5">★</span>}{v.level || v.tier || 'MEMBER'}
           </span>
         </div>
       )
     case 'memberPhoto':
       return (
-        <div className="absolute inset-0 p-1 flex items-center gap-1.5 min-w-0">
-          {v.photo && <img src={v.photo} alt="" className="w-6 h-6 rounded-full object-cover border-2 border-white/50 shrink-0" onError={hideImg} />}
-          <div className="min-w-0">
-            <p className="font-bold truncate" style={{ fontSize: ts(10) }}>{v.memberName || 'Member Name'}</p>
-            <p className="text-white/70 truncate" style={{ fontSize: ts(6) }}>{v.membershipLabel || 'Member'}</p>
+        <div className="absolute inset-0 px-1 py-0.5 flex items-center gap-2.5 min-w-0">
+          <div className="relative h-[76%] aspect-square rounded-full shrink-0 overflow-hidden border-2 border-white/60 bg-white/15 flex items-center justify-center">
+            <span className="font-extrabold text-white/90 leading-none" style={{ fontSize: ts(13) }}>{initialsOf(v.memberName)}</span>
+            {v.photo && <img src={v.photo} alt="" className="absolute inset-0 w-full h-full object-cover" onError={hideImg} />}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="font-bold truncate leading-tight" style={{ fontSize: ts(15.5) }}>{v.memberName || 'Member Name'}</p>
+            <p className="text-white/75 truncate mt-0.5" style={{ fontSize: ts(9.5) }}>{v.membershipLabel || 'Member'}</p>
           </div>
         </div>
       )
     case 'cardDetails':
       return (
-        <div className="absolute inset-0 p-1 flex items-center gap-1.5 flex-wrap content-center overflow-hidden">
+        <div className="absolute inset-0 px-1 py-0.5 flex items-center gap-x-3 gap-y-1 flex-wrap content-center overflow-hidden">
           {section.items.rows?.map((r, i) => (
-            <div key={i} className="flex items-center gap-1">
-              <span className="text-white/60 uppercase" style={{ fontSize: ts(6) }}>{r.label}</span>
-              <span className={`font-mono font-bold ${r.label === 'Card Number' ? 'tracking-wider' : ''}`} style={{ fontSize: ts(7) }}>{r.value || '—'}</span>
+            <div key={i} className="flex items-center gap-1.5">
+              <span className="text-white/65 uppercase" style={{ fontSize: ts(8) }}>{r.label}</span>
+              <span className={`font-mono font-bold ${r.label === 'Card Number' ? 'tracking-wider' : ''}`} style={{ fontSize: ts(10.5) }}>{r.value || '—'}</span>
             </div>
           ))}
         </div>
@@ -350,50 +363,50 @@ function LayoutSectionContent({ section }: { section: CardSectionState }) {
     case 'security':
       if (v.hasSecurity !== 'true' && v.hasPassword !== 'true') return null
       return (
-        <div className="absolute inset-0 p-0.5 flex items-center gap-1 min-w-0">
-          {v.hasSecurity === 'true' && <div className="w-4 h-3.5 rounded-[2px] bg-gradient-to-br from-amber-200 to-amber-500 shadow-inner shrink-0" />}
-          {v.chipLabel && v.hasSecurity === 'true' && <span className="text-white/70 truncate" style={{ fontSize: ts(6) }}>{v.chipLabel}</span>}
+        <div className="absolute inset-0 p-0.5 flex items-center gap-1.5 min-w-0">
+          {v.hasSecurity === 'true' && <div className="w-6 h-5 rounded-[3px] bg-gradient-to-br from-amber-200 to-amber-500 shadow-inner shrink-0" />}
+          {v.chipLabel && v.hasSecurity === 'true' && <span className="text-white/75 truncate" style={{ fontSize: ts(8.5) }}>{v.chipLabel}</span>}
           {v.hasPassword === 'true' && (
-            <span className="inline-flex items-center gap-0.5 shrink-0">
-              <svg className="w-2.5 h-2.5 text-white/90" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
-              <span className="text-white/80 truncate" style={{ fontSize: ts(6) }}>{v.password ? '•'.repeat(Math.max(3, v.password.length)) : 'PIN locked'}</span>
+            <span className="inline-flex items-center gap-1 shrink-0">
+              <svg className="w-3.5 h-3.5 text-white/90" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
+              <span className="text-white/85 truncate" style={{ fontSize: ts(8.5) }}>{v.password ? '•'.repeat(Math.max(3, v.password.length)) : 'PIN locked'}</span>
             </span>
           )}
         </div>
       )
     case 'share':
       return (
-        <div className="absolute inset-0 p-1 flex items-center">
-          <span className="w-full h-full rounded-[3px] border border-orange-400 text-orange-600 bg-white/70 dark:bg-gray-900/60 font-semibold flex items-center justify-center gap-1 truncate">
-            <svg className="w-2.5 h-2.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" /></svg>
-            <span className="truncate" style={{ fontSize: ts(6) }}>{v.label || 'Share Card'}</span>
+        <div className="absolute inset-0 p-0.5 flex items-center">
+          <span className="w-full h-full rounded-md border border-orange-400 text-orange-700 bg-white/80 dark:bg-gray-900/60 font-semibold flex items-center justify-center gap-1.5 truncate px-1.5">
+            <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" /></svg>
+            <span className="truncate" style={{ fontSize: ts(9) }}>{v.label || 'Share Card'}</span>
           </span>
         </div>
       )
     case 'exchange':
       return (
-        <div className="absolute inset-0 p-1 flex items-center">
-          <span className="w-full h-full rounded-[3px] border border-orange-400 text-orange-600 bg-white/70 dark:bg-gray-900/60 font-semibold flex items-center justify-center gap-1 truncate">
-            <svg className="w-2.5 h-2.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" /></svg>
-            <span className="truncate" style={{ fontSize: ts(6) }}>{v.label || 'Exchange Contact'}</span>
+        <div className="absolute inset-0 p-0.5 flex items-center">
+          <span className="w-full h-full rounded-md border border-orange-400 text-orange-700 bg-white/80 dark:bg-gray-900/60 font-semibold flex items-center justify-center gap-1.5 truncate px-1.5">
+            <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" /></svg>
+            <span className="truncate" style={{ fontSize: ts(9) }}>{v.label || 'Exchange Contact'}</span>
           </span>
         </div>
       )
     case 'redeem':
       return (
-        <div className="absolute inset-0 p-1 flex items-center">
-          <span className="w-full h-full rounded-[3px] bg-orange-500 text-white font-semibold flex items-center justify-center gap-1 truncate">
-            <svg className="w-2.5 h-2.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-            <span className="truncate" style={{ fontSize: ts(6) }}>{v.button || v.label || 'Redeem'}</span>
+        <div className="absolute inset-0 p-0.5 flex items-center">
+          <span className="w-full h-full rounded-md bg-orange-500 text-white font-semibold flex items-center justify-center gap-1.5 truncate px-1.5">
+            <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+            <span className="truncate" style={{ fontSize: ts(9) }}>{v.button || v.label || 'Redeem'}</span>
           </span>
         </div>
       )
     case 'buildGroup':
       return (
-        <div className="absolute inset-0 p-1 flex items-center">
-          <span className="w-full h-full rounded-[3px] border border-orange-400 text-orange-600 bg-white/70 dark:bg-gray-900/60 font-semibold flex items-center justify-center gap-1 truncate">
-            <svg className="w-2.5 h-2.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
-            <span className="truncate" style={{ fontSize: ts(6) }}>{v.button || v.label || 'Build Group'}</span>
+        <div className="absolute inset-0 p-0.5 flex items-center">
+          <span className="w-full h-full rounded-md border border-orange-400 text-orange-700 bg-white/80 dark:bg-gray-900/60 font-semibold flex items-center justify-center gap-1.5 truncate px-1.5">
+            <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
+            <span className="truncate" style={{ fontSize: ts(9) }}>{v.button || v.label || 'Build Group'}</span>
           </span>
         </div>
       )
@@ -406,7 +419,7 @@ function LayoutSectionContent({ section }: { section: CardSectionState }) {
     case 'rewardsProgress':
       return (
         <div className="absolute inset-0 p-1 flex items-center">
-          <div className="w-full h-1.5 rounded-full bg-white/20 overflow-hidden">
+          <div className="w-full h-2.5 rounded-full bg-white/20 overflow-hidden">
             <div className="h-full bg-amber-300 rounded-full" style={{ width: `${Math.min(100, Math.round((Number(v.current) || 0) / Math.max(1, Number(v.target) || 1) * 100))}%` }} />
           </div>
         </div>
@@ -418,34 +431,34 @@ function LayoutSectionContent({ section }: { section: CardSectionState }) {
         </div>
       )
     case 'magneticStripe':
-      return <div className="w-full h-full rounded-[1px]" style={{ backgroundColor: v.color || '#111827' }} />
+      return <div className="w-full h-full rounded-[2px]" style={{ backgroundColor: v.color || '#111827' }} />
     case 'signature':
       return (
-        <div className="absolute inset-0 p-1 flex flex-col">
-          <div className="h-3 border-b border-gray-400 relative">
-            {v.signature && <img src={v.signature} alt="" className="absolute left-0 -bottom-0.5 h-3 max-w-[70%] object-contain" onError={hideImg} />}
+        <div className="absolute inset-0 px-1 py-0.5 flex flex-col justify-center">
+          <div className="h-7 border-b border-gray-400 relative">
+            {v.signature && <img src={v.signature} alt="" className="absolute left-0 -bottom-0.5 h-7 max-w-[75%] object-contain" onError={hideImg} />}
           </div>
-          {v.label && <p className="text-gray-500 truncate mt-0.5" style={{ fontSize: ts(5) }}>{v.label}</p>}
+          {v.label && <p className="text-gray-600 truncate mt-1" style={{ fontSize: ts(8) }}>{v.label}</p>}
         </div>
       )
     case 'terms':
-      return <p className="absolute inset-0 p-1 leading-tight text-gray-500 line-clamp-3 overflow-hidden" style={{ fontSize: ts(5.5) }}>{v.termsText}</p>
+      return <p className="absolute inset-0 px-1 py-0.5 leading-[1.18] text-gray-600 line-clamp-3 overflow-hidden" style={{ fontSize: ts(7.5) }}>{v.termsText}</p>
     case 'contactInfo':
       return (
-        <div className="absolute inset-0 p-1 space-y-0.5 overflow-hidden">
+        <div className="absolute inset-0 px-1 py-1 flex flex-col justify-center gap-1.5 overflow-hidden">
           {section.items.rows?.map((r, i) => (
-            <div key={i} className="flex items-center gap-1">
-              <span className="uppercase text-gray-400" style={{ fontSize: ts(5.5) }}>{r.label || r.type}</span>
-              <span className="font-medium text-gray-700 truncate" style={{ fontSize: ts(6) }}>{r.value || '—'}</span>
+            <div key={i} className="flex items-baseline gap-2 min-w-0">
+              <span className="uppercase text-gray-500 font-semibold shrink-0" style={{ fontSize: ts(7.5) }}>{r.label || r.type}</span>
+              <span className="font-semibold text-gray-800 truncate" style={{ fontSize: ts(9.5) }}>{r.value || '—'}</span>
             </div>
           ))}
         </div>
       )
     case 'footerBranding':
       return (
-        <div className="absolute inset-0 p-0.5 flex items-center justify-center gap-1 min-w-0">
-          {v.logo && <img src={v.logo} alt="" className="w-3 h-3 object-contain shrink-0" onError={hideImg} />}
-          <p className="font-semibold text-gray-600 truncate" style={{ fontSize: ts(6) }}>{v.tagline || 'MCOM'}</p>
+        <div className="absolute inset-0 px-1 py-0.5 flex items-center justify-center gap-1.5 min-w-0">
+          {v.logo && <img src={v.logo} alt="" className="h-[72%] w-auto max-w-[16%] object-contain shrink-0" onError={hideImg} />}
+          <p className="font-semibold text-gray-700 truncate" style={{ fontSize: ts(8.5) }}>{v.tagline || 'MCOM'}</p>
         </div>
       )
     default:
@@ -688,6 +701,9 @@ function CardFrame({ face, sections, useLayout, ff }: { face: Face; sections: Ca
 
 export function CardPreview({ faces, useLayout, ff }: { faces: CardFaces; useLayout?: boolean; ff?: FriendsFamilyConfig }) {
   const [view, setView] = useState<'front' | 'back' | 'print'>('front')
+  /* Admin previews show sample recipient values for personalisation tokens
+     (e.g. {fullname}, {business_name}, {logo}) so the layout reads naturally. */
+  const previewFaces = fillPersonalizationDeep(faces)
   return (
     <div data-card-preview>
       <div className="flex gap-1.5 mb-4">
@@ -698,8 +714,8 @@ export function CardPreview({ faces, useLayout, ff }: { faces: CardFaces; useLay
         ))}
       </div>
       <div className="flex justify-center gap-6 items-start overflow-x-auto pb-2">
-        {view !== 'back' && <CardFrame face="front" sections={faces.front} useLayout={useLayout} ff={ff} />}
-        {view !== 'front' && <CardFrame face="back" sections={faces.back} useLayout={useLayout} ff={ff} />}
+        {view !== 'back' && <CardFrame face="front" sections={previewFaces.front} useLayout={useLayout} ff={ff} />}
+        {view !== 'front' && <CardFrame face="back" sections={previewFaces.back} useLayout={useLayout} ff={ff} />}
       </div>
       <div className="mt-4 rounded-lg bg-gray-50 dark:bg-gray-700/30 p-3 text-[10px] text-gray-500 dark:text-gray-300">
         <p className="font-semibold text-gray-700 dark:text-gray-200 mb-1">Print design file</p>
@@ -842,6 +858,7 @@ export function DesignCardPreview({ faces, selected, onSelect, onFontSizeChange,
   const allSections = [...faces.front, ...faces.back]
   const sel = allSections.find(s => s.uid === selected) ?? null
   const fontSize = sel?.fontSize ?? 100
+  const previewFaces = fillPersonalizationDeep(faces)
 
   const adjust = (delta: number) => {
     if (!sel) return
@@ -853,7 +870,7 @@ export function DesignCardPreview({ faces, selected, onSelect, onFontSizeChange,
     <div className="shrink-0">
       <div className="rounded-lg border border-gray-200 dark:border-gray-600 p-1.5 bg-white dark:bg-gray-800 shadow-sm">
         <div data-card className="relative w-[340px] aspect-[85/55] rounded-[10px] overflow-hidden shadow-lg select-none">
-          <LayoutFaceContent face={f} sections={faces[f]} selectable selected={selected} onSelect={onSelect} ff={ff} />
+          <LayoutFaceContent face={f} sections={previewFaces[f]} selectable selected={selected} onSelect={onSelect} ff={ff} />
           <div className="absolute inset-[12px] border border-dashed border-white/80 rounded-md pointer-events-none z-20" />
         </div>
       </div>

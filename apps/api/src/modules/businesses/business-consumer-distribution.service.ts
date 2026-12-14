@@ -7,11 +7,12 @@ import {
 } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { randomBytes } from 'crypto'
-import { MoreThan, Repository } from 'typeorm'
+import { ILike, MoreThan, Repository } from 'typeorm'
 import { Business } from './entities/business.entity'
 import { ConsumerCardIssuance } from '../consumer/entities/consumer-card-issuance.entity'
 import { Card, CardAudience } from '../cards/entities/card.entity'
 import { Template } from '../cards/entities/template.entity'
+import { Membership } from '../memberships/entities/membership.entity'
 import { User } from '../users/entities/user.entity'
 import { ActivityLog } from '../activity/entities/activity-log.entity'
 import { CapabilitiesService } from '../capabilities/capabilities.service'
@@ -31,6 +32,7 @@ export class BusinessConsumerDistributionService {
     @InjectRepository(Card) private readonly cardsRepo: Repository<Card>,
     @InjectRepository(Template) private readonly templatesRepo: Repository<Template>,
     @InjectRepository(User) private readonly usersRepo: Repository<User>,
+    @InjectRepository(Membership) private readonly membershipsRepo: Repository<Membership>,
     @InjectRepository(ActivityLog) private readonly activityRepo: Repository<ActivityLog>,
     private readonly capabilities: CapabilitiesService,
     private readonly mail: MailService,
@@ -102,10 +104,58 @@ export class BusinessConsumerDistributionService {
       (await this.templatesRepo.findOne({
         where: { status: 'published', isConsumer: true },
         order: { createdAt: 'ASC' },
-      })) ??
-      (await this.templatesRepo.findOne({ where: { status: 'published' }, order: { createdAt: 'ASC' } }))
+      }))
     if (!template) throw new BadRequestException('No published consumer template is available')
     return template
+  }
+
+  private baseMembershipLevel(level: string): string {
+    return level.trim().toLowerCase().replace(/\s+(pro\+?|standard)$/i, '')
+  }
+
+  private templateAssignmentTiers(template: Template): string[] {
+    const content = template.content as { assignment?: { requiredTierNames?: unknown } } | null
+    const raw = content?.assignment?.requiredTierNames
+    if (!Array.isArray(raw)) return []
+    return [...new Set(
+      raw
+        .filter((name): name is string => typeof name === 'string' && name.trim().length > 0)
+        .map(name => name.trim()),
+    )]
+  }
+
+  /* If the recipient already has an account, reject the invitation early when
+     their membership level is not allowed by the selected template. New
+     customers are checked again when they sign up and claim the card. */
+  private async assertIssuanceEligibility(template: Template, email: string) {
+    const allowedNames = this.templateAssignmentTiers(template)
+    if (allowedNames.length === 0) return
+
+    const user = await this.usersRepo.findOne({ where: { email: ILike(email) } })
+    if (!user) return
+
+    const membership = await this.membershipsRepo.findOne({
+      where: { userId: user.id, status: 'active' },
+      relations: { tier: true },
+    })
+    const currentLevel = (membership?.tier?.name || user.mcomMembershipTier || user.mcomMembershipLevel || '').trim()
+    if (!currentLevel) {
+      throw new ForbiddenException(
+        `This template is available to ${allowedNames.join(', ')} memberships. The customer has no active membership level.`,
+      )
+    }
+
+    const currentLower = currentLevel.toLowerCase()
+    const currentBase = this.baseMembershipLevel(currentLevel)
+    const allowed = allowedNames.some(name => {
+      const allowedName = name.toLowerCase()
+      return allowedName === currentLower || allowedName === currentBase
+    })
+    if (!allowed) {
+      throw new ForbiddenException(
+        `This template is available to ${allowedNames.join(', ')} memberships. The customer's current level is ${currentLevel}.`,
+      )
+    }
   }
 
   async issue(ownerId: string, businessId: string, dto: IssueConsumerCardDto) {
@@ -123,6 +173,7 @@ export class BusinessConsumerDistributionService {
     }
 
     const template = await this.resolveTemplate(dto.template_id)
+    await this.assertIssuanceEligibility(template, email)
     const limit = await this.quotaLimit(business)
     if (limit >= 0) {
       const used = await this.usedQuota(business.id)

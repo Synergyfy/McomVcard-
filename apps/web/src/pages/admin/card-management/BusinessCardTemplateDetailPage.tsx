@@ -9,6 +9,7 @@ import {
 } from '../../../services/cardTemplateStore'
 import { TemplateActivityModal, TemplateVersionsModal } from '../../../components/admin/TemplateAuditModals'
 import { CardPreviewModal, buildMockFaces, LayoutFaceContent } from '../../../components/admin/CardPreview'
+import { fillPersonalizationDeep } from '../../../services/personalization'
 import { toRow, DetailRow, EditCardWarningModal, type CardRow } from './BusinessCardTemplatesPage'
 
 function useCardRow(id: string): CardRow | null {
@@ -44,33 +45,50 @@ function useCardFf(row: CardRow) {
 }
 
 function CardFlipPreview({ faces, ff }: { faces: CardFaces; ff?: FriendsFamilyConfig }) {
-  const [flipped, setFlipped] = useState(false)
+  const [face, setFace] = useState<'front' | 'back'>('front')
+  const flipped = face === 'back'
+  const previewFaces = fillPersonalizationDeep(faces)
+  const toggle = () => setFace(prev => (prev === 'front' ? 'back' : 'front'))
   return (
-    <div style={{ perspective: '1200px' }}>
+    <div className="w-full max-w-[380px] mx-auto" style={{ perspective: '1200px' }}>
+      <div className="flex justify-center mb-2">
+        <div className="inline-flex rounded-xl bg-gray-100 dark:bg-gray-700 p-1" role="tablist" aria-label="Card face">
+          {(['front', 'back'] as const).map(f => (
+            <button
+              key={f}
+              type="button"
+              role="tab"
+              aria-selected={face === f}
+              onClick={() => setFace(f)}
+              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${face === f
+                ? 'bg-white dark:bg-gray-600 text-gray-900 dark:text-white shadow-sm'
+                : 'text-gray-500 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white'}`}
+            >
+              {f === 'front' ? 'Front' : 'Back'}
+            </button>
+          ))}
+        </div>
+      </div>
       <div
         role="button"
         tabIndex={0}
-        aria-label={flipped ? 'Show front of card' : 'Flip card to back'}
-        className="relative w-[340px] max-w-full aspect-[85/55] cursor-pointer transition-transform duration-700 select-none focus:outline-none focus:ring-2 focus:ring-orange-500"
-        style={{ transformStyle: 'preserve-3d', transform: flipped ? 'rotateY(180deg)' : 'rotateY(0deg)' }}
-        onClick={() => setFlipped(!flipped)}
+        aria-label={flipped ? 'Show front of card' : 'Show back of card'}
+        className="relative w-full aspect-[85/55] cursor-pointer select-none focus:outline-none focus:ring-2 focus:ring-orange-500 rounded-2xl"
+        onClick={toggle}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault()
-            setFlipped(!flipped)
+            toggle()
           }
         }}
         title="Click to flip"
       >
-        <div className="absolute inset-0 rounded-[10px] overflow-hidden shadow-lg" style={{ backfaceVisibility: 'hidden' }}>
-          <LayoutFaceContent face="front" sections={faces.front} ff={ff} />
-        </div>
-        <div className="absolute inset-0 rounded-[10px] overflow-hidden shadow-lg" style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}>
-          <LayoutFaceContent face="back" sections={faces.back} ff={ff} />
+        <div key={face} className="absolute inset-0 rounded-[10px] overflow-hidden shadow-lg animate-card-face-in">
+          <LayoutFaceContent face={face} sections={flipped ? previewFaces.back : previewFaces.front} ff={ff} />
         </div>
       </div>
       <p className="text-center text-xs font-medium text-gray-500 dark:text-gray-300 mt-2">
-        {flipped ? 'Back' : 'Front'} · click the card to flip · 85 × 55 mm
+        Showing <span className="font-semibold text-gray-700 dark:text-gray-200">{flipped ? 'back' : 'front'}</span> face · click the card or use the buttons to flip · 85 × 55 mm
       </p>
     </div>
   )

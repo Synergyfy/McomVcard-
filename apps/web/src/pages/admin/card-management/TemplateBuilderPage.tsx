@@ -6,7 +6,10 @@ import { upsertTemplate, nextTemplateId, nextTemplateNumber, getUserTemplate, ty
 import ScrollingVCard from '../../../components/common/ScrollingVCard'
 import QrCodeSvg from '../../../components/admin/QrCodeSvg'
 import { CountdownSectionBody, SeasonCountdown } from '../../../components/admin/SeasonCountdown'
-import { loadSectors, loadSeasons, seasonStatus, type Sector, type Season } from '../../../services/catalogStore'
+import { loadSectors, fetchSectors, loadSeasons, seasonStatus, type Sector } from '../../../services/catalogStore'
+import { adminApi } from '../../../services/adminAuth'
+import { adminService } from '../../../services/admin'
+import type { MembershipTierConfig } from '../../../types'
 import { DEFAULT_QR_CUSTOMIZATION, setQrCustomization, consumeQrCustomization, saveBuilderDraft, loadBuilderDraft, clearBuilderDraft } from '../../../services/qrCustomizerStore'
 import { vcardTemplateApi } from '../../../services/vcardTemplateApi'
 
@@ -100,6 +103,10 @@ export interface SectionState {
   blocks: CustomBlock[]
   fontSize?: number
   centre?: string
+  /* Whole section is read-only for the business/customer. */
+  locked?: boolean
+  /* Per-field editability: field key or `<listKey>.<itemFieldKey>`. */
+  fieldAccess?: Record<string, boolean>
   /* Order of fields and custom blocks inside this section. Tokens are
      `field:<key>`, `block:<id>` or `body` for special editors. */
   order?: string[]
@@ -913,6 +920,36 @@ export const SECTION_CENTRES: Record<string, CentreId> = {
   campaigns: 'redeem',
 }
 
+/* ------------------------------------------------------------------ */
+/*  Business / customer edit access defaults                          */
+/*  These mirror the schema defaults used by the business content     */
+/*  editor. An Admin can override every value per template.            */
+/* ------------------------------------------------------------------ */
+
+const DEFAULT_LOCKED_SECTIONS = new Set([
+  'countdown', 'banner', 'gallery', 'testimonials', 'blog', 'qr', 'share', 'map', 'buildGroup', 'password',
+])
+
+const DEFAULT_ADMIN_ONLY_FIELDS: Record<string, string[]> = {
+  profile: ['name'],
+  contacts: ['cards.type', 'cards.label'],
+  appointment: ['heading'],
+  contactForm: ['heading'],
+}
+
+function defaultFieldEditable(section: SectionState, key: string): boolean {
+  if (section.locked) return false
+  return !(DEFAULT_ADMIN_ONLY_FIELDS[section.schemaId] ?? []).includes(key)
+}
+
+/* Adds the current defaults to sections saved before field access existed. */
+function withAccessDefaults(section: SectionState): SectionState {
+  return {
+    ...section,
+    locked: section.locked ?? DEFAULT_LOCKED_SECTIONS.has(section.schemaId),
+  }
+}
+
 const UPLOAD_FORMATS = ['PDF', 'Image', 'Video', 'Audio', 'Document', 'Spreadsheet', 'Archive', 'Other']
 
 /* ------------------------------------------------------------------ */
@@ -948,9 +985,46 @@ const PLACEHOLDER_SAMPLES: Record<string, string> = {
   card_url: 'vcard.mcom/b/this-card',
 }
 
+/* Typed tokens are forgiving: {fullName}, {firstName} and {businessName}
+   are normalised to the canonical snake_case tokens the API resolves. */
+const PLACEHOLDER_CANONICAL: Record<string, string> = {
+  fullname: 'fullname',
+  name: 'name',
+  firstname: 'first_name',
+  lastname: 'last_name',
+  nameprefix: 'name_prefix',
+  designation: 'designation',
+  department: 'department',
+  role: 'role',
+  email: 'email',
+  phone: 'phone',
+  businessname: 'business_name',
+  companyname: 'company_name',
+  businessemail: 'business_email',
+  businessphone: 'business_phone',
+  businesswebsite: 'business_website',
+  businessaddress: 'business_address',
+  sector: 'sector',
+  website: 'website',
+  location: 'location',
+  bio: 'bio',
+  cardname: 'card_name',
+  cardurl: 'card_url',
+  cardslug: 'card_slug',
+  season: 'season',
+  membership: 'membership',
+}
+
+function normalizePlaceholderText(text: string): string {
+  return text.replace(/\{(\w+)\}/g, (match, key: string) => {
+    const canonical = PLACEHOLDER_CANONICAL[key.replace(/_/g, '').toLowerCase()]
+    return canonical ? `{${canonical}}` : match
+  })
+}
+
 function fillPlaceholders(text?: string): string {
   if (!text) return ''
-  return text.replace(/\{(\w+)\}/g, (match, key: string) => PLACEHOLDER_SAMPLES[key] ?? match)
+  return normalizePlaceholderText(text).replace(/\{(\w+)\}/g, (match, key: string) => PLACEHOLDER_SAMPLES[key] ?? match)
 }
 
 /* ------------------------------------------------------------------ */
@@ -1025,6 +1099,7 @@ const WIZARD_STEPS: WizardStepDef[] = [
       'Use the “Move to” dropdown on any section to reassign it to a different centre, and reorder sections within a centre with the arrows.',
       'Turn sections on or off with the toggle and edit any field directly — text, images, lists and more.',
       'Use Custom Content to add blocks, then use the up/down carets on each field or block to place content — for example before Name or after the profile picture.',
+      'Use the Editable / Admin only chip on any field to control what the business or customer can change. The section switch locks the whole section at once.',
       'The live preview updates as you type.',
     ],
     icon: 'M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z',
@@ -1033,11 +1108,11 @@ const WIZARD_STEPS: WizardStepDef[] = [
     id: 'assignment',
     label: '2. Assignment',
     short: 'Assignment',
-    desc: 'Attach the template to memberships.',
+    desc: 'Attach the template to membership levels.',
     helpTitle: 'Step 2 — Assignment',
     help: [
-      'Pick which memberships receive this template by default.',
-      'Click a tier to select the whole group, or pick individual levels.',
+      'Pick which business memberships or consumer levels can use this template.',
+      'Leave every level cleared to allow all memberships. Click a tier group to select all of its variants.',
       'Save the assignment so it applies when the template is published.',
     ],
     icon: 'M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4',
@@ -1050,7 +1125,7 @@ const WIZARD_STEPS: WizardStepDef[] = [
     helpTitle: 'Step 3 — Preview & Testing',
     help: [
       'Switch between phone, tablet and desktop to see how the card adapts.',
-      'Run the quick tests below — QR scan, redeem, share and booking.',
+      'Run the quick tests below — they only cover the components included in this template.',
       'A failed test means something needs fixing before publishing.',
     ],
     icon: 'M15 12a3 3 0 11-6 0 3 3 0 016 0zm-12.542 0C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z',
@@ -1158,7 +1233,18 @@ function buildInitialState(): SectionState[] {
     const order = section.id === 'qr' || section.id === 'countdown'
       ? [SECTION_BODY_TOKEN]
       : section.fields.map(f => fieldToken(f.key))
-    return { uid: section.id, schemaId: section.id, name: section.name, enabled, values, items, blocks: [], centre: SECTION_CENTRES[section.id] ?? 'other', order }
+    return {
+      uid: section.id,
+      schemaId: section.id,
+      name: section.name,
+      enabled,
+      values,
+      items,
+      blocks: [],
+      locked: DEFAULT_LOCKED_SECTIONS.has(section.id),
+      centre: SECTION_CENTRES[section.id] ?? 'other',
+      order,
+    }
   })
 }
 
@@ -1170,6 +1256,27 @@ function Toggle({ on, onClick }: { on: boolean; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} className={`w-9 h-5 rounded-full transition-colors relative shrink-0 ${on ? 'bg-orange-500' : 'bg-gray-300 dark:bg-gray-600'}`}>
       <span className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-all ${on ? 'left-[18px]' : 'left-0.5'}`} />
+    </button>
+  )
+}
+
+/* Compact per-field access switch used across the Content step. */
+function AccessToggle({ editable, onChange }: { editable: boolean; onChange: (editable: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      onClick={() => onChange(!editable)}
+      title={editable ? 'Business/customer can edit this field' : 'Admin-managed — business/customer can only view this field'}
+      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold border transition-colors ${editable
+        ? 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100'
+        : 'border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700/50 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'}`}
+    >
+      {editable ? (
+        <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+      ) : (
+        <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
+      )}
+      {editable ? 'Editable' : 'Admin only'}
     </button>
   )
 }
@@ -1401,6 +1508,20 @@ function readTokenField(el: HTMLDivElement): string {
   return el.innerText.replace(/\u00a0/g, ' ').replace(/\u200b/g, '').replace(/\n+$/g, '')
 }
 
+/* Tokens typed by hand stay as plain text until the field loses focus.
+   This detects those so the blur handler can turn them into chips. */
+function hasRawTokenText(el: HTMLDivElement): boolean {
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+  let node = walker.nextNode()
+  while (node) {
+    if (/\{\w+\}/.test(node.textContent ?? '') && !(node.parentElement?.closest('[data-token]'))) {
+      return true
+    }
+    node = walker.nextNode()
+  }
+  return false
+}
+
 function PlaceholderField({ label, value, onChange, tokens, placeholder, hint, multiline = false, controls }: {
   label: string
   value: string
@@ -1413,27 +1534,73 @@ function PlaceholderField({ label, value, onChange, tokens, placeholder, hint, m
 }) {
   const ref = useRef<HTMLDivElement | null>(null)
   const focused = useRef(false)
+  const savedRange = useRef<Range | null>(null)
+
+  const rememberCaret = () => {
+    const el = ref.current
+    const selection = window.getSelection()
+    if (!el || !selection || selection.rangeCount === 0) return
+    const range = selection.getRangeAt(0)
+    if (!el.contains(range.commonAncestorContainer)) return
+    savedRange.current = range.cloneRange()
+  }
 
   useEffect(() => {
     const el = ref.current
     if (!el || focused.current) return
-    if (readTokenField(el) !== value) paintTokenField(el, value)
+    const next = normalizePlaceholderText(value)
+    if (readTokenField(el) !== next) paintTokenField(el, next)
   }, [value])
+
+  /* Remember the caret while the admin types or clicks inside the field.
+     Clicking a placeholder chip below then inserts at the caret instead of
+     falling back to the start of the field. */
+  useEffect(() => {
+    const onSelectionChange = () => {
+      if (focused.current) rememberCaret()
+    }
+    document.addEventListener('selectionchange', onSelectionChange)
+    return () => document.removeEventListener('selectionchange', onSelectionChange)
+  }, [])
 
   const insert = (token: string) => {
     const el = ref.current
     if (!el) return
+    const wasFocused = document.activeElement === el
+    focused.current = true
     el.focus()
+
     const selection = window.getSelection()
-    let range: Range
-    if (selection && selection.rangeCount > 0 && el.contains(selection.anchorNode)) {
-      range = selection.getRangeAt(0)
-    } else {
+    let range: Range | null = null
+
+    /* Prefer the last known caret: a toolbar button can steal focus and the
+       browser may restore the caret at the start of the editable area. */
+    if (savedRange.current && el.contains(savedRange.current.commonAncestorContainer)) {
+      range = savedRange.current.cloneRange()
+    } else if (wasFocused && selection && selection.rangeCount > 0) {
+      const live = selection.getRangeAt(0)
+      if (el.contains(live.commonAncestorContainer)) range = live.cloneRange()
+    }
+    if (!range) {
+      /* No caret has ever been placed in the field — append instead of
+         dropping the token at the start of the text. */
       range = document.createRange()
       range.selectNodeContents(el)
       range.collapse(false)
     }
     range.deleteContents()
+
+    /* Keep words readable: add a space before/after the token only when the
+       neighbouring text doesn't already provide one. */
+    const beforeRange = range.cloneRange()
+    beforeRange.selectNodeContents(el)
+    beforeRange.setEnd(range.startContainer, range.startOffset)
+    const caretBefore = beforeRange.toString()
+
+    const afterRange = range.cloneRange()
+    afterRange.selectNodeContents(el)
+    afterRange.setStart(range.endContainer, range.endOffset)
+    const caretAfter = afterRange.toString()
 
     const chip = document.createElement('span')
     chip.dataset.token = token
@@ -1442,16 +1609,20 @@ function PlaceholderField({ label, value, onChange, tokens, placeholder, hint, m
     chip.title = 'Placeholder — filled in for each recipient'
     chip.className = 'inline-flex items-center rounded-md border border-orange-200 bg-orange-50 px-1 py-0.5 mx-0.5 font-mono text-xs font-semibold text-orange-600 dark:border-orange-500/40 dark:bg-orange-500/10 dark:text-orange-300'
 
-    const space = document.createTextNode(' ')
-    range.insertNode(chip)
-    chip.after(space)
+    const fragment = document.createDocumentFragment()
+    if (caretBefore && !/\s$/.test(caretBefore)) fragment.appendChild(document.createTextNode(' '))
+    fragment.appendChild(chip)
+    const space = /^\s/.test(caretAfter) ? null : document.createTextNode(' ')
+    if (space) fragment.appendChild(space)
+    range.insertNode(fragment)
 
     const caret = document.createRange()
-    caret.setStartAfter(space)
+    caret.setStartAfter(space ?? chip)
     caret.collapse(true)
     selection?.removeAllRanges()
     selection?.addRange(caret)
-    onChange(readTokenField(el))
+    savedRange.current = caret.cloneRange()
+    onChange(normalizePlaceholderText(readTokenField(el)))
   }
 
   const cls = 'w-full border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40 focus:border-orange-400 whitespace-pre-wrap break-words empty:before:content-[attr(data-placeholder)] empty:before:text-gray-400 empty:before:pointer-events-none'
@@ -1475,14 +1646,23 @@ function PlaceholderField({ label, value, onChange, tokens, placeholder, hint, m
           focused.current = false
           const el = ref.current
           if (!el) return
-          const next = readTokenField(el)
+          const next = normalizePlaceholderText(readTokenField(el))
           onChange(next)
-          paintTokenField(el, next)
+          /* Only re-render when a raw token (or alias) needs converting, so
+             an ordinary blur does not destroy the caret position. */
+          if (hasRawTokenText(el) || next !== value) {
+            paintTokenField(el, next)
+            savedRange.current = null
+          }
         }}
         onInput={() => {
           const el = ref.current
-          if (el) onChange(readTokenField(el))
+          if (!el) return
+          onChange(readTokenField(el))
+          rememberCaret()
         }}
+        onKeyUp={rememberCaret}
+        onMouseUp={rememberCaret}
         onPaste={e => {
           e.preventDefault()
           const text = e.clipboardData.getData('text/plain')
@@ -1498,8 +1678,9 @@ function PlaceholderField({ label, value, onChange, tokens, placeholder, hint, m
           <button
             key={token}
             type="button"
+            onMouseDown={e => e.preventDefault()}
             onClick={() => insert(token)}
-            title={`Insert ${token}`}
+            title={`Insert ${token} at the cursor`}
             className="px-1.5 py-0.5 rounded-md border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700/50 text-xs font-mono text-gray-600 dark:text-gray-300 hover:border-orange-300 hover:text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-500/10"
           >
             {token}
@@ -1934,14 +2115,24 @@ function WizardStepper({ active, onSelect, onHelp }: {
   )
 }
 
-/* Membership tiers for the Assignment step — each tier groups its base
-   level together with the Pro and Pro+ variants so the admin picks a tier. */
-const MEMBERSHIP_TIERS = [
-  { name: 'Bronze', dot: 'bg-amber-500', chip: 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300', variants: ['Bronze', 'Bronze Pro', 'Bronze Pro+'] },
-  { name: 'Silver', dot: 'bg-gray-400', chip: 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300', variants: ['Silver', 'Silver Pro', 'Silver Pro+'] },
-  { name: 'Gold', dot: 'bg-yellow-400', chip: 'bg-yellow-50 dark:bg-yellow-500/10 text-yellow-700 dark:text-yellow-300', variants: ['Gold', 'Gold Pro', 'Gold Pro+'] },
-  { name: 'Platinum', dot: 'bg-slate-400', chip: 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300', variants: ['Platinum', 'Platinum Pro', 'Platinum Pro+'] },
+/* Palette used when rendering the live membership-tier groups in the
+   Assignment step. Tier names themselves come from the membership API. */
+const TIER_ACCENTS = [
+  { dot: 'bg-amber-500', chip: 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300' },
+  { dot: 'bg-gray-400', chip: 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300' },
+  { dot: 'bg-yellow-400', chip: 'bg-yellow-50 dark:bg-yellow-500/10 text-yellow-700 dark:text-yellow-300' },
+  { dot: 'bg-slate-400', chip: 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300' },
+  { dot: 'bg-blue-400', chip: 'bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300' },
+  { dot: 'bg-emerald-400', chip: 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' },
 ]
+
+function tierGroupLabel(groupKey: string): string {
+  return groupKey.replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
+}
+
+function tierGroupKey(tier: MembershipTierConfig): string {
+  return (tier.group_key || tier.slug?.split('-')[0] || tier.name).trim().toLowerCase()
+}
 
 export default function TemplateBuilderPage() {
   const [searchParams] = useSearchParams()
@@ -1958,10 +2149,15 @@ export default function TemplateBuilderPage() {
   const [sectors, setSectors] = useState<string[]>([])
 
   const [catalogSectors, setCatalogSectors] = useState<Sector[]>([])
-  const [catalogSeasons, setCatalogSeasons] = useState<Season[]>([])
   useEffect(() => {
+    /* The admin portal signs in with its own bearer token, so fetch the
+       central sector catalogue through the admin API client. */
     setCatalogSectors(loadSectors())
-    setCatalogSeasons(loadSeasons())
+    let cancelled = false
+    fetchSectors(adminApi).then(list => {
+      if (!cancelled) setCatalogSectors([...list])
+    })
+    return () => { cancelled = true }
   }, [])
   const [layoutPreset, setLayoutPreset] = useState('Classic')
   const [sections, setSections] = useState<SectionState[]>(buildInitialState)
@@ -1990,28 +2186,47 @@ export default function TemplateBuilderPage() {
   /* QR section — values live on the QR section in the Content step */
   const qrSection = sections.find(s => s.schemaId === 'qr')
 
-  /* Keep the template-level season selection and the countdown section in
-     sync — whichever control the admin uses, the preview follows. */
+  /* Keep the template-level season selection in sync with the countdown
+     section, so saved templates still carry the seasons shown on the card. */
   const countdownSeasonIds = sections.find(s => s.schemaId === 'countdown')?.values.seasonIds ?? ''
   useEffect(() => {
     const next = countdownSeasonIds.split(',').map(id => id.trim()).filter(Boolean)
     setSeasons(prev => (prev.join(',') === next.join(',') ? prev : next))
   }, [countdownSeasonIds])
 
-  const updateTemplateSeasons = (next: string[]) => {
-    setSeasons(next)
-    setSections(prev => prev.map(s => (
-      s.schemaId === 'countdown'
-        ? { ...s, values: { ...s.values, seasonIds: next.join(',') } }
-        : s
-    )))
-  }
-
   /* Preview step */
   const [previewDevice, setPreviewDevice] = useState<'phone' | 'tablet' | 'desktop'>('phone')
 
   /* Assignment step */
-  const [assignMemberships, setAssignMemberships] = useState<string[]>(['Gold', 'Platinum'])
+  const [assignMemberships, setAssignMemberships] = useState<string[]>([])
+  const [membershipTiers, setMembershipTiers] = useState<MembershipTierConfig[]>([])
+  const [tiersLoading, setTiersLoading] = useState(true)
+
+  useEffect(() => {
+    let cancelled = false
+    adminService.getMembershipTiers()
+      .then(tiers => {
+        if (!cancelled) setMembershipTiers(tiers.filter(tier => tier.is_active !== false))
+      })
+      .catch(() => { /* the assignment panel shows an empty state */ })
+      .finally(() => { if (!cancelled) setTiersLoading(false) })
+    return () => { cancelled = true }
+  }, [])
+
+  const membershipGroups = (() => {
+    const groups = new Map<string, MembershipTierConfig[]>()
+    for (const tier of membershipTiers) {
+      const key = tierGroupKey(tier)
+      groups.set(key, [...(groups.get(key) ?? []), tier])
+    }
+    return [...groups.entries()]
+      .map(([key, tiers]) => ({
+        key,
+        label: tierGroupLabel(key),
+        variants: [...tiers].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)),
+      }))
+      .sort((a, b) => (a.variants[0]?.sort_order ?? 0) - (b.variants[0]?.sort_order ?? 0))
+  })()
 
   const toggleMembership = (m: string) => {
     setAssignMemberships(prev => prev.includes(m) ? prev.filter(x => x !== m) : [...prev, m])
@@ -2034,11 +2249,12 @@ export default function TemplateBuilderPage() {
       if (draft.templateUses && draft.templateUses.length > 0) setTemplateUses(draft.templateUses)
       if (draft.seasons && draft.seasons.length > 0) setSeasons(draft.seasons)
       if (draft.sectors && draft.sectors.length > 0) setSectors(draft.sectors)
+      if (draft.assignment?.requiredTierNames) setAssignMemberships([...draft.assignment.requiredTierNames])
       setLayoutPreset(draft.layoutPreset)
       setActiveStep(validSteps.includes(draft.activeStep) ? draft.activeStep : 'content')
       if (draft.editingId != null) setEditingId(draft.editingId)
       if (draft.centres) setCentreConfigs(mergeCentreConfigs(draft.centres))
-      setSections(draft.sections.map(s => ({
+      setSections(draft.sections.map(s => withAccessDefaults({
         ...s,
         blocks: s.blocks.map(b => ({
           ...b,
@@ -2074,6 +2290,7 @@ export default function TemplateBuilderPage() {
         if (st.templateUses && st.templateUses.length > 0) setTemplateUses(st.templateUses)
         if (st.seasons && st.seasons.length > 0) setSeasons(st.seasons)
         if (st.sectors && st.sectors.length > 0) setSectors(st.sectors)
+        if (st.assignment?.requiredTierNames) setAssignMemberships([...st.assignment.requiredTierNames])
         setLayoutPreset(st.layoutPreset)
         if (st.centres) setCentreConfigs(mergeCentreConfigs(st.centres))
         setSections(st.sections.map(s => {
@@ -2090,14 +2307,14 @@ export default function TemplateBuilderPage() {
               formats: [...b.formats],
             }
           })
-          return {
+          return withAccessDefaults({
             ...s,
             uid: dupParam ? `${s.schemaId}-${Date.now()}-${s.uid}` : s.uid,
             name: dupParam ? `${s.name} (copy)` : s.name,
             items: Object.fromEntries(Object.entries(s.items).map(([k, v]) => [k, v.map(it => ({ ...it }))])),
             blocks,
             order: dupParam && s.order ? remapSectionOrder(s.order, blockIdMap) : s.order,
-          }
+          })
         }))
         setExpanded(null)
         if (!dupParam) setEditingId(id)
@@ -2109,6 +2326,14 @@ export default function TemplateBuilderPage() {
 
   const updateSection = (uid: string, patch: Partial<SectionState>) => {
     setSections(prev => prev.map(s => (s.uid === uid ? { ...s, ...patch } : s)))
+  }
+
+  const setFieldAccess = (uid: string, key: string, editable: boolean) => {
+    setSections(prev => prev.map(s => (
+      s.uid === uid
+        ? { ...s, fieldAccess: { ...(s.fieldAccess ?? {}), [key]: editable } }
+        : s
+    )))
   }
 
   const setSectionFontSize = (uid: string, fontSize: number) => {
@@ -2152,6 +2377,10 @@ export default function TemplateBuilderPage() {
       templateCategory: templateUses[0] ?? 'General',
       templateUses,
       seasons,
+      assignment: {
+        audience: templateType,
+        requiredTierNames: assignMemberships,
+      },
       layoutPreset,
       activeStep,
       sections: sections.map(s => ({
@@ -2164,6 +2393,8 @@ export default function TemplateBuilderPage() {
         blocks: s.blocks.map(b => ({ id: b.id, type: b.type, values: b.values, options: b.options, formats: b.formats })),
         fontSize: s.fontSize,
         order: s.order,
+        locked: s.locked,
+        fieldAccess: s.fieldAccess,
       })),
       centres: Object.values(centreConfigs),
     })
@@ -2403,8 +2634,12 @@ export default function TemplateBuilderPage() {
       templateUses,
       seasons,
       sectors,
+      assignment: {
+        audience: templateType,
+        requiredTierNames: assignMemberships,
+      },
       layoutPreset,
-      sections,
+      sections: sections.map(s => ({ ...s, fieldAccess: s.fieldAccess ?? {} })),
       centres: Object.values(centreConfigs),
     }
     return {
@@ -2452,6 +2687,24 @@ export default function TemplateBuilderPage() {
     toast.success('Draft saved')
   }
 
+  /* Saves the membership assignment without changing an already-published
+     template back into a draft. */
+  const saveAssignment = async () => {
+    if (!templateName.trim()) { toast.error('Enter a template name first'); return }
+    const existing = editingId != null ? getUserTemplate(editingId) : undefined
+    const status: 'Published' | 'Draft' = existing?.status === 'Published' ? 'Published' : 'Draft'
+    const stored = buildStoredTemplate(status)
+    try {
+      await syncTemplateToBackend(stored)
+    } catch {
+      toast.error('Could not save the assignment. Please try again.')
+      return
+    }
+    const saved = upsertTemplate(stored)
+    setEditingId(saved.id)
+    toast.success(status === 'Published' ? 'Assignment saved and published' : 'Assignment saved')
+  }
+
   const handlePublish = async () => {
     if (!templateName.trim()) { toast.error('Enter a template name first'); return }
     const enabled = sections.filter(s => s.enabled)
@@ -2469,6 +2722,50 @@ export default function TemplateBuilderPage() {
       ? '/admin/vcard-management/consumer-vcard-templates'
       : '/admin/vcard-management/business-vcard-templates')
   }
+
+  /* Quick tests only cover components that are actually included in this
+     template. Appointment bookings use the business's own booking settings,
+     so there is no booking URL to configure inside the template. */
+  const quickTests = (() => {
+    const enabled = sections.filter(s => s.enabled)
+    const has = (schemaId: string) => enabled.some(s => s.schemaId === schemaId)
+    const tests: { name: string; pass: boolean; detail: string }[] = [
+      { name: 'Share Card', pass: true, detail: 'Share and copy-link actions are built into every public card.' },
+    ]
+
+    if (has('qr')) {
+      tests.push({ name: 'QR Scan', pass: true, detail: 'QR section included — scanning opens the configured destination.' })
+    }
+
+    const redeem = centreConfigs.redeem
+    const redeemItems = redeem && redeem.contentMode === 'items' ? (redeem.items ?? []) : []
+    const redeemHasContent = !!redeem?.enabled && (redeem.contentMode === 'webhook'
+      ? !!redeem.webhookUrl
+      : redeem.contentMode === 'link'
+        ? !!(redeem.description || redeem.linkUrl)
+        : redeem.contentMode === 'integration'
+          ? !!redeem.integrationEnabled || !!redeem.integrationPlatform
+          : redeemItems.length > 0)
+    if (redeemHasContent) {
+      const missing = redeemItems.filter(item =>
+        (item.title || item.description || item.value || item.price) && !item.linkUrl?.trim()
+      ).length
+      tests.push(missing > 0
+        ? { name: 'Redeem Reward', pass: false, detail: `${missing} reward${missing === 1 ? ' is' : 's are'} missing a redeem link — add one in the Redeem centre.` }
+        : { name: 'Redeem Reward', pass: true, detail: 'Every reward has a link to redeem at.' })
+    }
+
+    if (has('appointment')) {
+      tests.push({ name: 'Make Appointment', pass: true, detail: 'Appointment widget included — booking availability comes from the business’s appointment settings.' })
+    }
+
+    if (has('contactForm')) {
+      tests.push({ name: 'Contact Form', pass: true, detail: 'Contact form section included.' })
+    }
+
+    return tests
+  })()
+  const failedTests = quickTests.filter(t => !t.pass).length
 
   return (
     <div className="space-y-4">
@@ -2499,15 +2796,6 @@ export default function TemplateBuilderPage() {
             <label className="block text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-1">{templateType === 'consumer' ? 'Consumer VCard Template' : 'Business VCard Template'}</label>
             <input type="text" value={templateName} onChange={e => setTemplateName(e.target.value)} placeholder="Enter template name..."
               className="w-64 border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400" />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-1">Season</label>
-            <CatalogMultiSelect
-              items={catalogSeasons.filter(s => seasonStatus(s) === 'upcoming')}
-              value={seasons}
-              onChange={updateTemplateSeasons}
-              width="w-52"
-            />
           </div>
           <div>
             <label className="block text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-1">Sector</label>
@@ -2891,6 +3179,13 @@ export default function TemplateBuilderPage() {
                           {/* Section body */}
                           {isOpen && (
                             <div className="border-t border-gray-100 dark:border-gray-700 px-3 py-3 space-y-3">
+                              <div className="flex items-center justify-between gap-3 bg-gray-50 dark:bg-gray-700/30 border border-gray-100 dark:border-gray-700 rounded-lg px-2.5 py-2">
+                                <div className="min-w-0">
+                                  <p className="text-xs font-semibold text-gray-700 dark:text-gray-200">Business can edit this section</p>
+                                  <p className="text-xs text-gray-400 leading-snug">Off = the whole section is read-only for the business/customer.</p>
+                                </div>
+                                <Toggle on={!section.locked} onClick={() => updateSection(section.uid, { locked: !section.locked })} />
+                              </div>
                               {section.schemaId === 'qr' ? (
                                 <QrSectionBody section={section} updateValue={updateValue} onCustomize={openQrCustomizer} />
                               ) : section.schemaId === 'countdown' ? (
@@ -2911,6 +3206,18 @@ export default function TemplateBuilderPage() {
                                       canDown={orderIndex >= 0 && orderIndex < contentOrder.length - 1}
                                     />
                                   )
+                                  const accessControl = (
+                                    <AccessToggle
+                                      editable={section.fieldAccess?.[field.key] ?? defaultFieldEditable(section, field.key)}
+                                      onChange={v => setFieldAccess(section.uid, field.key, v)}
+                                    />
+                                  )
+                                  const fieldControls = (
+                                    <span className="flex items-center gap-1.5 flex-wrap justify-end">
+                                      {accessControl}
+                                      {controls}
+                                    </span>
+                                  )
                                   if (field.type === 'list' && field.itemFields) {
                                     const itemFields = field.itemFields
                                     const items = section.items[field.key] ?? []
@@ -2919,6 +3226,7 @@ export default function TemplateBuilderPage() {
                                         <div className="flex items-center justify-between mb-1.5">
                                           <label className="text-xs font-medium text-gray-500 dark:text-gray-400">{field.label}</label>
                                           <div className="flex items-center gap-1.5">
+                                            {accessControl}
                                             {controls}
                                             {field.key === 'images' && (
                                               <button onClick={() => startMultiUpload(section.uid, field.key)} title="Pick multiple images from file manager"
@@ -2960,16 +3268,24 @@ export default function TemplateBuilderPage() {
                                                   const urlError = isSocial && ifd.key === 'url'
                                                     ? socialUrlError(item.platform ?? '', item.url ?? '')
                                                     : ''
+                                                  const accessKey = `${field.key}.${ifd.key}`
+                                                  const ifdEditable = section.fieldAccess?.[accessKey] ?? defaultFieldEditable(section, accessKey)
                                                   return (
                                                     <div key={ifd.key} className={ifd.type === 'textarea' || ifd.type === 'image' ? 'col-span-2' : ''}>
                                                       {ifd.type === 'toggle' ? (
-                                                        <div className="flex items-center justify-between bg-gray-50 dark:bg-gray-700/50 rounded-lg px-3 py-2">
-                                                          <span className="text-xs font-medium text-gray-500 dark:text-gray-400">{ifd.label}</span>
+                                                        <div className="flex items-center justify-between gap-2 bg-gray-50 dark:bg-gray-700/50 rounded-lg px-3 py-2">
+                                                          <span className="flex items-center gap-1.5 min-w-0">
+                                                            <span className="text-xs font-medium text-gray-500 dark:text-gray-400">{ifd.label}</span>
+                                                            <AccessToggle editable={ifdEditable} onChange={v => setFieldAccess(section.uid, accessKey, v)} />
+                                                          </span>
                                                           <Toggle on={item[ifd.key] === 'true'} onClick={() => updateItem(section.uid, field.key, itemIndex, ifd.key, item[ifd.key] === 'true' ? '' : 'true')} />
                                                         </div>
                                                       ) : isSocial && ifd.key === 'platform' ? (
                                                         <div>
-                                                          <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{ifd.label}</label>
+                                                          <div className="flex items-center justify-between gap-1 mb-1">
+                                                            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400">{ifd.label}</label>
+                                                            <AccessToggle editable={ifdEditable} onChange={v => setFieldAccess(section.uid, accessKey, v)} />
+                                                          </div>
                                                           <SearchableSelect
                                                             value={item.platform ?? ''}
                                                             options={ifd.options ?? SOCIAL_PLATFORM_NAMES}
@@ -2986,6 +3302,7 @@ export default function TemplateBuilderPage() {
                                                             value={item[ifd.key] ?? ''}
                                                             placeholder={isSocial && ifd.key === 'url' ? `https://${SOCIAL_PLATFORMS.find(p => p.name === item.platform)?.domains[0] ?? 'example.com'}/username` : ifd.placeholder}
                                                             onChange={v => updateItem(section.uid, field.key, itemIndex, ifd.key, v)}
+                                                            controls={<AccessToggle editable={ifdEditable} onChange={v => setFieldAccess(section.uid, accessKey, v)} />}
                                                           />
                                                           {urlError && <p className="text-xs text-red-500 mt-0.5">{urlError}</p>}
                                                         </div>
@@ -3015,7 +3332,7 @@ export default function TemplateBuilderPage() {
                                         tokens={PROFILE_NAME_PLACEHOLDERS}
                                         onChange={v => updateValue(section.uid, field.key, v)}
                                         hint="Placeholders are filled with the name of the person receiving the card."
-                                        controls={controls}
+                                        controls={fieldControls}
                                       />
                                     )
                                   }
@@ -3029,7 +3346,7 @@ export default function TemplateBuilderPage() {
                                         tokens={DESIGNATION_PLACEHOLDERS}
                                         onChange={v => updateValue(section.uid, field.key, v)}
                                         hint="Insert a placeholder or type any custom title."
-                                        controls={controls}
+                                        controls={fieldControls}
                                       />
                                     )
                                   }
@@ -3044,7 +3361,7 @@ export default function TemplateBuilderPage() {
                                         onChange={v => updateValue(section.uid, field.key, v)}
                                         hint="Mix text with business and recipient placeholders — they resolve per card."
                                         multiline
-                                        controls={controls}
+                                        controls={fieldControls}
                                       />
                                     )
                                   }
@@ -3056,7 +3373,7 @@ export default function TemplateBuilderPage() {
                                       value={section.values[field.key] ?? ''}
                                       placeholder={field.placeholder}
                                       onChange={v => updateValue(section.uid, field.key, v)}
-                                      controls={controls}
+                                      controls={fieldControls}
                                     />
                                   )
                                 })
@@ -3264,19 +3581,20 @@ export default function TemplateBuilderPage() {
           </div>
           <div className="space-y-4">
             <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
-              <h4 className="text-xs font-semibold text-gray-800 dark:text-white mb-3">Quick Tests</h4>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <h4 className="text-xs font-semibold text-gray-800 dark:text-white">Quick Tests</h4>
+                <span className="text-[10px] font-semibold text-gray-400">{quickTests.length} check{quickTests.length === 1 ? '' : 's'}</span>
+              </div>
+              <p className="text-[11px] text-gray-400 mb-3">Only components included in this template are tested.</p>
               <div className="space-y-2">
-                {[
-                  { name: 'QR Scan', pass: true },
-                  { name: 'Redeem Reward', pass: true },
-                  { name: 'Share Card', pass: true },
-                  { name: 'Make Appointment', pass: false },
-                  { name: 'Contact Form', pass: true },
-                ].map(t => (
-                  <button key={t.name} onClick={() => toast(t.pass ? `${t.name}: passed` : `${t.name}: needs attention`)}
-                    className="w-full flex items-center justify-between px-3 py-2 rounded-lg border border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/30">
-                    <span className="text-xs font-medium text-gray-700 dark:text-gray-200">{t.name}</span>
-                    <span className={`w-5 h-5 rounded-full flex items-center justify-center ${t.pass ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-600' : 'bg-red-50 dark:bg-red-500/10 text-red-500'}`}>
+                {quickTests.map(t => (
+                  <button key={t.name} onClick={() => toast(t.pass ? `${t.name}: passed` : `${t.name}: ${t.detail}`)}
+                    className="w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-gray-100 dark:border-gray-700 text-left hover:bg-gray-50 dark:hover:bg-gray-700/30">
+                    <span className="min-w-0">
+                      <span className="block text-xs font-medium text-gray-700 dark:text-gray-200">{t.name}</span>
+                      <span className="block text-[11px] text-gray-400 leading-snug">{t.detail}</span>
+                    </span>
+                    <span className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${t.pass ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-600' : 'bg-red-50 dark:bg-red-500/10 text-red-500'}`}>
                       {t.pass ? <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg> : <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M6 18L18 6M6 6l12 12" /></svg>}
                     </span>
                   </button>
@@ -3285,8 +3603,14 @@ export default function TemplateBuilderPage() {
             </div>
             <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
               <h4 className="text-xs font-semibold text-gray-800 dark:text-white mb-2">Test Result</h4>
-              <p className="text-xs text-gray-400 leading-relaxed">4 of 5 tests passed. The appointment widget needs the booking URL set before publishing.</p>
-              <button onClick={() => setActiveStep('content')} className="mt-3 w-full px-3 py-1.5 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600">Fix in Content</button>
+              <p className="text-xs text-gray-400 leading-relaxed">
+                {failedTests > 0
+                  ? `${quickTests.length - failedTests} of ${quickTests.length} checks passed. ${failedTests} need${failedTests === 1 ? 's' : ''} attention before publishing.`
+                  : `All ${quickTests.length} check${quickTests.length === 1 ? '' : 's'} passed. This template is ready to publish.`}
+              </p>
+              {failedTests > 0 && (
+                <button onClick={() => setActiveStep('content')} className="mt-3 w-full px-3 py-1.5 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600">Fix in Content</button>
+              )}
             </div>
           </div>
         </div>
@@ -3297,25 +3621,46 @@ export default function TemplateBuilderPage() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div className="lg:col-span-2 space-y-4">
             <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
-              <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center justify-between gap-2 mb-3">
                 <div>
-                  <h4 className="text-xs font-semibold text-gray-800 dark:text-white">Attach to Membership</h4>
-                  <p className="text-xs text-gray-400">These memberships get this template by default. Click a tier to select the whole group, or pick individual levels.</p>
+                  <h4 className="text-xs font-semibold text-gray-800 dark:text-white">
+                    {templateType === 'consumer' ? 'Attach to Consumer Levels' : 'Attach to Business Memberships'}
+                  </h4>
+                  <p className="text-xs text-gray-400">
+                    {templateType === 'consumer'
+                      ? 'Choose which consumer levels can receive this template. Leave all cleared to allow every level.'
+                      : 'Choose which business memberships can claim this template. Leave all cleared to allow every level.'}
+                  </p>
                 </div>
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600">{assignMemberships.length} selected</span>
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600">
+                  {assignMemberships.length === 0 ? 'All levels' : `${assignMemberships.length} selected`}
+                </span>
               </div>
+
+              {assignMemberships.length === 0 && (
+                <div className="mb-3 rounded-lg border border-emerald-100 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 px-3 py-2">
+                  <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300">No restriction — every membership level can use this template.</p>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {MEMBERSHIP_TIERS.map(tier => {
-                  const onCount = tier.variants.filter(v => assignMemberships.includes(v)).length
-                  const allOn = onCount === tier.variants.length
+                {tiersLoading ? (
+                  <p className="text-xs text-gray-400">Loading membership levels…</p>
+                ) : membershipGroups.length === 0 ? (
+                  <p className="text-xs text-gray-400">No active membership levels found. Create them under Membership settings first.</p>
+                ) : membershipGroups.map((group, groupIndex) => {
+                  const accent = TIER_ACCENTS[groupIndex % TIER_ACCENTS.length]
+                  const names = group.variants.map(variant => variant.name)
+                  const onCount = names.filter(name => assignMemberships.includes(name)).length
+                  const allOn = onCount === names.length
                   const someOn = onCount > 0 && !allOn
                   return (
-                    <div key={tier.name} className={`rounded-xl border p-3 transition-colors ${allOn ? 'border-orange-400 bg-orange-50/50 dark:bg-orange-500/5' : 'border-gray-200 dark:border-gray-600'}`}>
-                      <button onClick={() => toggleTier(tier.variants)} className="w-full flex items-center justify-between gap-2">
+                    <div key={group.key} className={`rounded-xl border p-3 transition-colors ${allOn ? 'border-orange-400 bg-orange-50/50 dark:bg-orange-500/5' : 'border-gray-200 dark:border-gray-600'}`}>
+                      <button onClick={() => toggleTier(names)} className="w-full flex items-center justify-between gap-2">
                         <span className="flex items-center gap-2 min-w-0">
-                          <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${tier.dot}`} />
-                          <span className="text-[12px] font-bold text-gray-800 dark:text-white">{tier.name}</span>
-                          <span className="text-xs text-gray-400 shrink-0">{onCount}/{tier.variants.length}</span>
+                          <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${accent.dot}`} />
+                          <span className="text-[12px] font-bold text-gray-800 dark:text-white">{group.label}</span>
+                          <span className="text-xs text-gray-400 shrink-0">{onCount}/{names.length}</span>
                         </span>
                         <span className={`w-[18px] h-[18px] rounded border-2 flex items-center justify-center transition-colors ${allOn ? 'bg-orange-500 border-orange-500' : someOn ? 'border-orange-400 bg-orange-100 dark:bg-orange-500/20' : 'border-gray-300 dark:border-gray-600'}`}>
                           {allOn && <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>}
@@ -3323,12 +3668,12 @@ export default function TemplateBuilderPage() {
                         </span>
                       </button>
                       <div className="mt-2.5 flex gap-1.5 flex-wrap">
-                        {tier.variants.map(v => {
-                          const on = assignMemberships.includes(v)
+                        {group.variants.map(variant => {
+                          const on = assignMemberships.includes(variant.name)
                           return (
-                            <button key={v} onClick={() => toggleMembership(v)}
-                              className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${on ? 'bg-orange-500 text-white border-orange-500' : `${tier.chip} border-transparent hover:border-orange-300`}`}>
-                              {v}
+                            <button key={variant.id} onClick={() => toggleMembership(variant.name)}
+                              className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${on ? 'bg-orange-500 text-white border-orange-500' : `${accent.chip} border-transparent hover:border-orange-300`}`}>
+                              {variant.name}
                             </button>
                           )
                         })}
@@ -3336,26 +3681,30 @@ export default function TemplateBuilderPage() {
                     </div>
                   )
                 })}
-                <div className="rounded-xl border border-dashed border-gray-200 dark:border-gray-600 p-3 flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-purple-400 shrink-0" />
-                  <span className="text-[12px] font-bold text-gray-800 dark:text-white">Partner</span>
-                  <button onClick={() => toggleMembership('Partner')}
-                    className={`ml-auto px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${assignMemberships.includes('Partner') ? 'bg-orange-500 text-white border-orange-500' : 'bg-purple-50 dark:bg-purple-500/10 text-purple-700 dark:text-purple-300 border-transparent hover:border-orange-300'}`}>
-                    Partner
-                  </button>
-                </div>
               </div>
+
+              {assignMemberships.length > 0 && (
+                <button
+                  onClick={() => setAssignMemberships([])}
+                  className="mt-3 text-xs font-semibold text-gray-500 dark:text-gray-400 hover:text-orange-600 underline underline-offset-2"
+                >
+                  Clear selection — allow all levels
+                </button>
+              )}
             </div>
           </div>
           <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4 h-fit">
             <h4 className="text-xs font-semibold text-gray-800 dark:text-white mb-3">Assignment Summary</h4>
             <div className="space-y-2 text-xs">
-              <div className="flex justify-between py-1 border-b border-gray-50 dark:border-gray-700"><span className="text-gray-400">Memberships</span><span className="font-medium text-gray-700 dark:text-gray-200">{assignMemberships.length}</span></div>
-              <div className="flex justify-between py-1 border-b border-gray-50 dark:border-gray-700"><span className="text-gray-400">Businesses affected</span><span className="font-medium text-gray-700 dark:text-gray-200">1,204</span></div>
-              <div className="flex justify-between py-1 border-b border-gray-50 dark:border-gray-700"><span className="text-gray-400">Consumers affected</span><span className="font-medium text-gray-700 dark:text-gray-200">3,418</span></div>
-              <div className="flex justify-between py-1"><span className="text-gray-400">Default for new</span><span className="font-medium text-gray-700 dark:text-gray-200">Gold, Platinum</span></div>
+              <div className="flex justify-between gap-3 py-1 border-b border-gray-50 dark:border-gray-700"><span className="text-gray-400">Template audience</span><span className="font-medium text-gray-700 dark:text-gray-200 capitalize">{templateType}</span></div>
+              <div className="flex justify-between gap-3 py-1 border-b border-gray-50 dark:border-gray-700">
+                <span className="text-gray-400">Allowed levels</span>
+                <span className="font-medium text-gray-700 dark:text-gray-200 text-right">{assignMemberships.length ? assignMemberships.join(', ') : 'All levels'}</span>
+              </div>
+              <div className="flex justify-between gap-3 py-1"><span className="text-gray-400">Applies</span><span className="font-medium text-gray-700 dark:text-gray-200 text-right">When published and claimed</span></div>
             </div>
-            <button onClick={() => toast.success('Assignment saved — applies when published')} className="mt-4 w-full px-3 py-2 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600">Save Assignment</button>
+            <button onClick={saveAssignment} className="mt-4 w-full px-3 py-2 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600">Save Assignment</button>
+            <p className="mt-2 text-[11px] text-gray-400 leading-snug text-center">Publishing from the last step also saves this assignment.</p>
           </div>
         </div>
       )}
