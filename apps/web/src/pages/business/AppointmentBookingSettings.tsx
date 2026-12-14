@@ -180,12 +180,18 @@ export default function AppointmentBookingSettings({ open, onClose, businessId, 
     setServices((current) => current.map((service) => (service.id === id ? { ...service, ...patch } : service)))
 
   return (
-    <BottomSheet open={open} onClose={onClose} title="Booking settings">
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      title="Booking settings"
+      showClose
+      className="md:inset-x-auto md:bottom-8 md:left-1/2 md:w-[min(1080px,calc(100vw-3rem))] md:-translate-x-1/2 md:max-h-[88vh] md:rounded-3xl"
+    >
       {loading ? (
         <p className="py-10 text-center text-sm text-gray-400">Loading booking settings…</p>
       ) : (
-        <div className="space-y-5">
-          <label className="flex items-center justify-between gap-3 rounded-xl border border-gray-100 bg-gray-50 px-4 py-3 dark:border-gray-700 dark:bg-gray-800">
+        <div className="space-y-5 lg:grid lg:grid-cols-12 lg:items-start lg:gap-x-6 lg:gap-y-5 lg:space-y-0">
+          <label className="flex items-center justify-between gap-3 rounded-xl border border-gray-100 bg-gray-50 px-4 py-3 dark:border-gray-700 dark:bg-gray-800 lg:col-span-12">
             <span>
               <span className="block text-sm font-semibold text-gray-900 dark:text-white">Accept online bookings</span>
               <span className="block text-xs text-gray-500 dark:text-gray-400">Shows the booking widget on your public card.</span>
@@ -200,24 +206,32 @@ export default function AppointmentBookingSettings({ open, onClose, businessId, 
             </button>
           </label>
 
-          <section>
-            <h3 className="mb-2 text-sm font-bold text-gray-900 dark:text-white">Booking rules</h3>
+          <section className="lg:col-span-7 lg:rounded-2xl lg:border lg:border-gray-100 lg:bg-gray-50/50 lg:p-5 dark:border-gray-700 dark:lg:bg-gray-800/30">
+            <div className="mb-3">
+              <h3 className="text-sm font-bold text-gray-900 dark:text-white">Booking rules</h3>
+              <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">Control appointment length, notice period and how customers book.</p>
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <NumberField label="Slot duration" value={rules.default_duration} suffix="min" onChange={(value) => patchRule({ default_duration: value })} />
               <NumberField label="Buffer between slots" value={rules.buffer} suffix="min" min={0} onChange={(value) => patchRule({ buffer: value })} />
               <NumberField label="Minimum notice" value={rules.lead_time_hours} suffix="hrs" min={0} onChange={(value) => patchRule({ lead_time_hours: value })} />
               <NumberField label="Book up to" value={rules.advance_window_days} suffix="days" min={1} onChange={(value) => patchRule({ advance_window_days: value })} />
             </div>
-            <label className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-gray-100 px-4 py-3 dark:border-gray-700">
-              <span className="text-sm font-medium text-gray-700 dark:text-gray-200">Require payment to confirm</span>
-              <input
-                type="checkbox"
-                checked={rules.require_payment}
-                onChange={(event) => patchRule({ require_payment: event.target.checked })}
-                className="h-4 w-4 accent-orange-500"
-              />
-            </label>
-            <div className="mt-3 space-y-3">
+            <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-gray-100 bg-white px-4 py-3 dark:border-gray-700 dark:bg-gray-800">
+              <span>
+                <span className="block text-sm font-medium text-gray-700 dark:text-gray-200">Require payment to confirm</span>
+                <span className="block text-xs text-gray-500 dark:text-gray-400">Customers pay before their appointment is confirmed.</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => patchRule({ require_payment: !rules.require_payment })}
+                aria-pressed={rules.require_payment}
+                className={`h-6 w-11 shrink-0 rounded-full transition-colors ${rules.require_payment ? 'bg-orange-500' : 'bg-gray-300 dark:bg-gray-600'}`}
+              >
+                <span className={`block h-5 w-5 rounded-full bg-white shadow transition-transform ${rules.require_payment ? 'translate-x-5' : 'translate-x-0.5'}`} />
+              </button>
+            </div>
+            <div className="mt-3 space-y-3 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">
               <div>
                 <label className={labelCls}>Confirmation message</label>
                 <textarea rows={2} value={rules.confirmation_message ?? ''} onChange={(event) => patchRule({ confirmation_message: event.target.value })} className={`${inputCls} resize-none`} placeholder="Thanks! We'll confirm your appointment shortly." />
@@ -229,16 +243,19 @@ export default function AppointmentBookingSettings({ open, onClose, businessId, 
             </div>
           </section>
 
-          <section>
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-gray-900 dark:text-white">Weekly hours</h3>
-              <span className="text-xs text-gray-400">{openDays} open {openDays === 1 ? 'day' : 'days'}</span>
+          <section className="lg:col-span-5 lg:rounded-2xl lg:border lg:border-gray-100 lg:bg-gray-50/50 lg:p-5 dark:border-gray-700 dark:lg:bg-gray-800/30">
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-gray-900 dark:text-white">Weekly hours</h3>
+                <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">When customers can book appointments.</p>
+              </div>
+              <span className="text-xs font-medium text-gray-500 dark:text-gray-400">{openDays} open {openDays === 1 ? 'day' : 'days'}</span>
             </div>
             <div className="space-y-2">
               {DAYS.map(({ day, label }) => {
                 const row = schedule.find((item) => item.day === day) ?? { day, open: false, start: '09:00', end: '17:00' }
                 return (
-                  <div key={day} className="rounded-xl border border-gray-100 p-3 dark:border-gray-700">
+                  <div key={day} className="rounded-xl border border-gray-100 bg-white p-3 dark:border-gray-700 dark:bg-gray-800/60">
                     <div className="flex items-center justify-between">
                       <span className="text-sm font-semibold text-gray-800 dark:text-gray-100">{label}</span>
                       <button
@@ -261,20 +278,23 @@ export default function AppointmentBookingSettings({ open, onClose, businessId, 
             </div>
           </section>
 
-          <section>
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-gray-900 dark:text-white">Services</h3>
+          <section className="lg:col-span-12 lg:rounded-2xl lg:border lg:border-gray-100 lg:bg-gray-50/50 lg:p-5 dark:border-gray-700 dark:lg:bg-gray-800/30">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-gray-900 dark:text-white">Services</h3>
+                <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">Optional appointment types customers can choose when booking.</p>
+              </div>
               <button
                 type="button"
                 onClick={() => setServices((current) => [...current, { id: `new-${Date.now()}`, name: '', duration: rules.default_duration, price: '', isNew: true }])}
-                className="rounded-lg bg-orange-50 px-2.5 py-1 text-xs font-bold text-orange-600 hover:bg-orange-100 dark:bg-orange-500/10"
+                className="shrink-0 rounded-lg bg-orange-50 px-2.5 py-1.5 text-xs font-bold text-orange-600 hover:bg-orange-100 dark:bg-orange-500/10"
               >
                 + Add service
               </button>
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">
               {services.map((service) => (
-                <div key={service.id} className="rounded-xl border border-gray-100 p-3 dark:border-gray-700">
+                <div key={service.id} className="rounded-xl border border-gray-100 bg-white p-3 dark:border-gray-700 dark:bg-gray-800/60">
                   <div className="flex items-center gap-2">
                     <input value={service.name} onChange={(event) => patchService(service.id, { name: event.target.value })} placeholder="Service name" className={inputCls} />
                     <button
@@ -296,16 +316,16 @@ export default function AppointmentBookingSettings({ open, onClose, businessId, 
                 </div>
               ))}
               {services.length === 0 && (
-                <p className="rounded-xl border border-dashed border-gray-200 px-3 py-3 text-xs text-gray-400 dark:border-gray-700">
+                <p className="rounded-xl border border-dashed border-gray-200 px-3 py-3 text-xs text-gray-400 dark:border-gray-700 lg:col-span-2">
                   No services yet — customers will request a general appointment.
                 </p>
               )}
             </div>
           </section>
 
-          <div className="flex gap-2 pb-2">
-            <button onClick={onClose} className="min-h-[46px] flex-1 rounded-xl bg-gray-100 px-4 py-3 text-sm font-bold text-gray-700 dark:bg-gray-800 dark:text-gray-200">Cancel</button>
-            <button onClick={save} disabled={saving} className="min-h-[46px] flex-1 rounded-xl bg-gradient-to-br from-orange-500 to-orange-600 px-4 py-3 text-sm font-bold text-white shadow-md disabled:opacity-50">
+          <div className="flex gap-2 pb-2 lg:sticky lg:bottom-0 lg:z-10 lg:col-span-12 lg:-mx-4 lg:-mb-4 lg:justify-end lg:border-t lg:border-gray-100 lg:bg-white/95 lg:px-4 lg:pb-4 lg:pt-3 lg:backdrop-blur dark:border-gray-700 dark:lg:bg-gray-900/95">
+            <button onClick={onClose} className="min-h-[46px] flex-1 rounded-xl bg-gray-100 px-4 py-3 text-sm font-bold text-gray-700 dark:bg-gray-800 dark:text-gray-200 lg:flex-none lg:min-w-[120px]">Cancel</button>
+            <button onClick={save} disabled={saving} className="min-h-[46px] flex-1 rounded-xl bg-gradient-to-br from-orange-500 to-orange-600 px-4 py-3 text-sm font-bold text-white shadow-md disabled:opacity-50 lg:flex-none lg:min-w-[150px]">
               {saving ? 'Saving…' : 'Save settings'}
             </button>
           </div>

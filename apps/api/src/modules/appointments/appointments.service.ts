@@ -43,6 +43,16 @@ const DEFAULT_RULE_RESPONSE = {
   updated_at: null,
 }
 
+/* When a business has not configured weekly availability or business hours,
+   the public booking widget should still be usable instead of silently having
+   zero bookable times. Monday–Saturday, 09:00–17:00 is the safe default. */
+const DEFAULT_WEEKLY_AVAILABILITY = [1, 2, 3, 4, 5, 6].map((dayOfWeek) => ({
+  dayOfWeek,
+  startTime: '09:00',
+  endTime: '17:00',
+  isClosed: false,
+}))
+
 @Injectable()
 export class AppointmentsService {
   constructor(
@@ -502,13 +512,18 @@ export class AppointmentsService {
     }
 
     const business = await this.businessesService.findOne(businessId)
+    const hours = business.hours ?? []
 
-    return (business.hours ?? []).map((hour) => ({
-      dayOfWeek: hour.dayOfWeek,
-      startTime: hour.opensAt ?? '09:00',
-      endTime: hour.closesAt ?? '17:00',
-      isClosed: hour.isClosed || !hour.opensAt || !hour.closesAt,
-    }))
+    if (hours.length > 0) {
+      return hours.map((hour) => ({
+        dayOfWeek: hour.dayOfWeek,
+        startTime: hour.opensAt ?? '09:00',
+        endTime: hour.closesAt ?? '17:00',
+        isClosed: hour.isClosed || !hour.opensAt || !hour.closesAt,
+      }))
+    }
+
+    return DEFAULT_WEEKLY_AVAILABILITY
   }
 
   private async computeSlots(businessId: string, date: string, duration: number, config: BookingRule): Promise<string[]> {
@@ -584,10 +599,9 @@ export class AppointmentsService {
   // Rejects a booking that falls outside the business weekly availability slots.
   private async assertWithinAvailability(businessId: string, date: string, startMinutes: number, endMinutes: number) {
     const dayOfWeek = new Date(`${date}T00:00:00Z`).getUTCDay()
+    const availability = await this.resolveAvailability(businessId)
 
-    const slots = await this.availabilityRepo.find({ where: { businessId, dayOfWeek } })
-
-    const open = slots.find((slot) => !slot.isClosed && this.toMinutes(slot.startTime) <= startMinutes && this.toMinutes(slot.endTime) >= endMinutes)
+    const open = availability.find((slot) => slot.dayOfWeek === dayOfWeek && !slot.isClosed && this.toMinutes(slot.startTime) <= startMinutes && this.toMinutes(slot.endTime) >= endMinutes)
 
     if (!open) {
       throw new BadRequestException('No availability for the requested slot')
