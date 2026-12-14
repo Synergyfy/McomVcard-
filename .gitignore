@@ -4,6 +4,8 @@ package-lock.json
 .pnpm-store/
 
 # Environment variables
+.env
+.env.*
 !.env.example
 
 # PostgreSQL data (local development only)
@@ -16,12 +18,15 @@ coverage/
 .turbo/
 .vercel/
 .eslintcache
+test-results/
+playwright-report/
 
 # Runtime uploads (keep the folder with a .gitkeep if needed)
 apps/api/uploads/*
 !apps/api/uploads/.gitkeep
 
 # IDE
+.vscode/
 .idea/
 
 # OS files
