@@ -68,7 +68,7 @@ describe('AppointmentsService', () => {
   let availabilityRepo: { find: jest.Mock }
   let bookingRulesRepo: { findOne: jest.Mock }
   let businessesService: { findOne: jest.Mock; findOwned: jest.Mock }
-  let servicesService: { findOne: jest.Mock }
+  let servicesService: { findOne: jest.Mock; list: jest.Mock }
 
   beforeEach(async () => {
     appointmentsRepo = {
@@ -85,7 +85,7 @@ describe('AppointmentsService', () => {
       findOne: jest.fn().mockResolvedValue({ id: BUSINESS_ID, hours: [] }),
       findOwned: jest.fn().mockResolvedValue({ id: BUSINESS_ID }),
     }
-    servicesService = { findOne: jest.fn() }
+    servicesService = { findOne: jest.fn(), list: jest.fn().mockResolvedValue({ data: [] }) }
 
     const module = await Test.createTestingModule({
       providers: [
@@ -184,9 +184,24 @@ describe('AppointmentsService', () => {
           customer_name: 'Jane Doe',
           customer_email: 'jane@example.com',
           date: isoDate(5),
-          start_time: '10:00',
+          start_time: '20:00',
         }),
       ).rejects.toThrow(/No availability/)
+    })
+
+    it('falls back to a default weekly schedule when no availability or business hours are configured', async () => {
+      availabilityRepo.find.mockResolvedValue([])
+      businessesService.findOne.mockResolvedValue({ id: BUSINESS_ID, hours: [] })
+
+      const config = await service.getPublicBookingConfig(BUSINESS_ID)
+      expect(config.data!.availability).toHaveLength(6)
+      expect(config.data!.availability[0]).toMatchObject({ start_time: '09:00', end_time: '17:00', is_closed: false })
+
+      const date = isoDate(10)
+      const result = await service.getPublicSlots(BUSINESS_ID, date)
+      if (weekdayOf(date) !== 0) {
+        expect(result.data!.slots.length).toBeGreaterThan(0)
+      }
     })
 
     it('rejects a booking that conflicts with an existing appointment, including the buffer', async () => {

@@ -16,6 +16,45 @@ interface AppointmentBookingModalProps {
 
 const isoDate = (date: Date) => date.toISOString().slice(0, 10)
 
+const toMinutes = (value: string) => {
+  const [hours, minutes] = value.split(':').map(Number)
+  return (Number.isNaN(hours) ? 0 : hours) * 60 + (Number.isNaN(minutes) ? 0 : minutes)
+}
+
+/* Pick the first date that actually has a bookable slot after the lead-time.
+   Without this the date picker can open on a date where the lead time has
+   already consumed every available slot, making the widget look broken. */
+function firstAvailableDate(config: PublicBookingConfig | null): string {
+  if (!config) return ''
+  const duration = config.default_duration || 60
+  const start = new Date(Date.now() + (config.lead_time_hours ?? 0) * 60 * 60 * 1000)
+  const latest = new Date(Date.now() + (config.advance_window_days ?? 30) * 24 * 60 * 60 * 1000)
+  const cursor = new Date(start.getFullYear(), start.getMonth(), start.getDate())
+  const availability = config.availability ?? []
+
+  while (cursor.getTime() <= latest.getTime()) {
+    const dayOfWeek = cursor.getDay()
+    const earliestMinutes = cursor.toDateString() === start.toDateString()
+      ? start.getHours() * 60 + start.getMinutes()
+      : 0
+
+    const hasSlot = availability.some((slot) => {
+      if (slot.day_of_week !== dayOfWeek || slot.is_closed) return false
+      const slotStart = toMinutes(slot.start_time)
+      const slotEnd = toMinutes(slot.end_time)
+      for (let time = slotStart; time + duration <= slotEnd; time += 30) {
+        if (time >= earliestMinutes) return true
+      }
+      return false
+    })
+
+    if (hasSlot) return isoDate(cursor)
+    cursor.setDate(cursor.getDate() + 1)
+  }
+
+  return isoDate(start)
+}
+
 const displayTime = (value: string) => {
   const [hours, minutes] = value.split(':').map(Number)
   if (Number.isNaN(hours) || Number.isNaN(minutes)) return value
@@ -71,7 +110,7 @@ export default function AppointmentBookingModal({ open, onClose, businessId, bus
       if (cancelled) return
       setConfig(next)
       if (!next?.enabled) setError('Online booking is not available for this business yet.')
-      setDate(next ? isoDate(new Date(Date.now() + next.lead_time_hours * 60 * 60 * 1000)) : '')
+      setDate(firstAvailableDate(next))
       setLoading(false)
     })
 

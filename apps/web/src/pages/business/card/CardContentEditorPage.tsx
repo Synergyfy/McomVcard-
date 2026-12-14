@@ -713,6 +713,17 @@ export default function CardContentEditorPage() {
               <div className="flex justify-between py-1 border-b border-gray-50 dark:border-gray-700"><span className="text-gray-400">Last Admin Update</span><span className="font-medium text-gray-700 dark:text-gray-200">{card.last_admin_update ? new Date(card.last_admin_update).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</span></div>
               <div className="flex justify-between py-1"><span className="text-gray-400">Locked sections</span><span className="font-medium text-gray-700 dark:text-gray-200">{sections.filter(s => s.locked).length} of {sections.length}</span></div>
             </div>
+
+            <div className="mt-3 rounded-xl border border-cyan-100 dark:border-cyan-500/20 bg-cyan-50/60 dark:bg-cyan-500/5 p-3">
+              <p className="text-xs font-semibold text-cyan-800 dark:text-cyan-300">Appointment booking</p>
+              <p className="text-[11px] leading-relaxed text-cyan-700/80 dark:text-cyan-300/70 mt-0.5">
+                Booking availability, duration and services are managed for your whole business.
+              </p>
+              <Link to="/b/appointments" className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-700 dark:text-cyan-300 hover:underline">
+                Manage booking settings
+                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+              </Link>
+            </div>
           </div>
         </div>
       </div>
