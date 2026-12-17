@@ -257,7 +257,7 @@ export default function BusinessHomePage() {
                                 {membershipExpired ? 'Expired' : membershipDaysLeft === null ? 'N/A' : `${membershipDaysLeft} days`}
                             </dd>
                             {planExpiryLabel && (
-                                <dd className="text-[11px] text-gray-500 dark:text-gray-400">{planExpiryLabel}</dd>
+                                <dd className="text-xs text-gray-500 dark:text-gray-400">{planExpiryLabel}</dd>
                             )}
                         </div>
                     </dl>
@@ -359,7 +359,7 @@ export default function BusinessHomePage() {
                                         <div className="min-w-0 flex-1">
                                             <div className="flex items-start justify-between gap-3">
                                                 <p className="text-sm font-semibold leading-snug text-gray-900 dark:text-white">{n.title}</p>
-                                                <span className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-gray-400 dark:text-gray-500">{timeAgo(n.created_at ?? n.createdAt)}</span>
+                                                <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-gray-400 dark:text-gray-500">{timeAgo(n.created_at ?? n.createdAt)}</span>
                                             </div>
                                             {n.message && <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-gray-500 dark:text-gray-400">{n.message}</p>}
                                         </div>
@@ -386,7 +386,7 @@ export default function BusinessHomePage() {
                                             <p className="text-sm font-medium leading-snug text-gray-900 dark:text-white">{a.title}</p>
                                             <p className="mt-0.5 truncate text-xs text-gray-500 dark:text-gray-400">{a.description}</p>
                                         </div>
-                                        <span className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-gray-400 dark:text-gray-500">{timeAgo(a.created_at ?? a.createdAt)}</span>
+                                        <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-gray-400 dark:text-gray-500">{timeAgo(a.created_at ?? a.createdAt)}</span>
                                     </div>
                                 ))}
                             </div>

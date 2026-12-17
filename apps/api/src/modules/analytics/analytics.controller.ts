@@ -9,6 +9,8 @@ import { AnalyticsService } from './analytics.service'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import { Business } from '../businesses/entities/business.entity'
+import { RequireDashboardPage } from '../dashboard-access/decorators/require-dashboard-page.decorator'
+import { DashboardAccessGuard } from '../dashboard-access/guards/dashboard-access.guard'
 
 @ApiTags('analytics')
 @ApiBearerAuth()
@@ -36,6 +38,8 @@ export class AnalyticsController {
 
   @Get('overview')
   @RequireCapability('advancedAnalytics')
+  @RequireDashboardPage('business.analytics')
+  @UseGuards(DashboardAccessGuard)
   @ApiOperation({ summary: 'Get analytics event counts by type' })
   @ApiUnauthorizedResponse({ description: 'Unauthorized' })
   async getOverview(@CurrentUser() user: any) {
@@ -47,6 +51,8 @@ export class AnalyticsController {
 
   @Get('timeseries')
   @RequireCapability('advancedAnalytics')
+  @RequireDashboardPage('business.analytics')
+  @UseGuards(DashboardAccessGuard)
   @ApiOperation({ summary: 'Get analytics time-series data' })
   @ApiUnauthorizedResponse({ description: 'Unauthorized' })
   @ApiQuery({ name: 'days', required: false, type: Number })

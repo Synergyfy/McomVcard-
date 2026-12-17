@@ -22,6 +22,8 @@ import {
   ApiTags,
 } from '@nestjs/swagger'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
+import { RequireDashboardPage } from '../dashboard-access/decorators/require-dashboard-page.decorator'
+import { DashboardAccessGuard } from '../dashboard-access/guards/dashboard-access.guard'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { RolesGuard } from '../roles/guards/roles.guard'
 import { Roles } from '../roles/decorators/roles.decorator'
@@ -107,6 +109,8 @@ export class ConsumerController {
   }
 
   @Get('wallet')
+  @RequireDashboardPage('customer.wallet')
+  @UseGuards(DashboardAccessGuard)
   @ApiOperation({
     summary: 'Get my customer wallet',
     description: 'Central MCOM Wallet balance plus local card balance, reward points, cashback and voucher counts.',
@@ -117,6 +121,8 @@ export class ConsumerController {
   }
 
   @Get('wallet/transactions')
+  @RequireDashboardPage('customer.wallet')
+  @UseGuards(DashboardAccessGuard)
   @ApiOperation({ summary: 'List my card-ledger transactions', description: 'Paginated local card ledger (separate from the central wallet ledger).' })
   @ApiOkResponse({ description: 'Wallet transactions' })
   async walletTransactions(@CurrentUser() user: UserResponseDto, @Query() query: ConsumerPageQueryDto) {
@@ -164,6 +170,8 @@ export class ConsumerController {
   }
 
   @Get('membership')
+  @RequireDashboardPage('customer.membership')
+  @UseGuards(DashboardAccessGuard)
   @ApiOperation({ summary: 'Get my membership', description: 'Active purchased plan, membership tier and membership history.' })
   @ApiOkResponse({ description: 'Membership' })
   async membership(@CurrentUser() user: UserResponseDto) {
@@ -215,6 +223,8 @@ export class ConsumerController {
   }
 
   @Get('rewards')
+  @RequireDashboardPage('customer.rewards')
+  @UseGuards(DashboardAccessGuard)
   @ApiOperation({ summary: 'List my reward transactions', description: 'Paginated reward ledger, optionally filtered by status (available / redeemed / expired).' })
   @ApiOkResponse({ description: 'Rewards' })
   async rewards(@CurrentUser() user: UserResponseDto, @Query() query: ConsumerRewardQueryDto) {
@@ -222,6 +232,8 @@ export class ConsumerController {
   }
 
   @Get('activity')
+  @RequireDashboardPage('customer.activity')
+  @UseGuards(DashboardAccessGuard)
   @ApiOperation({ summary: 'List my activity', description: 'Paginated, filtered feed merged from wallet, rewards, shares, family, membership, bookings and vouchers.' })
   @ApiOkResponse({ description: 'Activity feed' })
   async activity(@CurrentUser() user: UserResponseDto, @Query() query: ConsumerActivityQueryDto) {
@@ -229,6 +241,8 @@ export class ConsumerController {
   }
 
   @Get('referrals')
+  @RequireDashboardPage('customer.referrals')
+  @UseGuards(DashboardAccessGuard)
   @ApiOperation({ summary: 'List my referrals', description: 'Paginated referrals attributed to the customer.' })
   @ApiOkResponse({ description: 'Referrals' })
   async referrals(@CurrentUser() user: UserResponseDto, @Query() query: ConsumerPageQueryDto) {
@@ -236,6 +250,8 @@ export class ConsumerController {
   }
 
   @Post('referrals/invite')
+  @RequireDashboardPage('customer.referrals')
+  @UseGuards(DashboardAccessGuard)
   @ApiOperation({ summary: 'Invite a friend by email', description: 'Sends a transactional referral invitation through Resend (or SMTP fallback).' })
   @ApiBody({ type: ConsumerInviteDto })
   @ApiCreatedResponse({ description: 'Invitation queued' })
@@ -244,6 +260,8 @@ export class ConsumerController {
   }
 
   @Get('notifications')
+  @RequireDashboardPage('customer.notifications')
+  @UseGuards(DashboardAccessGuard)
   @ApiOperation({ summary: 'List my notifications', description: 'Paginated notifications with unread count; filter by all / unread / read.' })
   @ApiQuery({ name: 'filter', required: false, enum: ['all', 'unread', 'read'] })
   @ApiOkResponse({ description: 'Notifications' })
@@ -252,6 +270,8 @@ export class ConsumerController {
   }
 
   @Patch('notifications/read-all')
+  @RequireDashboardPage('customer.notifications')
+  @UseGuards(DashboardAccessGuard)
   @ApiOperation({ summary: 'Mark all notifications read' })
   @ApiOkResponse({ description: 'All notifications marked read' })
   async markAllNotificationsRead(@CurrentUser() user: UserResponseDto) {
@@ -259,6 +279,8 @@ export class ConsumerController {
   }
 
   @Patch('notifications/:id')
+  @RequireDashboardPage('customer.notifications')
+  @UseGuards(DashboardAccessGuard)
   @ApiOperation({ summary: 'Mark a notification read/unread', description: 'Owner-scoped notification update.' })
   @ApiBody({ schema: { properties: { read: { type: 'boolean', example: true } } } })
   @ApiOkResponse({ description: 'Notification updated' })
@@ -275,6 +297,8 @@ export class ConsumerController {
   }
 
   @Delete('notifications/:id')
+  @RequireDashboardPage('customer.notifications')
+  @UseGuards(DashboardAccessGuard)
   @ApiOperation({ summary: 'Dismiss a notification', description: 'Owner-scoped delete.' })
   @ApiOkResponse({ description: 'Notification removed' })
   async removeNotification(@CurrentUser() user: UserResponseDto, @Param('id', new ParseUUIDPipe()) id: string) {
@@ -282,6 +306,8 @@ export class ConsumerController {
   }
 
   @Get('bookings')
+  @RequireDashboardPage('customer.bookings')
+  @UseGuards(DashboardAccessGuard)
   @ApiOperation({ summary: 'List my appointments', description: 'Paginated appointments booked with the customer email.' })
   @ApiOkResponse({ description: 'Bookings' })
   async bookings(@CurrentUser() user: UserResponseDto, @Query() query: ConsumerPageQueryDto) {
@@ -289,6 +315,8 @@ export class ConsumerController {
   }
 
   @Patch('bookings/:id/cancel')
+  @RequireDashboardPage('customer.bookings')
+  @UseGuards(DashboardAccessGuard)
   @ApiOperation({ summary: 'Cancel my appointment', description: 'Cancels an appointment that belongs to the signed-in customer email.' })
   @ApiOkResponse({ description: 'Appointment cancelled' })
   @ApiForbiddenResponse({ description: 'Appointment belongs to another customer' })
@@ -297,6 +325,8 @@ export class ConsumerController {
   }
 
   @Patch('bookings/:id/reschedule')
+  @RequireDashboardPage('customer.bookings')
+  @UseGuards(DashboardAccessGuard)
   @ApiOperation({ summary: 'Request an appointment reschedule', description: 'Moves an appointment belonging to the signed-in customer and returns it to pending for business approval.' })
   @ApiBody({ type: RescheduleAppointmentDto })
   @ApiOkResponse({ description: 'Reschedule requested' })
@@ -311,6 +341,8 @@ export class ConsumerController {
   }
 
   @Get('family-invitations')
+  @RequireDashboardPage('customer.family')
+  @UseGuards(DashboardAccessGuard)
   @ApiOperation({ summary: 'List my pending family invitations' })
   @ApiOkResponse({ description: 'Pending invitations' })
   async familyInvitations(@CurrentUser() user: UserResponseDto) {
@@ -318,6 +350,8 @@ export class ConsumerController {
   }
 
   @Post('family-invitations')
+  @RequireDashboardPage('customer.family')
+  @UseGuards(DashboardAccessGuard)
   @ApiOperation({ summary: 'Invite a family member or friend', description: 'Creates a pending invitation. No MCOM account is required until the invitation is accepted.' })
   @ApiBody({ type: CreateFamilyInvitationDto })
   @ApiCreatedResponse({ description: 'Invitation created' })
@@ -327,6 +361,8 @@ export class ConsumerController {
   }
 
   @Delete('family-invitations/:id')
+  @RequireDashboardPage('customer.family')
+  @UseGuards(DashboardAccessGuard)
   @ApiOperation({ summary: 'Revoke a pending family invitation' })
   @ApiOkResponse({ description: 'Invitation revoked' })
   async revokeFamilyInvitation(@CurrentUser() user: UserResponseDto, @Param('id', new ParseUUIDPipe()) id: string) {
@@ -377,6 +413,8 @@ export class ConsumerController {
   }
 
   @Post('wishlist')
+  @RequireDashboardPage('customer.wishlist')
+  @UseGuards(DashboardAccessGuard)
   @ApiOperation({ summary: 'Add a wish-list item' })
   @ApiBody({ type: CreateConsumerWishlistItemDto })
   @ApiCreatedResponse({ description: 'Wish added' })
@@ -385,6 +423,8 @@ export class ConsumerController {
   }
 
   @Patch('wishlist/:id')
+  @RequireDashboardPage('customer.wishlist')
+  @UseGuards(DashboardAccessGuard)
   @ApiOperation({ summary: 'Update a wish-list item' })
   @ApiBody({ type: UpdateConsumerWishlistItemDto })
   @ApiOkResponse({ description: 'Wish updated' })
@@ -397,6 +437,8 @@ export class ConsumerController {
   }
 
   @Delete('wishlist/:id')
+  @RequireDashboardPage('customer.wishlist')
+  @UseGuards(DashboardAccessGuard)
   @ApiOperation({ summary: 'Remove a wish-list item' })
   @ApiOkResponse({ description: 'Wish removed' })
   async removeWish(@CurrentUser() user: UserResponseDto, @Param('id', new ParseUUIDPipe()) id: string) {

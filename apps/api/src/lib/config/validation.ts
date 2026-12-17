@@ -63,4 +63,11 @@ export const validationSchema = Joi.object({
   // Central Hub Solution user id from SSO.
   MCOM_PAY_ENABLED: Joi.string().valid('true', 'false').default('true'),
   REDIS_URL: Joi.string().optional().empty('').default('redis://localhost:6379'),
+  // Admin-controlled dashboard navigation access.
+  // Per-process cache TTL fallback (ms) when LISTEN/NOTIFY is unavailable.
+  DASHBOARD_ACCESS_CACHE_TTL_MS: Joi.number().integer().min(0).max(300000).default(30000),
+  // Set to "false" to disable the Postgres LISTEN/NOTIFY invalidation listener.
+  DASHBOARD_ACCESS_LISTEN_ENABLED: Joi.string().valid('true', 'false').default('true'),
+  // Lifetime of signed, preview-scoped tokens (seconds).
+  DASHBOARD_ACCESS_PREVIEW_TTL_SECONDS: Joi.number().integer().min(30).max(3600).default(120),
 })

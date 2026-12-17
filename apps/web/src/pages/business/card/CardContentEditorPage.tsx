@@ -716,7 +716,7 @@ export default function CardContentEditorPage() {
 
             <div className="mt-3 rounded-xl border border-cyan-100 dark:border-cyan-500/20 bg-cyan-50/60 dark:bg-cyan-500/5 p-3">
               <p className="text-xs font-semibold text-cyan-800 dark:text-cyan-300">Appointment booking</p>
-              <p className="text-[11px] leading-relaxed text-cyan-700/80 dark:text-cyan-300/70 mt-0.5">
+              <p className="text-xs leading-relaxed text-cyan-700/80 dark:text-cyan-300/70 mt-0.5">
                 Booking availability, duration and services are managed for your whole business.
               </p>
               <Link to="/b/appointments" className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-700 dark:text-cyan-300 hover:underline">

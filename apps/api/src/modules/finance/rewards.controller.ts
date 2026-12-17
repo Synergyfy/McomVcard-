@@ -22,6 +22,8 @@ import { ApiResponse } from '../../lib/utils/api-response'
 import { RewardsService } from './rewards.service'
 import { RewardBalanceResponseDto, RewardTransactionResponseDto } from './dto/reward-response.dto'
 import { CreateRewardTransactionDto } from './dto/create-reward-transaction.dto'
+import { RequireDashboardPage } from '../dashboard-access/decorators/require-dashboard-page.decorator'
+import { DashboardAccessGuard } from '../dashboard-access/guards/dashboard-access.guard'
 
 @ApiTags('finance')
 @ApiExtraModels(ApiResponse, RewardBalanceResponseDto, RewardTransactionResponseDto)
@@ -50,6 +52,8 @@ export class RewardsController {
   }
 
   @Post('rewards/balance')
+  @RequireDashboardPage('business.rewards.issue')
+  @UseGuards(DashboardAccessGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Create my reward balance', description: 'Creates the authenticated user\'s reward balance (one per user). Returns the existing balance if already created. Per-user scoped.' })
   @ApiCreatedResponse({
@@ -89,6 +93,8 @@ export class RewardsController {
   }
 
   @Post('rewards/transactions')
+  @RequireDashboardPage('business.rewards.issue')
+  @UseGuards(DashboardAccessGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Create a reward transaction', description: 'Records a reward transaction. EARN/ADJUST require ADMIN; authenticated users may REDEEM or EXPIRE their own points.' })
   @ApiBody({ type: CreateRewardTransactionDto, examples: { default: { summary: 'Redeem points', value: { type: 'REDEEM', amount: 100, description: 'Points redemption' } } } })

@@ -101,6 +101,7 @@ const IntegrationActivityPage = lazy(() => import('../pages/admin/integrations/I
 const SystemStatusPage = lazy(() => import('../pages/admin/system-info/SystemStatusPage'))
 const QRSettingsPage = lazy(() => import('../pages/admin/qr-management/QRSettingsPage'))
 const SectionSettingsPage = lazy(() => import('../pages/admin/settings/SectionSettingsPage'))
+const DashboardAccessPage = lazy(() => import('../pages/admin/dashboard-access/DashboardAccessPage'))
 
 export const adminRouteElements = (
   <>
@@ -195,6 +196,7 @@ export const adminRouteElements = (
         <Route path="/admin/integration-activity" element={<IntegrationActivityPage />} />
         <Route path="/admin/support" element={<SupportCenterPage />} />
         <Route path="/admin/settings" element={<SettingsPage />} />
+        <Route path="/admin/dashboard-access" element={<DashboardAccessPage />} />
         <Route path="/admin/settings/sectors" element={<AdminSectorsPage />} />
         <Route path="/admin/settings/seasons" element={<AdminSeasonsPage />} />
         <Route path="/admin/settings/vcards" element={<SectionSettingsPage section="vcards" />} />

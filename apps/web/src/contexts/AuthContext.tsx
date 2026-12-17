@@ -59,7 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Admin pages use their own isolated session (AdminAuthProvider). Trying
     // the regular user refresh there always 401s because the admin cookie is
     // scoped to /api/admin, so skip it and avoid noisy failed requests.
-    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
+    if (typeof window !== 'undefined' && (window.location.pathname.startsWith('/admin') || window.location.pathname.startsWith('/preview'))) {
       tokenStore.clear()
       setIsLoading(false)
       return

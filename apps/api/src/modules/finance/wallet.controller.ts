@@ -14,6 +14,8 @@ import {
   getSchemaPath,
 } from '@nestjs/swagger'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
+import { RequireDashboardPage } from '../dashboard-access/decorators/require-dashboard-page.decorator'
+import { DashboardAccessGuard } from '../dashboard-access/guards/dashboard-access.guard'
 import { CapabilityGuard } from '../capabilities/capability.guard'
 import { RequireCapability } from '../capabilities/require-capability.decorator'
 import { CurrentUser } from '../auth/current-user.decorator'
@@ -27,7 +29,8 @@ import { AllocateToChildDto } from './dto/allocate-to-child.dto'
 
 @ApiTags('finance')
 @ApiExtraModels(ApiResponse, WalletResponseDto, WalletTransactionResponseDto)
-@UseGuards(JwtAuthGuard, CapabilityGuard)
+@RequireDashboardPage('business.wallet')
+@UseGuards(JwtAuthGuard, CapabilityGuard, DashboardAccessGuard)
 @RequireCapability('wallet')
 @Controller()
 export class WalletController {

@@ -29,18 +29,21 @@ import { CreateAvailabilityDto } from './dto/create-availability.dto'
 import { UpdateAvailabilityDto } from './dto/update-availability.dto'
 import { CreateBookingRuleDto } from './dto/create-booking-rule.dto'
 import { UpdateBookingRuleDto } from './dto/update-booking-rule.dto'
+import { RequireDashboardPage } from '../dashboard-access/decorators/require-dashboard-page.decorator'
+import { DashboardAccessGuard } from '../dashboard-access/guards/dashboard-access.guard'
 
 @ApiTags('appointments')
 @ApiExtraModels(ApiResponse, AppointmentResponseDto, AvailabilityResponseDto, BookingRuleResponseDto)
 @UseGuards(JwtAuthGuard, CapabilityGuard)
 @RequireCapability('appointments')
+@RequireDashboardPage('business.appointments')
 @Controller()
 export class AppointmentsController {
   constructor(private readonly appointmentsService: AppointmentsService) {}
 
   // --- Booking rules ---
 
-  @UseGuards(BusinessAccessGuard)
+  @UseGuards(BusinessAccessGuard, DashboardAccessGuard)
   @Get('businesses/:id/booking-rules')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get business booking rules', description: 'Returns the booking engine configuration for a business. Readable by any authenticated user.' })
@@ -59,7 +62,7 @@ export class AppointmentsController {
     return this.appointmentsService.getRules(id)
   }
 
-  @UseGuards(BusinessAccessGuard)
+  @UseGuards(BusinessAccessGuard, DashboardAccessGuard)
   @Post('businesses/:id/booking-rules')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Configure business booking rules', description: 'Creates the booking engine configuration for a business owned by the authenticated user. One set of rules per business.' })
@@ -81,7 +84,7 @@ export class AppointmentsController {
     return this.appointmentsService.createRules(id, user.id, body)
   }
 
-  @UseGuards(BusinessAccessGuard)
+  @UseGuards(BusinessAccessGuard, DashboardAccessGuard)
   @Patch('booking-rules/:id')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Update business booking rules', description: 'Updates the booking engine configuration for a business owned by the authenticated user.' })
@@ -105,7 +108,7 @@ export class AppointmentsController {
 
   // --- Availability ---
 
-  @UseGuards(BusinessAccessGuard)
+  @UseGuards(BusinessAccessGuard, DashboardAccessGuard)
   @Get('businesses/:id/availability')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'List business availability', description: 'Returns the weekly availability slots for a business. Readable by any authenticated user.' })
@@ -128,7 +131,7 @@ export class AppointmentsController {
     return this.appointmentsService.listAvailability(id)
   }
 
-  @UseGuards(BusinessAccessGuard)
+  @UseGuards(BusinessAccessGuard, DashboardAccessGuard)
   @Post('businesses/:id/availability')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Add a weekly availability slot', description: 'Creates a weekly availability slot for a business owned by the authenticated user.' })
@@ -150,7 +153,7 @@ export class AppointmentsController {
     return this.appointmentsService.createAvailability(id, user.id, body)
   }
 
-  @UseGuards(BusinessAccessGuard)
+  @UseGuards(BusinessAccessGuard, DashboardAccessGuard)
   @Patch('businesses/:id/availability')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Bulk upsert weekly availability slots', description: 'Creates or updates multiple weekly availability slots for a business owned by the authenticated user. Slots are matched by day_of_week.' })
@@ -172,7 +175,7 @@ export class AppointmentsController {
     return this.appointmentsService.bulkUpsertAvailability(id, user.id, body)
   }
 
-  @UseGuards(BusinessAccessGuard)
+  @UseGuards(BusinessAccessGuard, DashboardAccessGuard)
   @Patch('availability/:id')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Update a weekly availability slot', description: 'Updates an availability slot for a business owned by the authenticated user.' })
@@ -194,7 +197,7 @@ export class AppointmentsController {
     return this.appointmentsService.updateAvailability(id, user.id, body)
   }
 
-  @UseGuards(BusinessAccessGuard)
+  @UseGuards(BusinessAccessGuard, DashboardAccessGuard)
   @Delete('availability/:id')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Remove a weekly availability slot', description: 'Removes an availability slot for a business owned by the authenticated user.' })
@@ -217,6 +220,7 @@ export class AppointmentsController {
   // --- Appointments ---
 
   @Post('businesses/:id/appointments')
+  @UseGuards(DashboardAccessGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Book an appointment', description: 'Requests an appointment at a business. Any authenticated user can book, subject to the business booking rules and availability.' })
   @ApiBody({ type: CreateAppointmentDto, examples: { default: { summary: 'Book a slot', value: { customer_name: 'John Miller', customer_email: 'john@example.com', customer_phone: '+44 7700 900123', date: '2026-09-15', start_time: '10:30' } } } })
@@ -236,7 +240,7 @@ export class AppointmentsController {
     return this.appointmentsService.book(id, body)
   }
 
-  @UseGuards(BusinessAccessGuard)
+  @UseGuards(BusinessAccessGuard, DashboardAccessGuard)
   @Get('businesses/:id/appointments')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'List business appointments', description: 'Returns all appointments for a business owned by the authenticated user.' })
@@ -260,7 +264,7 @@ export class AppointmentsController {
     return this.appointmentsService.listForBusiness(id, user.id)
   }
 
-  @UseGuards(BusinessAccessGuard)
+  @UseGuards(BusinessAccessGuard, DashboardAccessGuard)
   @Get('appointments/:id')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get an appointment', description: 'Returns a single appointment for a business owned by the authenticated user.' })
@@ -280,7 +284,7 @@ export class AppointmentsController {
     return this.appointmentsService.getForOwner(id, user.id)
   }
 
-  @UseGuards(BusinessAccessGuard)
+  @UseGuards(BusinessAccessGuard, DashboardAccessGuard)
   @Patch('appointments/:id/status')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Update appointment status', description: 'Updates the status of an appointment (pending, confirmed, cancelled, completed) for a business owned by the authenticated user.' })
@@ -302,7 +306,7 @@ export class AppointmentsController {
     return this.appointmentsService.updateStatus(id, user.id, body)
   }
 
-  @UseGuards(BusinessAccessGuard)
+  @UseGuards(BusinessAccessGuard, DashboardAccessGuard)
   @Patch('appointments/:id/reschedule')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Reschedule an appointment', description: 'Moves an appointment to a new date/time, re-validating availability and conflicts, for a business owned by the authenticated user.' })
@@ -324,7 +328,7 @@ export class AppointmentsController {
     return this.appointmentsService.reschedule(id, user.id, body)
   }
 
-  @UseGuards(BusinessAccessGuard)
+  @UseGuards(BusinessAccessGuard, DashboardAccessGuard)
   @Delete('appointments/:id')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Delete an appointment', description: 'Deletes an appointment for a business owned by the authenticated user.' })
