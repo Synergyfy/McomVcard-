@@ -6,6 +6,8 @@ import { CapabilityGuard } from '../capabilities/capability.guard'
 import { RequireCapability } from '../capabilities/require-capability.decorator'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { DashboardService } from './dashboard.service'
+import { RequireDashboardPage } from '../dashboard-access/decorators/require-dashboard-page.decorator'
+import { DashboardAccessGuard } from '../dashboard-access/guards/dashboard-access.guard'
 
 @ApiTags('dashboard')
 @ApiBearerAuth()
@@ -24,7 +26,8 @@ export class DashboardController {
 
   @Get('reports')
   @RequireCapability('reports')
-  @UseGuards(CapabilityGuard)
+  @RequireDashboardPage('business.reports')
+  @UseGuards(CapabilityGuard, DashboardAccessGuard)
   @ApiOperation({ summary: 'Get aggregated business reports for a date range' })
   @ApiQuery({ name: 'range', required: false, enum: ['7d', '30d', '90d'] })
   @ApiUnauthorizedResponse({ description: 'Unauthorized' })
@@ -35,7 +38,8 @@ export class DashboardController {
 
   @Get('qr-stats')
   @RequireCapability('customQrCodes')
-  @UseGuards(CapabilityGuard)
+  @RequireDashboardPage('business.qr')
+  @UseGuards(CapabilityGuard, DashboardAccessGuard)
   @ApiOperation({ summary: 'Get QR scan statistics for the business' })
   @ApiQuery({ name: 'days', required: false, type: Number })
   @ApiUnauthorizedResponse({ description: 'Unauthorized' })

@@ -12,6 +12,8 @@ import { Repository } from 'typeorm'
 import { Business } from '../businesses/entities/business.entity'
 import { CreateCustomerNoteDto } from './dto/create-customer-note.dto'
 import { UpdateCustomerNoteDto } from './dto/update-customer-note.dto'
+import { RequireDashboardPage } from '../dashboard-access/decorators/require-dashboard-page.decorator'
+import { DashboardAccessGuard } from '../dashboard-access/guards/dashboard-access.guard'
 
 @ApiTags('customers')
 @ApiBearerAuth()
@@ -49,6 +51,8 @@ export class CustomersController {
   }
 
   @Get(':email/detail')
+  @RequireDashboardPage('business.customers')
+  @UseGuards(DashboardAccessGuard)
   @ApiOperation({
     summary: 'Get one customer in detail',
     description: 'Aggregated view of a single customer matched case-insensitively by email. Returns the enriched customer summary (same shape as the list, incl. derived status and membership tier) plus their appointments, reviews, card shares, business activity log and active membership block. 404 when the email has no interactions, account or membership with this business.',
@@ -69,6 +73,8 @@ export class CustomersController {
   // ---- Customer notes ----
 
   @Get(':email/notes')
+  @RequireDashboardPage('business.customers')
+  @UseGuards(DashboardAccessGuard)
   @ApiOperation({
     summary: 'List notes for a customer',
     description: 'Returns the private notes the authenticated user\'s business keeps about one customer (matched case-insensitively by email), newest first.',
@@ -82,6 +88,8 @@ export class CustomersController {
   }
 
   @Post(':email/notes')
+  @RequireDashboardPage('business.customers')
+  @UseGuards(DashboardAccessGuard)
   @ApiOperation({
     summary: 'Add a note for a customer',
     description: 'Creates a private note about one customer on behalf of the authenticated user. The customer does not need to have interacted with the business yet.',
@@ -97,6 +105,8 @@ export class CustomersController {
   }
 
   @Patch('notes/:noteId')
+  @RequireDashboardPage('business.customers')
+  @UseGuards(DashboardAccessGuard)
   @ApiOperation({
     summary: 'Update a customer note',
     description: 'Updates the text of a note belonging to the authenticated user\'s business.',
@@ -112,6 +122,8 @@ export class CustomersController {
   }
 
   @Delete('notes/:noteId')
+  @RequireDashboardPage('business.customers')
+  @UseGuards(DashboardAccessGuard)
   @ApiOperation({
     summary: 'Delete a customer note',
     description: 'Permanently deletes a note belonging to the authenticated user\'s business.',

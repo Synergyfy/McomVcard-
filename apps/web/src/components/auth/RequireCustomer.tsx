@@ -1,4 +1,5 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
+import GenericUnavailable from '../dashboard-access/GenericUnavailable'
 import { useAuth } from '../../contexts/AuthContext'
 
 /**
@@ -29,13 +30,14 @@ export default function RequireCustomer() {
   const identity = String(user.role || user.profile_type || '').toUpperCase()
 
   // Only Central-provisioned customers may use the customer dashboard. There
-  // is deliberately no email/password customer login path.
+  // is deliberately no email/password customer login path. Role-mismatched
+  // visits render the generic unavailable state (not the admin-disabled copy).
   if (identity !== 'CUSTOMER') {
-    if (identity === 'ADMIN') return <Navigate to="/admin" replace />
+    if (identity === 'ADMIN') return <GenericUnavailable backTo="/admin" />
     if (identity === 'BUSINESS' || identity === 'BUSINESS_OWNER' || identity === 'STAFF') {
-      return <Navigate to="/b/dashboard" replace />
+      return <GenericUnavailable backTo="/b/dashboard" />
     }
-    return <Navigate to="/" replace />
+    return <GenericUnavailable backTo="/" />
   }
 
   return <Outlet />

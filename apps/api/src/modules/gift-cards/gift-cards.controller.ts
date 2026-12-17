@@ -24,6 +24,8 @@ import { CreateGiftCardDto } from './dto/create-gift-card.dto'
 import { UpdateGiftCardDto } from './dto/update-gift-card.dto'
 import { GiftCardResponseDto } from './dto/gift-card-response.dto'
 import { IssueGiftCardECardDto } from './dto/issue-gift-card.dto'
+import { RequireDashboardPage } from '../dashboard-access/decorators/require-dashboard-page.decorator'
+import { DashboardAccessGuard } from '../dashboard-access/guards/dashboard-access.guard'
 
 type GiftCardActor = UserResponseDto & { roles?: string[] }
 
@@ -36,6 +38,8 @@ export class GiftCardsController {
   constructor(private readonly giftCardsService: GiftCardsService) {}
 
   @Post()
+  @RequireDashboardPage('business.rewards.gift-cards')
+  @UseGuards(DashboardAccessGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Create a gift card', description: 'Creates a gift card for a business owned by the authenticated user.' })
   @ApiBody({
@@ -102,6 +106,8 @@ export class GiftCardsController {
   }
 
   @Post(':id/issue')
+  @RequireDashboardPage('business.rewards.gift-cards')
+  @UseGuards(DashboardAccessGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Issue a configurable eCard instance from a gift card template' })
   @ApiCreatedResponse({ description: 'eCard issued from gift card' })
@@ -118,6 +124,8 @@ export class GiftCardsController {
   }
 
   @Patch(':id')
+  @RequireDashboardPage('business.rewards.gift-cards')
+  @UseGuards(DashboardAccessGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Update a gift card', description: 'Updates a gift card owned by the authenticated user.' })
   @ApiBody({
@@ -143,6 +151,8 @@ export class GiftCardsController {
   }
 
   @Delete(':id')
+  @RequireDashboardPage('business.rewards.gift-cards')
+  @UseGuards(DashboardAccessGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Delete a gift card', description: 'Permanently deletes a gift card owned by the authenticated user.' })
   @ApiOkResponse({

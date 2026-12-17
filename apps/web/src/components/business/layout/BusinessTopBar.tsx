@@ -6,7 +6,11 @@ import { businessService, type Business, type Membership } from '../../../servic
 import { useCapabilities } from '../../../hooks/useCapabilities'
 import Logo from '../../common/Logo'
 
-export default function BusinessTopBar() {
+interface BusinessTopBarProps {
+    onOpenNav?: () => void
+}
+
+export default function BusinessTopBar({ onOpenNav }: BusinessTopBarProps) {
     const { user, logout } = useAuth()
     const { capabilities } = useCapabilities()
     const navigate = useNavigate()
@@ -55,6 +59,19 @@ export default function BusinessTopBar() {
     return (
         <header className="sticky top-0 z-30 h-16 bg-white/90 dark:bg-gray-900/90 backdrop-blur border-b border-gray-200 dark:border-gray-800 flex items-center justify-between px-4 sm:px-6 shrink-0">
             <div className="flex items-center gap-3 min-w-0">
+                {/* Mobile navigation menu */}
+                {onOpenNav && (
+                    <button
+                        type="button"
+                        onClick={onOpenNav}
+                        aria-label="Open navigation menu"
+                        className="md:hidden inline-flex items-center justify-center rounded-lg p-2 -ml-1 text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
+                    >
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+                        </svg>
+                    </button>
+                )}
                 {/* Mobile logo */}
                 <div className="md:hidden shrink-0">
                     <Logo />

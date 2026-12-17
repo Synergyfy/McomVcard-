@@ -23,6 +23,8 @@ import { CashbackProgramsService } from './cashback-programs.service'
 import { CreateCashbackProgramDto } from './dto/create-cashback-program.dto'
 import { UpdateCashbackProgramDto } from './dto/update-cashback-program.dto'
 import { CashbackProgramResponseDto } from './dto/cashback-program-response.dto'
+import { RequireDashboardPage } from '../dashboard-access/decorators/require-dashboard-page.decorator'
+import { DashboardAccessGuard } from '../dashboard-access/guards/dashboard-access.guard'
 
 @ApiTags('cashback-programs')
 @ApiExtraModels(ApiResponse, CashbackProgramResponseDto)
@@ -33,6 +35,8 @@ export class CashbackProgramsController {
   constructor(private readonly cashbackProgramsService: CashbackProgramsService) {}
 
   @Post()
+  @RequireDashboardPage('business.rewards.cashback')
+  @UseGuards(DashboardAccessGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Create a cashback program', description: 'Creates a cashback program for a business owned by the authenticated user.' })
   @ApiBody({
@@ -99,6 +103,8 @@ export class CashbackProgramsController {
   }
 
   @Patch(':id')
+  @RequireDashboardPage('business.rewards.cashback')
+  @UseGuards(DashboardAccessGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Update a cashback program', description: 'Updates a cashback program owned by the authenticated user.' })
   @ApiBody({
@@ -124,6 +130,8 @@ export class CashbackProgramsController {
   }
 
   @Delete(':id')
+  @RequireDashboardPage('business.rewards.cashback')
+  @UseGuards(DashboardAccessGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Delete a cashback program', description: 'Permanently deletes a cashback program owned by the authenticated user.' })
   @ApiOkResponse({

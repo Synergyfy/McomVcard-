@@ -10,6 +10,8 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger'
 import { IsEmail, IsOptional, IsUUID } from 'class-validator'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
+import { RequireDashboardPage } from '../dashboard-access/decorators/require-dashboard-page.decorator'
+import { DashboardAccessGuard } from '../dashboard-access/guards/dashboard-access.guard'
 import { RolesGuard } from '../roles/guards/roles.guard'
 import { Roles } from '../roles/decorators/roles.decorator'
 import { CurrentUser } from '../auth/current-user.decorator'
@@ -28,8 +30,9 @@ class IssueConsumerCardBodyDto {
 
 @ApiTags('business-consumer-distribution')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, DashboardAccessGuard)
 @Roles('BUSINESS_OWNER')
+@RequireDashboardPage('business.distribution')
 @Controller('businesses')
 export class BusinessConsumerDistributionController {
   constructor(private readonly distribution: BusinessConsumerDistributionService) {}

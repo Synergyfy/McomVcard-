@@ -13,6 +13,11 @@ export default () => ({
     password: process.env.POSTGRES_PASSWORD || 'postgres',
     database: process.env.POSTGRES_NAME || 'mcomvcard',
   },
+  dashboardAccess: {
+    cacheTtlMs: Number(process.env.DASHBOARD_ACCESS_CACHE_TTL_MS ?? 30000),
+    listenEnabled: String(process.env.DASHBOARD_ACCESS_LISTEN_ENABLED ?? 'true').toLowerCase() !== 'false',
+    previewTtlSeconds: Number(process.env.DASHBOARD_ACCESS_PREVIEW_TTL_SECONDS ?? 120),
+  },
   mcom: {
     solutionsUrl: (process.env.MCOM_SOLUTIONS_URL || 'http://localhost:3010').replace(/\/+$/, ''),
     clientId: process.env.MCOM_CLIENT_ID || '',

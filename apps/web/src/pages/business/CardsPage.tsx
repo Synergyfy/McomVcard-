@@ -369,13 +369,13 @@ function FlipCard({ faces }: { faces: CardFaces }) {
                             onClick={() => setFace(f)}
                             className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${face === f
                                 ? 'bg-white dark:bg-gray-600 text-gray-900 dark:text-white shadow-sm'
-                                : 'text-gray-500 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white'}`}
+                                : 'text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white'}`}
                         >
                             {f === 'front' ? 'Front' : 'Back'}
                         </button>
                     ))}
                 </div>
-                <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400">85 × 55 mm</span>
+                <span className="text-xs font-medium text-gray-500 dark:text-gray-400">85 × 55 mm</span>
             </div>
             <div className="flex justify-center" style={{ perspective: '1200px' }}>
                 <button
@@ -389,7 +389,7 @@ function FlipCard({ faces }: { faces: CardFaces }) {
                     <div key={face} className="w-full h-full animate-card-face-in">
                         <LayoutFaceContent face={face} sections={face === 'front' ? faces.front : faces.back} />
                     </div>
-                    <span className="absolute bottom-2 right-2 z-20 px-2 py-0.5 rounded-full bg-black/55 text-white text-[10px] font-semibold opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                    <span className="absolute bottom-2 right-2 z-20 px-2 py-0.5 rounded-full bg-black/55 text-white text-xs font-semibold opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
                         Click to flip
                     </span>
                 </button>
@@ -483,9 +483,9 @@ function BusinessCardSection({ card, faces, onUseTemplate, onShowQR, onPrint, ca
                     {/* Template info */}
                     <div className="rounded-xl border border-gray-100 dark:border-gray-700 bg-gray-50/80 dark:bg-gray-900/40 p-3.5 flex items-center justify-between gap-3">
                         <div className="min-w-0">
-                            <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Using template</p>
+                            <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Using template</p>
                             <p className="text-sm font-semibold text-gray-900 dark:text-white truncate mt-0.5">{card?.name ?? 'Business Card'}</p>
-                            <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
+                            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
                                 Assigned by Admin{card?.category ? ` · ${card.category}` : ''}
                             </p>
                         </div>
@@ -497,13 +497,13 @@ function BusinessCardSection({ card, faces, onUseTemplate, onShowQR, onPrint, ca
                     {/* Public link */}
                     {publicUrl && (
                         <div>
-                            <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1.5">Public card link</p>
+                            <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1.5">Public card link</p>
                             <div className="flex items-center gap-1.5 rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700/40 p-1.5 pl-3">
-                                <span className="flex-1 min-w-0 truncate text-[11px] font-mono text-gray-600 dark:text-gray-300" title={publicUrl}>{publicUrl}</span>
+                                <span className="flex-1 min-w-0 truncate text-xs font-mono text-gray-600 dark:text-gray-300" title={publicUrl}>{publicUrl}</span>
                                 <button
                                     type="button"
                                     onClick={() => void copyLink()}
-                                    className="shrink-0 px-2.5 py-1.5 rounded-lg bg-gray-900 dark:bg-white text-white dark:text-gray-900 text-[11px] font-semibold hover:opacity-90 transition-opacity"
+                                    className="shrink-0 px-2.5 py-1.5 rounded-lg bg-gray-900 dark:bg-white text-white dark:text-gray-900 text-xs font-semibold hover:opacity-90 transition-opacity"
                                 >
                                     {copied ? 'Copied' : 'Copy'}
                                 </button>
@@ -511,7 +511,7 @@ function BusinessCardSection({ card, faces, onUseTemplate, onShowQR, onPrint, ca
                                     href={publicUrl}
                                     target="_blank"
                                     rel="noreferrer"
-                                    className="shrink-0 px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-[11px] font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                                    className="shrink-0 px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
                                 >
                                     Open
                                 </a>
@@ -521,7 +521,7 @@ function BusinessCardSection({ card, faces, onUseTemplate, onShowQR, onPrint, ca
 
                     {/* Actions */}
                     <div className="space-y-2">
-                        <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Quick actions</p>
+                        <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Quick actions</p>
                         {can('content') && (
                             <button
                                 onClick={() => card && navigate(`/b/cards/${card.id}/edit`)}
@@ -549,7 +549,7 @@ function BusinessCardSection({ card, faces, onUseTemplate, onShowQR, onPrint, ca
                         )}
                     </div>
 
-                    <p className="text-[11px] leading-relaxed text-gray-500 dark:text-gray-400 rounded-lg bg-orange-50/60 dark:bg-orange-500/5 border border-orange-100 dark:border-orange-500/20 px-3 py-2">
+                    <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-400 rounded-lg bg-orange-50/60 dark:bg-orange-500/5 border border-orange-100 dark:border-orange-500/20 px-3 py-2">
                         Use <span className="font-semibold text-orange-700 dark:text-orange-300">Customize card</span> to update your logo, name, contacts and card details. Changes update the preview, print sheet and public link automatically.
                     </p>
                 </div>

@@ -1,6 +1,8 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common'
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
+import { RequireDashboardPage } from '../dashboard-access/decorators/require-dashboard-page.decorator'
+import { DashboardAccessGuard } from '../dashboard-access/guards/dashboard-access.guard'
 import { CapabilityGuard } from '../capabilities/capability.guard'
 import { RequireCapability } from '../capabilities/require-capability.decorator'
 import { CurrentUser } from '../auth/current-user.decorator'
@@ -11,8 +13,9 @@ import { CreateBusinessFamilyMemberDto, UpdateBusinessFamilyMemberStatusDto } fr
 
 @ApiTags('business-family')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, BusinessAccessGuard, CapabilityGuard)
+@UseGuards(JwtAuthGuard, BusinessAccessGuard, CapabilityGuard, DashboardAccessGuard)
 @RequireCapability('friendsFamily')
+@RequireDashboardPage('business.family')
 @Controller()
 export class BusinessFamilyController {
   constructor(private readonly familyService: BusinessFamilyService) {}

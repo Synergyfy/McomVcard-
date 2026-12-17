@@ -13,6 +13,8 @@ import {
   getSchemaPath,
 } from '@nestjs/swagger'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
+import { RequireDashboardPage } from '../dashboard-access/decorators/require-dashboard-page.decorator'
+import { DashboardAccessGuard } from '../dashboard-access/guards/dashboard-access.guard'
 import { BusinessAccessGuard } from '../businesses/guards/business-access.guard'
 import { CapabilityGuard } from '../capabilities/capability.guard'
 import { RequireCapability } from '../capabilities/require-capability.decorator'
@@ -47,7 +49,8 @@ export class CampaignsController {
   // --- Campaigns ---
 
   @Post()
-  @UseGuards(JwtAuthGuard, BusinessAccessGuard, CapabilityGuard)
+  @RequireDashboardPage('business.rewards.campaigns')
+  @UseGuards(JwtAuthGuard, BusinessAccessGuard, CapabilityGuard, DashboardAccessGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Create a campaign', description: 'Creates a campaign owned by one of the authenticated user\'s businesses (Business → Campaign). New campaigns start in draft.' })
   @ApiBody({
@@ -141,7 +144,8 @@ export class CampaignsController {
   }
 
   @Patch(':id')
-  @UseGuards(JwtAuthGuard, BusinessAccessGuard, CapabilityGuard)
+  @RequireDashboardPage('business.rewards.campaigns')
+  @UseGuards(JwtAuthGuard, BusinessAccessGuard, CapabilityGuard, DashboardAccessGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Update a campaign', description: 'Updates a campaign of the authenticated user (name, type, status, season, budget, dates).' })
   @ApiBody({ type: UpdateCampaignDto, examples: { activate: { summary: 'Activate a campaign', value: { status: 'active' } } } })
@@ -153,7 +157,8 @@ export class CampaignsController {
   }
 
   @Delete(':id')
-  @UseGuards(JwtAuthGuard, BusinessAccessGuard, CapabilityGuard)
+  @RequireDashboardPage('business.rewards.campaigns')
+  @UseGuards(JwtAuthGuard, BusinessAccessGuard, CapabilityGuard, DashboardAccessGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Delete a campaign', description: 'Permanently deletes a campaign of the authenticated user (cascades to offers and coupons).' })
   @ApiOkResponse({ description: 'Campaign deleted', schema: { allOf: [{ $ref: getSchemaPath(ApiResponse) }, { properties: { data: { type: 'null', nullable: true } } }] } })

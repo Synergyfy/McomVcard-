@@ -1,9 +1,31 @@
 {
   "outputDirectory": "apps/web/dist",
   "installCommand": "pnpm install",
-  "buildCommand": "pnpm --filter api build && pnpm --filter web build",
+  "buildCommand": "pnpm --filter @mcom/dashboard-access-catalog build && pnpm --filter api build && pnpm --filter web build",
   "framework": "vite",
   "rewrites": [
-    { "source": "/((?!assets/).*)", "destination": "/index.html" }
+    {
+      "source": "/((?!assets/).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/preview/dashboard-access",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "frame-ancestors 'self'"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        }
+      ]
+    }
   ]
 }

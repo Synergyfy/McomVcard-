@@ -292,7 +292,7 @@ export default function AppointmentsPage() {
               className={`inline-flex shrink-0 items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full text-xs font-semibold transition-colors ${filter === f.key ? 'bg-orange-500 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'}`}
             >
               {f.label}
-              <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${filter === f.key ? 'bg-white/20 text-white' : 'bg-white dark:bg-gray-800 text-gray-500 dark:text-gray-400'}`}>{counts[f.key]}</span>
+              <span className={`rounded-full px-1.5 py-0.5 text-xs ${filter === f.key ? 'bg-white/20 text-white' : 'bg-white dark:bg-gray-800 text-gray-500 dark:text-gray-400'}`}>{counts[f.key]}</span>
             </button>
           ))}
         </div>
@@ -369,7 +369,7 @@ export default function AppointmentsPage() {
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[920px] text-left">
                   <thead className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/80 dark:bg-gray-900/30">
-                    <tr className="text-[11px] uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                    <tr className="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
                       <th className="px-5 py-3 font-semibold">Customer</th>
                       <th className="px-4 py-3 font-semibold">Service</th>
                       <th className="px-4 py-3 font-semibold">Date &amp; time</th>

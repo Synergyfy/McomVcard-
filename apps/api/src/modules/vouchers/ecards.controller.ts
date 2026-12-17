@@ -2,6 +2,8 @@ import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Q
 import { Throttle } from '@nestjs/throttler'
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
+import { RequireDashboardPage } from '../dashboard-access/decorators/require-dashboard-page.decorator'
+import { DashboardAccessGuard } from '../dashboard-access/guards/dashboard-access.guard'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { CapabilityGuard } from '../capabilities/capability.guard'
 import { RequireCapability } from '../capabilities/require-capability.decorator'
@@ -17,7 +19,8 @@ import {
 
 @ApiTags('ecards')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@RequireDashboardPage('business.ecards')
+@UseGuards(JwtAuthGuard, DashboardAccessGuard)
 @Controller('ecards')
 export class EcardsController {
   constructor(private readonly vouchersService: VouchersService) {}

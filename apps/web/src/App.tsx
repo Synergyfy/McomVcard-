@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { HelmetProvider } from 'react-helmet-async'
 import { Toaster } from 'react-hot-toast'
 import { AuthProvider } from './contexts/AuthContext'
@@ -15,6 +15,8 @@ import RequireBusiness from './components/auth/RequireBusiness'
 import RequireBusinessAccess from './components/auth/RequireBusinessAccess'
 import CapabilityGate from './components/business/CapabilityGate'
 import { adminRouteElements } from './routes/adminRoutes'
+import { DashboardAccessProvider } from './contexts/DashboardAccessContext'
+import GenericUnavailable from './components/dashboard-access/GenericUnavailable'
 
 const HomePage = lazy(() => import('./pages/HomePage'))
 const McomVCardLandingPage = lazy(() => import('./pages/landing/McomVCardLandingPage'))
@@ -115,6 +117,7 @@ const ConsumerECardsPage = lazy(() => import('./pages/consumer/ConsumerECardsPag
 const ConsumerProgressPage = lazy(() => import('./pages/consumer/ConsumerProgressPage'))
 const ConsumerActionsPage = lazy(() => import('./pages/consumer/ConsumerActionsPage'))
 const NotFoundPage = lazy(() => import('./pages/public/NotFoundPage'))
+const DashboardAccessPreviewPage = lazy(() => import('./pages/preview/DashboardAccessPreviewPage'))
 
 function PageLoader() {
   return (
@@ -155,13 +158,27 @@ function AppToaster() {
   )
 }
 
-export default function App() {
+function AppContent() {
+  const location = useLocation()
+
+  // The isolated preview route has its own minimal layout: no auth contexts,
+  // no data hooks, no user API calls. It only verifies a short-lived preview
+  // token and receives draft state via validated postMessage.
+  if (location.pathname === '/preview/dashboard-access') {
+    return (
+      <Suspense fallback={<PageLoader />}>
+        <Routes>
+          <Route path="/preview/dashboard-access" element={<DashboardAccessPreviewPage />} />
+        </Routes>
+      </Suspense>
+    )
+  }
+
   return (
-    <HelmetProvider>
-      <AuthProvider>
-        <AdminAuthProvider>
+    <AuthProvider>
+      <AdminAuthProvider>
         <ThemeProvider>
-          <BrowserRouter>
+          <DashboardAccessProvider>
             <Suspense fallback={<PageLoader />}>
               <Routes>
                 <Route element={<Layout />}>
@@ -226,7 +243,7 @@ export default function App() {
                   <Route path="/user/analytics" element={<AnalyticsPage />} />
                   <Route path="/user/subscription" element={<SubscriptionPage />} />
                   <Route path="/user/settings" element={<UserSettingsPage />} />
-                  </Route>
+                </Route>
                 </Route>
 
                 {/* ── MCOMVCard Business Operations Dashboard (isolated) ── */}
@@ -267,6 +284,7 @@ export default function App() {
                   <Route path="/b/ecards" element={<BusinessECardsPage />} />
                   <Route path="/b/catalog" element={<BusinessCatalogPage />} />
                   <Route path="/b/distribution" element={<BusinessConsumerDistributionPage />} />
+                  <Route path="*" element={<GenericUnavailable title="This page isn't available" backTo="/b/dashboard" />} />
                 </Route>
                 </Route>
 
@@ -294,6 +312,7 @@ export default function App() {
                   <Route path="/c/ecards" element={<ConsumerECardsPage />} />
                   <Route path="/c/progress" element={<ConsumerProgressPage />} />
                   <Route path="/c/actions" element={<ConsumerActionsPage />} />
+                  <Route path="*" element={<GenericUnavailable title="This page isn't available" backTo="/c/dashboard" />} />
                 </Route>
                 </Route>
 
@@ -301,11 +320,20 @@ export default function App() {
                 <Route path="*" element={<NotFoundPage />} />
               </Routes>
             </Suspense>
-          </BrowserRouter>
+          </DashboardAccessProvider>
           <AppToaster />
         </ThemeProvider>
-        </AdminAuthProvider>
-      </AuthProvider>
+      </AdminAuthProvider>
+    </AuthProvider>
+  )
+}
+
+export default function App() {
+  return (
+    <HelmetProvider>
+      <BrowserRouter>
+        <AppContent />
+      </BrowserRouter>
     </HelmetProvider>
   )
 }

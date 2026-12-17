@@ -1,4 +1,5 @@
 import { Navigate, Outlet, useLocation, Link } from 'react-router-dom'
+import GenericUnavailable from '../dashboard-access/GenericUnavailable'
 import { useAuth } from '../../contexts/AuthContext'
 
 const BUSINESS_ROLES = ['BUSINESS', 'BUSINESS_OWNER', 'STAFF']
@@ -33,8 +34,10 @@ export default function RequireBusinessAccess() {
 
   const role = (user.role || user.profile_type || '').toUpperCase()
   if (!BUSINESS_ROLES.includes(role)) {
-    if (role === 'CUSTOMER') return <Navigate to="/c/dashboard" replace />
-    return <Navigate to="/login?error=role" replace />
+    if (role === 'CUSTOMER') {
+      return <GenericUnavailable backTo="/c/dashboard" />
+    }
+    return <GenericUnavailable backTo="/" />
   }
 
   const hasAccess = user.permissions?.can_access_vcard === true

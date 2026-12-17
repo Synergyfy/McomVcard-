@@ -14,6 +14,8 @@ import {
   getSchemaPath,
 } from '@nestjs/swagger'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
+import { RequireDashboardPage } from '../dashboard-access/decorators/require-dashboard-page.decorator'
+import { DashboardAccessGuard } from '../dashboard-access/guards/dashboard-access.guard'
 import { CapabilityGuard } from '../capabilities/capability.guard'
 import { RequireCapability } from '../capabilities/require-capability.decorator'
 import { CurrentUser } from '../auth/current-user.decorator'
@@ -26,12 +28,13 @@ import { NotificationResponseDto, UnreadCountDto } from './dto/notification-resp
 @ApiTags('notifications')
 @ApiExtraModels(ApiResponse, NotificationResponseDto, UnreadCountDto)
 @RequireCapability('notifications')
+@RequireDashboardPage('business.notifications')
 @Controller('notifications')
 export class NotificationsController {
   constructor(private readonly notificationsService: NotificationsService) {}
 
   @Post()
-  @UseGuards(JwtAuthGuard, CapabilityGuard)
+  @UseGuards(JwtAuthGuard, CapabilityGuard, DashboardAccessGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Create a notification', description: 'Creates an in-app notification for a user and dispatches it through the abstracted delivery provider (spec §44).' })
   @ApiBody({
@@ -46,7 +49,7 @@ export class NotificationsController {
   }
 
   @Get()
-  @UseGuards(JwtAuthGuard, CapabilityGuard)
+  @UseGuards(JwtAuthGuard, CapabilityGuard, DashboardAccessGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'List my notifications', description: 'Returns the authenticated user\'s notifications, newest first. Use ?unread=true to show only unread.' })
   @ApiQuery({ name: 'unread', required: false, type: Boolean, description: 'Only unread notifications' })
@@ -57,7 +60,7 @@ export class NotificationsController {
   }
 
   @Get('unread-count')
-  @UseGuards(JwtAuthGuard, CapabilityGuard)
+  @UseGuards(JwtAuthGuard, CapabilityGuard, DashboardAccessGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Unread notification count', description: 'Returns how many of the authenticated user\'s notifications are unread.' })
   @ApiOkResponse({ description: 'Unread count', schema: { allOf: [{ $ref: getSchemaPath(ApiResponse) }, { properties: { data: { $ref: getSchemaPath(UnreadCountDto) } } }] } })
@@ -67,7 +70,7 @@ export class NotificationsController {
   }
 
   @Patch('mark-all-read')
-  @UseGuards(JwtAuthGuard, CapabilityGuard)
+  @UseGuards(JwtAuthGuard, CapabilityGuard, DashboardAccessGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Mark all notifications as read', description: 'Marks every unread notification of the authenticated user as read.' })
   @ApiOkResponse({ description: 'All marked read', schema: { allOf: [{ $ref: getSchemaPath(ApiResponse) }, { properties: { data: { type: 'null', nullable: true } } }] } })
@@ -77,7 +80,7 @@ export class NotificationsController {
   }
 
   @Patch(':id')
-  @UseGuards(JwtAuthGuard, CapabilityGuard)
+  @UseGuards(JwtAuthGuard, CapabilityGuard, DashboardAccessGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Mark a notification read/unread', description: 'Marks one of the authenticated user\'s notifications as read (read: true) or unread (read: false).' })
   @ApiBody({ type: UpdateNotificationDto, examples: { read: { summary: 'Mark read', value: { read: true } } } })
@@ -89,7 +92,7 @@ export class NotificationsController {
   }
 
   @Delete(':id')
-  @UseGuards(JwtAuthGuard, CapabilityGuard)
+  @UseGuards(JwtAuthGuard, CapabilityGuard, DashboardAccessGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Delete a notification', description: 'Deletes one of the authenticated user\'s notifications.' })
   @ApiOkResponse({ description: 'Notification deleted', schema: { allOf: [{ $ref: getSchemaPath(ApiResponse) }, { properties: { data: { type: 'null', nullable: true } } }] } })

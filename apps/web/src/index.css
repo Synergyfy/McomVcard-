@@ -607,3 +607,108 @@
     word-break: break-all;
   }
 }
+
+/* ================================================================ */
+/*  Dashboard navigation access (shared admin-preview + user UX)     */
+/* ================================================================ */
+@keyframes access-denied-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-access-denied-in {
+  animation: access-denied-in 0.24s ease-out both;
+}
+
+.dashboard-nav-link {
+  color: #4b5563;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.dark .dashboard-nav-link {
+  color: #9ca3af;
+}
+
+.dashboard-nav-link:hover {
+  background-color: #f3f4f6;
+  color: #111827;
+}
+
+.dark .dashboard-nav-link:hover {
+  background-color: #1f2937;
+  color: #f3f4f6;
+}
+
+.dashboard-nav-link--active {
+  background: linear-gradient(90deg, rgba(249, 115, 22, 0.12), rgba(234, 88, 12, 0.04));
+  color: #ea580c;
+}
+
+.dark .dashboard-nav-link--active {
+  background: linear-gradient(90deg, rgba(249, 115, 22, 0.2), rgba(234, 88, 12, 0.1));
+  color: #fb923c;
+}
+
+/* Disabled entries stay visible and clickable; subtle visual cue only. */
+.dashboard-nav-link--disabled {
+  opacity: 0.72;
+}
+
+.dashboard-nav-link--disabled:not(.dashboard-nav-link--active) {
+  color: #6b7280;
+}
+
+.dark .dashboard-nav-link--disabled:not(.dashboard-nav-link--active) {
+  color: #9ca3af;
+}
+
+.dashboard-bottom-nav {
+  display: grid;
+  align-items: center;
+  height: 4rem;
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: 0 0.5rem;
+}
+
+.dashboard-bottom-link {
+  display: flex;
+  min-height: 44px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  color: #6b7280;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.dark .dashboard-bottom-link {
+  color: #9ca3af;
+}
+
+.dashboard-bottom-link--active {
+  color: #f97316;
+}
+
+.dashboard-bottom-link--disabled {
+  opacity: 0.72;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-access-denied-in,
+  .motion-safe\:animate-access-denied-in {
+    animation: none !important;
+  }
+  .dashboard-nav-link,
+  .dashboard-bottom-link {
+    transition: none !important;
+  }
+}

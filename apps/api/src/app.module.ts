@@ -45,6 +45,7 @@ import { McomModule } from './modules/mcom/mcom.module'
 import { PaymentsModule } from './modules/payments/payments.module'
 import { ComingSoonModule } from './modules/coming-soon/coming-soon.module'
 import { CacheModule } from './lib/cache/cache.module'
+import { DashboardAccessModule } from './modules/dashboard-access/dashboard-access.module'
 import { APP_GUARD } from '@nestjs/core'
 
 @Module({
@@ -108,6 +109,7 @@ import { APP_GUARD } from '@nestjs/core'
     McomModule,
     PaymentsModule,
     ComingSoonModule,
+    DashboardAccessModule,
   ],
   controllers: [],
   providers: [
