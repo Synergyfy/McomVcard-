@@ -50,7 +50,7 @@ export default function BusinessTopBar({ onOpenNav }: BusinessTopBarProps) {
         navigate('/login')
     }
 
-    const displayName = business?.name || 'Your Business'
+    const displayName = business?.name || user?.company_name || 'Your Business'
     const userName = user?.name || user?.email || 'User'
     const userEmail = user?.email || ''
     const userInitial = userName.charAt(0).toUpperCase()

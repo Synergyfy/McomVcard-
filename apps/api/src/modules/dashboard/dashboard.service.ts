@@ -41,6 +41,8 @@ export class DashboardService {
   ) {}
 
   async getStatsForUser(userId: string) {
+    await this.businessesService.ensureBusinessForOwner(userId).catch(() => undefined)
+
     return this.cache.getOrSet(`dashboard:stats:${userId}`, 30, async () => {
       const business = await this.businesses.findOne({ where: { ownerId: userId } })
       if (!business) {
@@ -84,6 +86,8 @@ export class DashboardService {
   }
 
   async getReportsForUser(userId: string, range = '7d') {
+    await this.businessesService.ensureBusinessForOwner(userId).catch(() => undefined)
+
     const days = RANGE_DAYS[range] ?? 7
     return this.cache.getOrSet(`dashboard:reports:${userId}:${days}`, 60, async () => {
       const business = await this.businesses.findOne({ where: { ownerId: userId } })

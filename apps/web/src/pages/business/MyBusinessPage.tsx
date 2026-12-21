@@ -140,8 +140,8 @@ export default function BusinessHomePage() {
         }
     }, [loading, membershipDaysLeft, membershipExpired])
 
-    const businessName = business?.name ?? 'Your Business'
-    const categoryName = business?.category?.name ?? 'Business'
+    const businessName = business?.name || user?.company_name || 'Your Business'
+    const categoryName = business?.category?.name || user?.company_industry || 'Business'
 
     const membershipName = activeMembership?.tier?.name ?? capabilities?.planName ?? 'No membership level'
     const planExpiryLabel = formatDate(planExpiresAt)
@@ -301,7 +301,7 @@ export default function BusinessHomePage() {
             )}
 
             <section>
-                <SectionTitle className="mb-3">Your Business</SectionTitle>
+                <SectionTitle className="mb-3">{businessName}</SectionTitle>
                 <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
                     {mainCards.filter((c) => !c.capability || can(c.capability)).map((c) => (
                         <Link

@@ -2,11 +2,13 @@ import { useState, useEffect } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import Logo from '../../common/Logo'
 import { businessService, type Business, type Membership } from '../../../services/businessApi'
+import { useAuth } from '../../../contexts/AuthContext'
 import { useCapabilities } from '../../../hooks/useCapabilities'
 import { useDashboardAccess } from '../../../contexts/DashboardAccessContext'
 import DashboardAccessNav from '../../dashboard-access/DashboardAccessNav'
 
 export default function BusinessSidebar() {
+    const { user } = useAuth()
     const [business, setBusiness] = useState<Business | null>(null)
     const [membership, setMembership] = useState<Membership | null>(null)
     const { capabilities } = useCapabilities()
@@ -32,8 +34,8 @@ export default function BusinessSidebar() {
         load()
     }, [])
 
-    const displayName = business?.name || 'Your Business'
-    const categoryName = business?.category?.name || 'Business'
+    const displayName = business?.name || user?.company_name || 'Your Business'
+    const categoryName = business?.category?.name || user?.company_industry || 'Business'
     const tierName = membership?.tier?.name || capabilities?.planName || 'No membership'
 
     return (
