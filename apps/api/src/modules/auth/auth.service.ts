@@ -599,9 +599,12 @@ async syncMcomSession(
       userInfo.accountManagerProfile ??
       null
 
-    const businessField = (key: string): string | null => {
-      const value = business?.[key]
-      return typeof value === 'string' && value.length > 0 ? value : null
+    const businessField = (...keys: string[]): string | null => {
+      for (const key of keys) {
+        const value = business?.[key]
+        if (typeof value === 'string' && value.trim().length > 0) return value.trim()
+      }
+      return null
     }
 
     const fullName = userInfo.fullName?.trim() || userInfo.name?.trim() || null
@@ -649,10 +652,14 @@ async syncMcomSession(
       mcomRole: keep(userInfo.role, current?.mcomRole ?? null),
       mcomProfileType: keep(userInfo.profileType ?? userInfo.role, current?.mcomProfileType ?? null),
       isAffiliate: userInfo.isAffiliate ?? current?.isAffiliate ?? false,
-      companyName: keep(userInfo.businessName ?? businessField('businessName'), current?.companyName ?? null),
-      companyType: keep(businessField('businessType'), current?.companyType ?? null),
-      companyIndustry: keep(businessField('industry'), current?.companyIndustry ?? null),
-      companyWebsite: keep(businessField('website'), current?.companyWebsite ?? null),
+      companyName: keep(
+        userInfo.businessName ??
+          businessField('businessName', 'name', 'companyName', 'business_name', 'company_name'),
+        current?.companyName ?? null,
+      ),
+      companyType: keep(businessField('businessType', 'companyType'), current?.companyType ?? null),
+      companyIndustry: keep(businessField('industry', 'companyIndustry'), current?.companyIndustry ?? null),
+      companyWebsite: keep(businessField('website', 'companyWebsite'), current?.companyWebsite ?? null),
       companyLogo: keep(userInfo.avatarUrl ?? businessField('logoUrl'), current?.companyLogo ?? null),
       mcomBusinessId: keep(userInfo.businessId, current?.mcomBusinessId ?? null),
       mcomMembershipLevel: keep(membershipLevel, current?.mcomMembershipLevel ?? null),

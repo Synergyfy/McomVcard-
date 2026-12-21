@@ -20,11 +20,26 @@ import { BusinessResponseDto, PublicBusinessResponseDto, BusinessLocationRespons
 import { Membership } from '../memberships/entities/membership.entity'
 import { MembershipTier } from '../memberships/entities/membership-tier.entity'
 import { Card, CardType } from '../cards/entities/card.entity'
+import { User } from '../users/entities/user.entity'
 import { CacheService } from '../../lib/cache/cache.service'
 import { CapabilitiesService } from '../capabilities/capabilities.service'
 
+interface CentralBusinessProfile {
+  name: string | null
+  description: string | null
+  email: string | null
+  phone: string | null
+  website: string | null
+  address: string | null
+  city: string | null
+  state: string | null
+  country: string | null
+}
+
 @Injectable()
 export class BusinessesService {
+  private readonly provisioningInFlight = new Map<string, Promise<void>>()
+
   constructor(
     @InjectRepository(Business) private businessesRepo: Repository<Business>,
     @InjectRepository(BusinessCategory) private categoriesRepo: Repository<BusinessCategory>,
@@ -34,9 +49,129 @@ export class BusinessesService {
     @InjectRepository(Membership) private membershipsRepo: Repository<Membership>,
     @InjectRepository(MembershipTier) private membershipTiersRepo: Repository<MembershipTier>,
     @InjectRepository(Card) private cardsRepo: Repository<Card>,
+    @InjectRepository(User) private usersRepo: Repository<User>,
     private readonly cache: CacheService,
     private readonly capabilitiesService: CapabilitiesService,
   ) {}
+
+  // --- Central Hub business provisioning ---
+
+  /**
+   * Ensure a local business row exists for a Central Hub BUSINESS account.
+   *
+   * Central is the source of truth for company identity (it sends the company
+   * profile during SSO), but the VCard dashboard, VCards, cards and public
+   * profile all attach to a local `businesses` row. Without this, a fresh
+   * Central-linked business owner sees the "Your Business" placeholder and the
+   * setup banner until they manually create a profile.
+   *
+   * Existing local records are never overwritten; only empty contact fields
+   * are backfilled from Central. Safe to call on every dashboard load.
+   */
+  async ensureBusinessForOwner(ownerId: string): Promise<void> {
+    const inFlight = this.provisioningInFlight.get(ownerId)
+    if (inFlight) return inFlight
+
+    const task = this.provisionBusinessFromCentralProfile(ownerId).finally(() => {
+      this.provisioningInFlight.delete(ownerId)
+    })
+    this.provisioningInFlight.set(ownerId, task)
+    return task
+  }
+
+  private async provisionBusinessFromCentralProfile(ownerId: string): Promise<void> {
+    const [existing, user] = await Promise.all([
+      this.businessesRepo.findOne({
+        where: { ownerId },
+        order: { createdAt: 'ASC' },
+      }),
+      this.usersRepo.findOne({ where: { id: ownerId } }),
+    ])
+
+    if (!user) return
+
+    const central = this.readCentralBusinessProfile(user)
+    const email = central.email ?? user.email ?? null
+    const phone = central.phone ?? user.phone ?? null
+
+    if (existing) {
+      const patch: Partial<Business> = {}
+      if (!existing.description && central.description) patch.description = central.description
+      if (!existing.email && email) patch.email = email
+      if (!existing.phone && phone) patch.phone = phone
+      if (!existing.website && central.website) patch.website = central.website
+      if (Object.keys(patch).length > 0) {
+        await this.businessesRepo.update({ id: existing.id }, patch as any)
+        await this.cache.del(`business:permissions:${ownerId}`).catch(() => undefined)
+      }
+      return
+    }
+
+    if (!central.name) return
+
+    const slug = await this.generateUniqueSlug(central.name)
+    const saved = await this.businessesRepo.save(
+      this.businessesRepo.create({
+        ownerId,
+        name: central.name,
+        slug,
+        description: central.description,
+        categoryId: null,
+        email,
+        phone,
+        website: central.website,
+      }),
+    )
+    await this.cache.del(`business:permissions:${ownerId}`).catch(() => undefined)
+
+    const address = central.address ?? user.address ?? null
+    const country = central.country ?? user.country ?? null
+    if (saved?.id && (address || central.city || central.state || country)) {
+      await this.locationsRepo.save(
+        this.locationsRepo.create({
+          businessId: saved.id,
+          address,
+          city: central.city,
+          state: central.state,
+          country,
+          latitude: null,
+          longitude: null,
+        }),
+      )
+    }
+  }
+
+  /** Normalise the business profile snapshot synced from Central Hub. */
+  private readCentralBusinessProfile(user: User): CentralBusinessProfile {
+    const root = (user.mcomProfile ?? {}) as Record<string, unknown>
+    const nested = (root.businessProfile && typeof root.businessProfile === 'object'
+      ? (root.businessProfile as Record<string, unknown>)
+      : {}) as Record<string, unknown>
+
+    const read = (...keys: string[]): string | null => {
+      for (const key of keys) {
+        for (const source of [root, nested]) {
+          const value = source[key]
+          if (typeof value === 'string' && value.trim().length > 0) return value.trim()
+        }
+      }
+      return null
+    }
+
+    return {
+      name:
+        (user.companyName?.trim() || null) ??
+        read('businessName', 'name', 'companyName', 'business_name', 'company_name'),
+      description: read('description', 'about', 'bio'),
+      email: read('email', 'businessEmail', 'companyEmail'),
+      phone: read('phone', 'businessPhone', 'companyPhone'),
+      website: read('website', 'companyWebsite', 'websiteUrl') ?? user.companyWebsite?.trim() ?? null,
+      address: read('address', 'street', 'streetAddress'),
+      city: read('city', 'town'),
+      state: read('state', 'region', 'county'),
+      country: read('country'),
+    }
+  }
 
   // --- Businesses ---
 
@@ -125,6 +260,8 @@ export class BusinessesService {
   }
 
   private async computePermissionsForUser(userId: string) {
+    await this.ensureBusinessForOwner(userId).catch(() => undefined)
+
     const [business, membership, resolved] = await Promise.all([
       this.businessesRepo.findOne({
         where: { ownerId: userId },
@@ -231,6 +368,8 @@ export class BusinessesService {
   }
 
   async listForOwner(ownerId: string) {
+    await this.ensureBusinessForOwner(ownerId).catch(() => undefined)
+
     const businesses = await this.businessesRepo.find({
       where: { ownerId },
       order: { createdAt: 'DESC' },

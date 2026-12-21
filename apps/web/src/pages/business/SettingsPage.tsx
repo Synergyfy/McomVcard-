@@ -83,15 +83,32 @@ export default function BusinessSettingsPage() {
           const loc = detailed.locations?.[0]
           if (loc) setLocationForm({ address: loc.address ?? '', city: loc.city ?? '', state: loc.state ?? '', country: loc.country ?? '' })
           setHours(DAYS.map((_, day) => { const h = detailed.hours?.find((x) => x.day_of_week === day); return { day_of_week: day, opens_at: h?.opens_at?.slice(0, 5) ?? '09:00', closes_at: h?.closes_at?.slice(0, 5) ?? '17:00', is_closed: h?.is_closed ?? day === 0, id: h?.id ?? '' } }))
+        } else {
+          // Prefill the setup form from the Central Hub profile so the owner
+          // doesn't have to re-type details already synced from their account.
+          setForm({
+            name: user?.company_name ?? '',
+            description: '',
+            email: user?.email ?? '',
+            phone: user?.phone ?? '',
+            website: user?.company_website ?? '',
+            category_id: '',
+          })
+          setLocationForm({
+            address: user?.address ?? '',
+            city: '',
+            state: '',
+            country: user?.country ?? '',
+          })
         }
       } finally { if (!cancelled) setLoading(false) }
     }
     load()
     return () => { cancelled = true }
-  }, [])
+  }, [user])
 
   const verification = business ? (business.status === 'active' ? 'Verified' : business.status) : 'Not created'
-  const displayName = business?.name || 'Your Business'
+  const displayName = business?.name || user?.company_name || 'Your Business'
   const categoryName = business?.category?.name || 'Business'
   const locationText = business?.locations?.[0] ? [business.locations[0].address, business.locations[0].city, business.locations[0].state, business.locations[0].country].filter(Boolean).join(', ') : 'No location saved'
   const openingHours = business?.hours?.length ? business.hours.map((h) => `${DAYS[h.day_of_week]?.slice(0, 3)} ${h.is_closed ? 'Closed' : `${h.opens_at?.slice(0, 5)}–${h.closes_at?.slice(0, 5)}`}`).join(' · ') : 'No opening hours saved'

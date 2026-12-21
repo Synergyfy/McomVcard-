@@ -11,6 +11,7 @@ import { Brand } from './entities/brand.entity'
 import { Membership } from '../memberships/entities/membership.entity'
 import { MembershipTier } from '../memberships/entities/membership-tier.entity'
 import { Card } from '../cards/entities/card.entity'
+import { User } from '../users/entities/user.entity'
 import { CreateBusinessDto } from './dto/create-business.dto'
 import { CreateLocationDto } from './dto/create-location.dto'
 import { CreateBusinessHourDto } from './dto/create-business-hour.dto'
@@ -108,6 +109,7 @@ describe('BusinessesService', () => {
   let membershipsRepo: MockRepo
   let membershipTiersRepo: MockRepo
   let cardsRepo: MockRepo
+  let usersRepo: MockRepo
   let capabilitiesService: { resolveForUser: jest.Mock }
 
   beforeEach(async () => {
@@ -119,6 +121,7 @@ describe('BusinessesService', () => {
     membershipsRepo = createMockRepo()
     membershipTiersRepo = createMockRepo()
     cardsRepo = createMockRepo()
+    usersRepo = createMockRepo()
     capabilitiesService = {
       resolveForUser: jest.fn().mockResolvedValue({
         allowed: true,
@@ -144,6 +147,7 @@ describe('BusinessesService', () => {
         { provide: getRepositoryToken(Membership), useValue: membershipsRepo },
         { provide: getRepositoryToken(MembershipTier), useValue: membershipTiersRepo },
         { provide: getRepositoryToken(Card), useValue: cardsRepo },
+        { provide: getRepositoryToken(User), useValue: usersRepo },
         {
           provide: CacheService,
           useValue: {
@@ -258,6 +262,103 @@ describe('BusinessesService', () => {
       const result = await service.listCategories()
 
       expect(result.success).toBe(true)
+    })
+  })
+
+  describe('ensureBusinessForOwner', () => {
+    it('creates a local business from the Central Hub company profile', async () => {
+      businessesRepo.findOne!.mockResolvedValue(null)
+      businessesRepo.findOneBy!.mockResolvedValue(null)
+      usersRepo.findOne!.mockResolvedValue({
+        id: 'u1',
+        email: 'owner@example.com',
+        phone: '+441234567890',
+        address: '1 High Street',
+        country: 'United Kingdom',
+        companyName: 'Central Hub Cafe',
+        companyWebsite: 'https://centralhubcafe.test',
+        mcomProfile: { businessProfile: { description: 'Coffee from Central' } },
+      } as any)
+      businessesRepo.create!.mockImplementation((value: any) => value)
+      businessesRepo.save!.mockImplementation(async (value: any) => ({ id: 'biz-new', ...value }))
+      locationsRepo.create!.mockImplementation((value: any) => value)
+      locationsRepo.save!.mockImplementation(async (value: any) => value)
+
+      await service.ensureBusinessForOwner('u1')
+
+      expect(businessesRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+        ownerId: 'u1',
+        name: 'Central Hub Cafe',
+        email: 'owner@example.com',
+        phone: '+441234567890',
+        website: 'https://centralhubcafe.test',
+        description: 'Coffee from Central',
+      }))
+      expect(locationsRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+        businessId: 'biz-new',
+        address: '1 High Street',
+        country: 'United Kingdom',
+      }))
+    })
+
+    it('reads businessProfile.name aliases when companyName is absent', async () => {
+      businessesRepo.findOne!.mockResolvedValue(null)
+      businessesRepo.findOneBy!.mockResolvedValue(null)
+      usersRepo.findOne!.mockResolvedValue({
+        id: 'u2',
+        email: 'owner2@example.com',
+        companyName: null,
+        mcomProfile: { businessProfile: { name: 'Profile Named Ltd', city: 'London' } },
+      } as any)
+      businessesRepo.create!.mockImplementation((value: any) => value)
+      businessesRepo.save!.mockImplementation(async (value: any) => ({ id: 'biz-2', ...value }))
+      locationsRepo.create!.mockImplementation((value: any) => value)
+      locationsRepo.save!.mockImplementation(async (value: any) => value)
+
+      await service.ensureBusinessForOwner('u2')
+
+      expect(businessesRepo.save).toHaveBeenCalledWith(expect.objectContaining({ name: 'Profile Named Ltd' }))
+      expect(locationsRepo.save).toHaveBeenCalledWith(expect.objectContaining({ city: 'London' }))
+    })
+
+    it('does nothing when the account has no Central company name', async () => {
+      businessesRepo.findOne!.mockResolvedValue(null)
+      usersRepo.findOne!.mockResolvedValue({
+        id: 'u3',
+        email: 'local@example.com',
+        companyName: null,
+        mcomProfile: null,
+      } as any)
+
+      await service.ensureBusinessForOwner('u3')
+
+      expect(businessesRepo.save).not.toHaveBeenCalled()
+    })
+
+    it('backfills empty contact fields on an existing business without overwriting edits', async () => {
+      businessesRepo.findOne!.mockResolvedValue(makeBusiness({
+        ownerId: 'u4',
+        name: 'My Edited Name',
+        email: null,
+        phone: null,
+        website: 'https://existing.test',
+      }))
+      usersRepo.findOne!.mockResolvedValue({
+        id: 'u4',
+        email: 'owner4@example.com',
+        phone: '+44999',
+        companyName: 'Central Name',
+        companyWebsite: 'https://central.test',
+        mcomProfile: null,
+      } as any)
+
+      await service.ensureBusinessForOwner('u4')
+
+      expect(businessesRepo.update).toHaveBeenCalledWith(
+        { id: 'biz-1' },
+        { email: 'owner4@example.com', phone: '+44999' },
+      )
+      expect(businessesRepo.save).not.toHaveBeenCalled()
     })
   })
 
