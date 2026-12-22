@@ -1646,7 +1646,7 @@ function paintTokenField(el: HTMLDivElement, value: string) {
       chip.contentEditable = 'false'
       chip.textContent = part
       chip.title = 'Placeholder — filled in for each recipient'
-      chip.className = 'inline-flex items-center rounded-md border border-orange-200 bg-orange-50 px-1 py-0.5 mx-0.5 font-mono text-xs font-semibold text-orange-600 dark:border-orange-500/40 dark:bg-orange-500/10 dark:text-orange-300'
+      chip.className = 'inline-flex items-center rounded-md border border-orange-200 bg-orange-50 px-1 py-0.5 mx-0.5 font-mono text-[10px] font-semibold text-orange-600 dark:border-orange-500/40 dark:bg-orange-500/10 dark:text-orange-300'
       el.appendChild(chip)
     } else {
       const lines = part.split('\n')
@@ -1761,7 +1761,7 @@ function PlaceholderField({ label, value, onChange, tokens, placeholder, hint, m
     chip.contentEditable = 'false'
     chip.textContent = token
     chip.title = 'Placeholder — filled in for each recipient'
-    chip.className = 'inline-flex items-center rounded-md border border-orange-200 bg-orange-50 px-1 py-0.5 mx-0.5 font-mono text-xs font-semibold text-orange-600 dark:border-orange-500/40 dark:bg-orange-500/10 dark:text-orange-300'
+    chip.className = 'inline-flex items-center rounded-md border border-orange-200 bg-orange-50 px-1 py-0.5 mx-0.5 font-mono text-[10px] font-semibold text-orange-600 dark:border-orange-500/40 dark:bg-orange-500/10 dark:text-orange-300'
 
     const fragment = document.createDocumentFragment()
     if (caretBefore && !/\s$/.test(caretBefore)) fragment.appendChild(document.createTextNode(' '))
