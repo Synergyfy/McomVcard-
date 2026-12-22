@@ -521,6 +521,37 @@ async syncMcomSession(
     return UserResponseDto.fromEntity(updated, roles)
   }
 
+  /**
+   * Persist a freshly pulled Central canonical profile without touching the
+   * user's OAuth tokens (used by the service-mesh profile sync path).
+   */
+  async applyCentralProfile(
+    userId: string,
+    userInfo: McomUserInfo,
+    entitlement?: McomEntitlement | null,
+  ): Promise<UserResponseDto> {
+    const user = await this.usersService.findById(userId)
+    if (!user) throw new UnauthorizedException('Authentication required')
+
+    const patch: Partial<User> = {
+      ...this.buildMcomIdentityPatch(userInfo, user, entitlement),
+    }
+
+    if (patch.mcomCanAccessVcard !== true) {
+      patch.mcomCanAccessVcard = await this.hasActiveLocalPlan(user.id)
+    }
+
+    const updated = (await this.usersService.update(userId, patch)) ?? user
+
+    const profileType = userInfo.profileType ?? userInfo.role
+    if (profileType) {
+      await this.rolesService.syncCanonicalRole(userId, profileType)
+    }
+
+    const roles = await this.rolesService.getRoleNamesForUser(userId)
+    return UserResponseDto.fromEntity(updated, roles)
+  }
+
   /** True when the user has a locally paid, unexpired plan or access pass. */
   private async hasActiveLocalPlan(userId: string): Promise<boolean> {
     const [active, activePass] = await Promise.all([

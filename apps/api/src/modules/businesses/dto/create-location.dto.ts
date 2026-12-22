@@ -26,6 +26,12 @@ export class CreateLocationDto {
   @MaxLength(100)
   country?: string
 
+  @ApiPropertyOptional({ example: 'SW1A 1AA', description: 'Postal / ZIP code' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  postcode?: string
+
   @ApiPropertyOptional({ example: 37.7749, description: 'Latitude' })
   @IsOptional()
   @IsNumber()

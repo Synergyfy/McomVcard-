@@ -54,14 +54,26 @@ export default function WalletPage() {
   ]
 
   return (
-    <div className="space-y-6 animate-fadeIn max-w-lg">
+    <div className="space-y-6 animate-fadeIn">
       <Helmet><title>Wallet - Business Dashboard - MCOMVCard</title></Helmet>
       <div><h1 className="text-2xl font-bold text-gray-900 dark:text-white">Wallet / Smart Money</h1><p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Everything your business can use, earned across the MCOM platform.</p></div>
 
-      <div className="bg-gradient-to-br from-emerald-500 to-teal-600 rounded-2xl p-5 text-white shadow-lg shadow-emerald-200 dark:shadow-none">
-        <p className="text-xs text-white/80">Available balance</p>
-        <p className="text-3xl font-bold mt-1">{loading || !wallet ? '—' : `${symbol}${balance.toFixed(2)}`}</p>
-        <p className="text-xs text-white/80 mt-1">{wallet ? 'Smart Money · via MCOM Wallet' : 'Wallet not connected yet'}</p>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 items-stretch">
+        <div className="bg-gradient-to-br from-emerald-500 to-teal-600 rounded-2xl p-5 text-white shadow-lg shadow-emerald-200 dark:shadow-none">
+          <p className="text-xs text-white/80">Available balance</p>
+          <p className="text-3xl font-bold mt-1">{loading || !wallet ? '—' : `${symbol}${balance.toFixed(2)}`}</p>
+          <p className="text-xs text-white/80 mt-1">{wallet ? 'Smart Money · via MCOM Wallet' : 'Wallet not connected yet'}</p>
+        </div>
+
+        <div className="lg:col-span-2 grid grid-cols-2 gap-3">
+          {tiles.map((t) => (
+            <div key={t.label} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
+              <p className={`text-lg font-extrabold leading-tight ${t.color}`}>{loading ? '—' : t.value}</p>
+              <p className="text-xs font-semibold text-gray-600 dark:text-gray-300">{t.label}</p>
+              <p className="text-xs text-gray-400 mt-0.5">{t.sub}</p>
+            </div>
+          ))}
+        </div>
       </div>
 
       {!loading && !wallet && (
@@ -80,23 +92,13 @@ export default function WalletPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3">
-        {tiles.map((t) => (
-          <div key={t.label} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
-            <p className={`text-lg font-extrabold leading-tight ${t.color}`}>{loading ? '—' : t.value}</p>
-            <p className="text-xs font-semibold text-gray-600 dark:text-gray-300">{t.label}</p>
-            <p className="text-xs text-gray-400 mt-0.5">{t.sub}</p>
-          </div>
-        ))}
-      </div>
-
       <div className="bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-700 rounded-2xl px-4 py-3">
         <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-400">Cashback, rewards and e-card value are provided by <span className="font-semibold text-gray-700 dark:text-gray-300">MCOM Rewards</span>, funded and held via <span className="font-semibold text-gray-700 dark:text-gray-300">MCOM Wallet</span>. Gift cards are redeemed at <span className="font-semibold text-gray-700 dark:text-gray-300">MCOM Mall, Expo &amp; partner merchants</span>.</p>
       </div>
 
       <section>
         <div className="flex items-center justify-between mb-1"><h2 className="text-sm font-bold text-gray-900 dark:text-white">Available Smart Money Solutions</h2></div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
           {SOLUTIONS.map((s) => (
             <div key={s.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
               <div className="flex items-start justify-between gap-2">
@@ -111,34 +113,36 @@ export default function WalletPage() {
         </div>
       </section>
 
-      <section>
-        <h2 className="text-sm font-bold text-gray-900 dark:text-white mb-2">Money &amp; rewards received</h2>
-        <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm divide-y divide-gray-100 dark:divide-gray-700">
-          {credits.length === 0 && <div className="px-4 py-6 text-center text-xs text-gray-400">No incoming wallet activity yet.</div>}
-          {credits.map((t) => <div key={t.id} className="flex items-center justify-between gap-3 px-4 py-3"><div className="min-w-0"><p className="text-sm font-semibold text-gray-900 dark:text-white truncate">{t.description || 'Wallet credit'}</p><p className="text-xs text-gray-500 dark:text-gray-400">{t.category || t.type} · {fmtDate(t.created_at)}</p></div><span className="shrink-0 text-sm font-bold text-emerald-600">+{symbol}{Number(t.amount).toFixed(2)}</span></div>)}
-        </div>
-      </section>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 items-start">
+        <section>
+          <h2 className="text-sm font-bold text-gray-900 dark:text-white mb-2">Money &amp; rewards received</h2>
+          <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm divide-y divide-gray-100 dark:divide-gray-700">
+            {credits.length === 0 && <div className="px-4 py-6 text-center text-xs text-gray-400">No incoming wallet activity yet.</div>}
+            {credits.map((t) => <div key={t.id} className="flex items-center justify-between gap-3 px-4 py-3"><div className="min-w-0"><p className="text-sm font-semibold text-gray-900 dark:text-white truncate">{t.description || 'Wallet credit'}</p><p className="text-xs text-gray-500 dark:text-gray-400">{t.category || t.type} · {fmtDate(t.created_at)}</p></div><span className="shrink-0 text-sm font-bold text-emerald-600">+{symbol}{Number(t.amount).toFixed(2)}</span></div>)}
+          </div>
+        </section>
 
-      <section>
-        <h2 className="text-sm font-bold text-gray-900 dark:text-white mb-2">Money &amp; rewards used</h2>
-        <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm divide-y divide-gray-100 dark:divide-gray-700">
-          {debits.length === 0 && <div className="px-4 py-6 text-center text-xs text-gray-400">No outgoing wallet activity yet.</div>}
-          {debits.map((t) => <div key={t.id} className="flex items-center justify-between gap-3 px-4 py-3"><div className="min-w-0"><p className="text-sm font-semibold text-gray-900 dark:text-white truncate">{t.description || 'Wallet debit'}</p><p className="text-xs text-gray-500 dark:text-gray-400">{t.category || t.type} · {fmtDate(t.created_at)}</p></div><span className="shrink-0 text-sm font-bold text-rose-500">{symbol}{Math.abs(Number(t.amount)).toFixed(2)}</span></div>)}
-        </div>
-      </section>
+        <section>
+          <h2 className="text-sm font-bold text-gray-900 dark:text-white mb-2">Money &amp; rewards used</h2>
+          <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm divide-y divide-gray-100 dark:divide-gray-700">
+            {debits.length === 0 && <div className="px-4 py-6 text-center text-xs text-gray-400">No outgoing wallet activity yet.</div>}
+            {debits.map((t) => <div key={t.id} className="flex items-center justify-between gap-3 px-4 py-3"><div className="min-w-0"><p className="text-sm font-semibold text-gray-900 dark:text-white truncate">{t.description || 'Wallet debit'}</p><p className="text-xs text-gray-500 dark:text-gray-400">{t.category || t.type} · {fmtDate(t.created_at)}</p></div><span className="shrink-0 text-sm font-bold text-rose-500">{symbol}{Math.abs(Number(t.amount)).toFixed(2)}</span></div>)}
+          </div>
+        </section>
+      </div>
 
       <section>
         <div className="flex items-center justify-between mb-2"><h2 className="text-sm font-bold text-gray-900 dark:text-white">Cashback programs</h2></div>
-        <div className="space-y-3">
-          {cashback.length === 0 && <div className="rounded-2xl border border-dashed border-gray-200 bg-white p-5 text-center text-xs text-gray-400 dark:border-gray-600 dark:bg-gray-800">No cashback programs yet.</div>}
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {cashback.length === 0 && <div className="md:col-span-2 rounded-2xl border border-dashed border-gray-200 bg-white p-5 text-center text-xs text-gray-400 dark:border-gray-600 dark:bg-gray-800">No cashback programs yet.</div>}
           {cashback.map((c) => <div key={c.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-4"><div className="flex items-center justify-between gap-3"><div><p className="text-sm font-bold text-gray-900 dark:text-white">{c.title}</p><p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{c.rate}% cashback · {symbol}{c.earned.toFixed(2)} earned · MCOM Rewards</p></div><span className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-semibold ${statusCls[c.status]}`}>{c.status === 'active' ? 'Active' : 'Off'}</span></div></div>)}
         </div>
       </section>
 
       {can('giftCards') && <section>
         <div className="flex items-center justify-between mb-2"><h2 className="text-sm font-bold text-gray-900 dark:text-white">Gift cards on sale</h2></div>
-        <div className="space-y-3">
-          {giftCards.length === 0 && <div className="rounded-2xl border border-dashed border-gray-200 bg-white p-5 text-center text-xs text-gray-400 dark:border-gray-600 dark:bg-gray-800">No gift cards on sale yet.</div>}
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {giftCards.length === 0 && <div className="md:col-span-2 rounded-2xl border border-dashed border-gray-200 bg-white p-5 text-center text-xs text-gray-400 dark:border-gray-600 dark:bg-gray-800">No gift cards on sale yet.</div>}
           {giftCards.map((g) => <div key={g.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-4"><div className="flex items-center justify-between gap-3"><div><p className="text-sm font-bold text-gray-900 dark:text-white">{g.title}</p><p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{g.sold} sold · {symbol}{g.value} face value · MCOM Mall, Expo &amp; partner merchants</p></div><span className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-semibold ${statusCls[g.status]}`}>{g.status === 'active' ? 'Active' : 'Paused'}</span></div></div>)}
         </div>
       </section>}

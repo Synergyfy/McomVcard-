@@ -32,6 +32,7 @@ export interface BusinessLocation {
   city: string | null
   state: string | null
   country: string | null
+  postcode: string | null
   latitude: number | null
   longitude: number | null
 }
@@ -1782,7 +1783,7 @@ export const businessService = {
     try { const res = await api.patch(`/businesses/${id}`, dto); return unwrap(res) } catch { return null }
   },
 
-  async upsertLocation(businessId: string, locationId: string | null, dto: { address?: string; city?: string; state?: string; country?: string; latitude?: number; longitude?: number }): Promise<BusinessLocation | null> {
+  async upsertLocation(businessId: string, locationId: string | null, dto: { address?: string; city?: string; state?: string; country?: string; postcode?: string; latitude?: number; longitude?: number }): Promise<BusinessLocation | null> {
     try {
       const res = locationId ? await api.patch(`/locations/${locationId}`, dto) : await api.post(`/businesses/${businessId}/locations`, dto)
       return unwrap(res)

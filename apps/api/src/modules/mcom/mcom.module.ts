@@ -5,7 +5,8 @@ import { UsersModule } from '../users/users.module'
 import { PlansModule } from '../plans/plans.module'
 import { AccessPassesModule } from '../access-passes/access-passes.module'
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module'
-import { McomService } from './mcom.service'
+import { BusinessesModule } from '../businesses/businesses.module'
+import { McomCoreModule } from './mcom-core.module'
 import { McomController } from './mcom.controller'
 import { McomWalletService } from './mcom-wallet.service'
 import { McomPayService } from './mcom-pay.service'
@@ -25,6 +26,8 @@ import { ServiceAuthGuard } from './service-auth'
     PlansModule,
     AccessPassesModule,
     SubscriptionsModule,
+    BusinessesModule,
+    McomCoreModule,
     TypeOrmModule.forFeature([McomWebhookEvent]),
   ],
   controllers: [
@@ -35,13 +38,12 @@ import { ServiceAuthGuard } from './service-auth'
     ServiceMeshController,
   ],
   providers: [
-    McomService,
     McomWalletService,
     McomPayService,
     McomPackagesService,
     McomWebhookService,
     ServiceAuthGuard,
   ],
-  exports: [McomService, McomWalletService, McomPayService, McomPackagesService],
+  exports: [McomCoreModule, McomWalletService, McomPayService, McomPackagesService],
 })
 export class McomModule {}

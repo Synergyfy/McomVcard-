@@ -45,6 +45,9 @@ export class BusinessLocationResponseDto {
   @ApiPropertyOptional({ example: 'USA' })
   country!: string | null
 
+  @ApiPropertyOptional({ example: 'SW1A 1AA' })
+  postcode!: string | null
+
   @ApiPropertyOptional({ example: 37.7749 })
   latitude!: number | null
 
@@ -60,6 +63,7 @@ export class BusinessLocationResponseDto {
     dto.city = location.city ?? null
     dto.state = location.state ?? null
     dto.country = location.country ?? null
+    dto.postcode = location.postcode ?? null
     dto.latitude = location.latitude ?? null
     dto.longitude = location.longitude ?? null
 

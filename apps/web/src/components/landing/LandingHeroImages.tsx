@@ -81,10 +81,10 @@ export function BusinessHeroImage() {
       <ellipse cx="320" cy="250" rx="150" ry="170" fill="#60A5FA" opacity="0.25" />
 
       {/* Legs */}
-      <rect x="218" y="368" width="34" height="85" rx="6" fill="#1E293B" />
-      <rect x="260" y="368" width="34" height="85" rx="6" fill="#1E293B" />
-      <ellipse cx="235" cy="453" rx="24" ry="11" fill="#0F172A" />
-      <ellipse cx="277" cy="453" rx="24" ry="11" fill="#0F172A" />
+      <rect x="198" y="368" width="34" height="85" rx="6" fill="#1E293B" />
+      <rect x="240" y="368" width="34" height="85" rx="6" fill="#1E293B" />
+      <ellipse cx="215" cy="453" rx="24" ry="11" fill="#0F172A" />
+      <ellipse cx="257" cy="453" rx="24" ry="11" fill="#0F172A" />
 
       {/* Body — suit */}
       <path d="M200 232 C200 210 212 193 236 188 C260 193 272 210 272 232 L276 366 L196 366 Z" fill="#1E293B" />
@@ -160,10 +160,10 @@ export function ConsumerHeroImage() {
       <ellipse cx="310" cy="248" rx="150" ry="170" fill="#8B5CF6" opacity="0.25" />
 
       {/* Legs */}
-      <rect x="248" y="368" width="32" height="85" rx="6" fill="#1E293B" />
-      <rect x="288" y="368" width="32" height="85" rx="6" fill="#1E293B" />
-      <ellipse cx="264" cy="453" rx="22" ry="11" fill="#0F172A" />
-      <ellipse cx="304" cy="453" rx="22" ry="11" fill="#0F172A" />
+      <rect x="228" y="368" width="32" height="85" rx="6" fill="#1E293B" />
+      <rect x="268" y="368" width="32" height="85" rx="6" fill="#1E293B" />
+      <ellipse cx="244" cy="453" rx="22" ry="11" fill="#0F172A" />
+      <ellipse cx="284" cy="453" rx="22" ry="11" fill="#0F172A" />
 
       {/* Body — casual top */}
       <path d="M230 232 C230 212 242 198 264 193 C286 198 298 212 298 232 L302 366 L226 366 Z" fill="#1E293B" />

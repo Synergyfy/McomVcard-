@@ -159,7 +159,7 @@ export default function NotificationsPage() {
     const unread = notifications.filter(n => !n.read).length
 
     return (
-        <div className="space-y-6 animate-fadeIn max-w-lg">
+        <div className="space-y-6 animate-fadeIn">
             <Helmet><title>Notices & Updates - Business Dashboard - MCOMVCard</title></Helmet>
 
             <div className="flex items-end justify-between gap-3">
@@ -215,7 +215,7 @@ export default function NotificationsPage() {
             )}
 
             {!loading && !error && (
-                <div className="space-y-3">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 items-start">
                     {visible.map((n) => (
                         <div
                             key={n.id}
@@ -255,7 +255,7 @@ export default function NotificationsPage() {
                         </div>
                     ))}
                     {visible.length === 0 && (
-                        <div className="px-4 py-8 text-center text-xs text-gray-400">
+                        <div className="md:col-span-2 px-4 py-8 text-center text-xs text-gray-400">
                             {notifications.length === 0
                                 ? 'No notifications yet.'
                                 : view === 'Unread'

@@ -80,8 +80,14 @@ export class McomWebhookController {
     const event = typeof body.event === 'string' ? body.event : ''
     const isEntitlementEvent =
       event.startsWith('entitlement.') || event.startsWith('membership.')
+    const isProfileEvent = event.startsWith('profile.')
 
-    if (!event || (!MCOM_WEBHOOK_EVENTS.includes(event as never) && !isEntitlementEvent)) {
+    if (
+      !event ||
+      (!MCOM_WEBHOOK_EVENTS.includes(event as never) &&
+        !isEntitlementEvent &&
+        !isProfileEvent)
+    ) {
       throw new BadRequestException(`Unknown webhook event: ${String(body.event)}`)
     }
     if (typeof body.platform !== 'string' || !body.platform) {
@@ -97,6 +103,10 @@ export class McomWebhookController {
     if (isPaymentEvent) {
       if (typeof data.chargeId !== 'string' || !data.chargeId) {
         throw new BadRequestException('Payment webhook data must include chargeId')
+      }
+    } else if (isProfileEvent) {
+      if (typeof data.userId !== 'string' && typeof data.mcomUserId !== 'string') {
+        throw new BadRequestException('Profile webhook data must include userId')
       }
     } else if (isEntitlementEvent) {
       if (typeof data.mcomUserId !== 'string' && typeof data.userId !== 'string') {

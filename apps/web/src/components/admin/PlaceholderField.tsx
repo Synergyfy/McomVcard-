@@ -1,5 +1,98 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { normalizePersonalizationText } from '../../services/personalization'
+
+interface PlaceholderVisibilityValue {
+  showPlaceholders: boolean
+  setShowPlaceholders: (visible: boolean) => void
+  togglePlaceholders: () => void
+}
+
+const PlaceholderVisibilityContext = createContext<PlaceholderVisibilityValue | null>(null)
+
+/** Placeholder suggestion chips stay hidden by default on every admin page. */
+export function PlaceholderVisibilityProvider({ children }: { children: ReactNode }) {
+  const [showPlaceholders, setShowPlaceholders] = useState(false)
+  return (
+    <PlaceholderVisibilityContext.Provider
+      value={{
+        showPlaceholders,
+        setShowPlaceholders,
+        togglePlaceholders: () => setShowPlaceholders(prev => !prev),
+      }}
+    >
+      {children}
+    </PlaceholderVisibilityContext.Provider>
+  )
+}
+
+export function usePlaceholderVisibility(): PlaceholderVisibilityValue {
+  return useContext(PlaceholderVisibilityContext) ?? {
+    showPlaceholders: false,
+    setShowPlaceholders: () => {},
+    togglePlaceholders: () => {},
+  }
+}
+
+export function PlaceholderVisibilityToggle() {
+  const { showPlaceholders, togglePlaceholders } = usePlaceholderVisibility()
+  return (
+    <button
+      type="button"
+      onClick={togglePlaceholders}
+      aria-pressed={showPlaceholders}
+      title={showPlaceholders ? 'Hide placeholder suggestions' : 'Show placeholder suggestions'}
+      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1 transition-colors ${
+        showPlaceholders
+          ? 'border-orange-300 bg-orange-50 text-orange-600 dark:border-orange-500/40 dark:bg-orange-500/10 dark:text-orange-300'
+          : 'border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'
+      }`}
+    >
+      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+        {showPlaceholders && <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />}
+      </svg>
+      {showPlaceholders ? 'Hide placeholders' : 'Show placeholders'}
+    </button>
+  )
+}
+
+/** Inline toggle + chips rendered right below each field. Hidden by default. */
+export function PlaceholderSuggestionChips({ tokens, onInsert }: {
+  tokens: string[]
+  onInsert: (token: string) => void
+}) {
+  const { showPlaceholders, togglePlaceholders } = usePlaceholderVisibility()
+  if (tokens.length === 0) return null
+  return (
+    <div className="flex flex-wrap items-center gap-1 mt-1.5">
+      <button
+        type="button"
+        onClick={togglePlaceholders}
+        aria-expanded={showPlaceholders}
+        title={showPlaceholders ? 'Hide placeholder suggestions' : 'Show placeholder suggestions'}
+        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-orange-200 bg-orange-50/60 text-[11px] font-semibold text-orange-600 hover:bg-orange-100 dark:border-orange-500/40 dark:bg-orange-500/10 dark:text-orange-300 dark:hover:bg-orange-500/20 transition-colors"
+      >
+        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+          {showPlaceholders && <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />}
+        </svg>
+        {showPlaceholders ? 'Hide placeholders' : 'Show placeholders'}
+      </button>
+      {showPlaceholders && tokens.map(token => (
+        <button
+          key={token}
+          type="button"
+          onMouseDown={e => e.preventDefault()}
+          onClick={() => onInsert(token)}
+          title={`Insert ${token} at the cursor`}
+          className="px-1.5 py-0.5 rounded-md border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700/50 text-xs font-mono text-gray-600 dark:text-gray-300 hover:border-orange-300 hover:text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-500/10"
+        >
+          {token}
+        </button>
+      ))}
+    </div>
+  )
+}
 
 /* Build the editable DOM for a placeholder field. Placeholders are
    rendered as non-editable chips so the admin can only type before or
@@ -196,20 +289,7 @@ export default function PlaceholderField({ label, value, onChange, tokens, place
         }}
         className={`${multiline ? 'min-h-[68px]' : 'min-h-[34px]'} cursor-text ${cls}`}
       />
-      <div className="flex flex-wrap gap-1 mt-1.5">
-        {tokens.map(token => (
-          <button
-            key={token}
-            type="button"
-            onMouseDown={e => e.preventDefault()}
-            onClick={() => insert(token)}
-            title={`Insert ${token} at the cursor`}
-            className="px-1.5 py-0.5 rounded-md border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700/50 text-xs font-mono text-gray-600 dark:text-gray-300 hover:border-orange-300 hover:text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-500/10"
-          >
-            {token}
-          </button>
-        ))}
-      </div>
+      <PlaceholderSuggestionChips tokens={tokens} onInsert={insert} />
       {hint && <p className="text-xs text-gray-400 mt-1">{hint}</p>}
     </div>
   )
