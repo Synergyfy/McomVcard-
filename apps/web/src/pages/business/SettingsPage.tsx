@@ -89,7 +89,7 @@ export default function BusinessSettingsPage() {
 
   const verification = business ? (business.status === 'active' ? 'Verified' : business.status) : 'Not created'
   const displayName = business?.name || user?.company_name || 'Your Business'
-  const categoryName = business?.category?.name || 'Business'
+  const categoryName = business?.sector || business?.category?.name || user?.company_industry || 'Business'
   const primaryLocation = business?.locations?.[0]
   const addressParts = primaryLocation
     ? uniqueParts([

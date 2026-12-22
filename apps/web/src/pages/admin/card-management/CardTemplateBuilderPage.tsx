@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Helmet } from 'react-helmet-async'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
@@ -22,7 +22,19 @@ import {
 import ColorPicker from '../../../components/common/ColorPicker'
 import { CountdownSectionBody } from '../../../components/admin/SeasonCountdown'
 import { CoreActivitiesPanel, CORE_ACTIVITIES } from '../../../components/admin/CoreActivities'
-import { loadSectors, loadSeasons } from '../../../services/catalogStore'
+import {
+  fetchSectors,
+  loadSectors,
+  fetchCategories,
+  loadCategories,
+  fetchSubcategories,
+  loadSubcategories,
+  loadSeasons,
+  type CatalogCategory,
+  type CatalogSubcategory,
+  type Sector,
+} from '../../../services/catalogStore'
+import { adminApi } from '../../../services/adminAuth'
 import { vcardTemplateApi } from '../../../services/vcardTemplateApi'
 import type { StoredCardTemplate } from '../../../services/cardTemplateStore'
 
@@ -1045,7 +1057,49 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
   const [existingId, setExistingId] = useState<number | null>(null)
   const [ff, setFf] = useState<FriendsFamilyConfig>(defaultFriendsFamily)
   const [sectorIds, setSectorIds] = useState<string[]>([])
+  const [businessCategoryId, setBusinessCategoryId] = useState('')
+  const [businessSubCategoryId, setBusinessSubCategoryId] = useState('')
   const [seasonIds, setSeasonIds] = useState<string[]>([])
+  const [catalogSectors, setCatalogSectors] = useState<Sector[]>(() => loadSectors())
+  const [catalogCategories, setCatalogCategories] = useState<CatalogCategory[]>(() => loadCategories())
+  const [catalogSubcategories, setCatalogSubcategories] = useState<CatalogSubcategory[]>(() => loadSubcategories())
+
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([
+      fetchSectors(adminApi),
+      fetchCategories(adminApi),
+      fetchSubcategories(adminApi),
+    ]).then(([sectors, categories, subcategories]) => {
+      if (cancelled) return
+      setCatalogSectors([...sectors])
+      setCatalogCategories([...categories])
+      setCatalogSubcategories([...subcategories])
+    }).catch(() => { /* error text is exposed by the catalog store empty states */ })
+    return () => { cancelled = true }
+  }, [])
+
+  const scopedCategories = catalogCategories.filter(
+    category => sectorIds.length === 0 || sectorIds.includes(category.sectorId),
+  )
+  const scopedSubcategories = catalogSubcategories.filter(subcategory => {
+    if (businessCategoryId) return subcategory.categoryId === businessCategoryId
+    if (sectorIds.length === 0) return true
+    const scopedCategoryIds = new Set(scopedCategories.map(category => category.id))
+    return scopedCategoryIds.has(subcategory.categoryId)
+  })
+
+  const toggleSector = (id: string) => {
+    const next = sectorIds.includes(id) ? sectorIds.filter(x => x !== id) : [...sectorIds, id]
+    setSectorIds(next)
+    if (businessCategoryId) {
+      const selectedCategory = catalogCategories.find(category => category.id === businessCategoryId)
+      if (selectedCategory && next.length > 0 && !next.includes(selectedCategory.sectorId)) {
+        setBusinessCategoryId('')
+        setBusinessSubCategoryId('')
+      }
+    }
+  }
 
   /* Assignment step */
   const [assignMemberships, setAssignMemberships] = useState<string[]>(['Gold', 'Platinum'])
@@ -1075,6 +1129,8 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
       setFaces(rebuilt)
       setFf(normalizeFriendsFamily(source.builder.friendsFamily ?? defaultFriendsFamily()))
       setSectorIds(source.builder.sectors ?? [])
+      setBusinessCategoryId(source.builder.categories?.[0] ?? '')
+      setBusinessSubCategoryId(source.builder.subcategories?.[0] ?? '')
       setSeasonIds(source.builder.seasons ?? [])
       setTemplateName(isDup ? `${source.name} (Copy)` : source.name)
       setCardType(source.cardType)
@@ -1212,7 +1268,15 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
       createdDate: existing?.createdDate ?? new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
       updatedBy: 'Admin',
       createdBy: existing?.createdBy ?? 'Admin',
-      builder: { templateName: nm, faces, friendsFamily: ff, sectors: sectorIds, seasons: seasonIds },
+      builder: {
+        templateName: nm,
+        faces,
+        friendsFamily: ff,
+        sectors: sectorIds,
+        categories: businessCategoryId ? [businessCategoryId] : [],
+        subcategories: businessSubCategoryId ? [businessSubCategoryId] : [],
+        seasons: seasonIds,
+      },
     }
   }
 
@@ -1248,6 +1312,8 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
         cardSize: stored.cardSize,
         friendsFamily: stored.builder.friendsFamily,
         sectors: stored.builder.sectors,
+        categories: stored.builder.categories,
+        subcategories: stored.builder.subcategories,
         seasons: stored.builder.seasons,
       } as never,
     })
@@ -1795,8 +1861,8 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
               </div>
             </div>
             <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
-              <h4 className="text-xs font-semibold text-gray-800 dark:text-white mb-1">Sectors &amp; Seasons</h4>
-              <p className="text-xs text-gray-400 mb-3">Assign this card to sectors and seasons created under Settings. The countdown section on the card face shows a live timer while one of the assigned seasons is active.</p>
+              <h4 className="text-xs font-semibold text-gray-800 dark:text-white mb-1">Sectors, Categories &amp; Seasons</h4>
+              <p className="text-xs text-gray-400 mb-3">Sectors and categories come live from MCOM Central Hub Solution. Seasons come from Settings. The countdown section on the card face shows a live timer while one of the assigned seasons is active.</p>
               <div className="space-y-3">
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
@@ -1804,11 +1870,46 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
                     <span className="text-xs font-semibold px-1.5 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600">{sectorIds.length} selected</span>
                   </div>
                   <ChipMultiSelect
-                    items={loadSectors().map(s => ({ id: s.id, name: s.name, color: s.color }))}
+                    items={catalogSectors.map(s => ({ id: s.id, name: s.name, color: s.color }))}
                     selected={sectorIds}
-                    onToggle={id => setSectorIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])}
-                    emptyText="No sectors yet — create them under Settings → Sectors."
+                    onToggle={toggleSector}
+                    emptyText="No sectors returned from Central Hub."
                   />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-xs font-medium text-gray-500 dark:text-gray-400">Category</label>
+                    {businessCategoryId && (
+                      <button type="button" onClick={() => { setBusinessCategoryId(''); setBusinessSubCategoryId('') }}
+                        className="text-xs font-semibold text-orange-600 hover:underline">Clear</button>
+                    )}
+                  </div>
+                  <select
+                    value={businessCategoryId}
+                    onChange={e => {
+                      setBusinessCategoryId(e.target.value)
+                      setBusinessSubCategoryId('')
+                    }}
+                    className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                  >
+                    <option value="">All categories</option>
+                    {scopedCategories.map(category => (
+                      <option key={category.id} value={category.id}>{category.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Subcategory</label>
+                  <select
+                    value={businessSubCategoryId}
+                    onChange={e => setBusinessSubCategoryId(e.target.value)}
+                    className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                  >
+                    <option value="">All subcategories</option>
+                    {scopedSubcategories.map(subcategory => (
+                      <option key={subcategory.id} value={subcategory.id}>{subcategory.name}</option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
@@ -1825,11 +1926,39 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
               </div>
             </div>
             <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
-              <h4 className="text-xs font-semibold text-gray-800 dark:text-white mb-1">Categories & Campaigns</h4>
-              <p className="text-xs text-gray-400 mb-3">Optionally limit where this card template can be used.</p>
+              <h4 className="text-xs font-semibold text-gray-800 dark:text-white mb-1">Categories &amp; Campaigns</h4>
+              <p className="text-xs text-gray-400 mb-3">Optionally limit where this card template can be used. Business categories and subcategories come from MCOM Central Hub Solution.</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="rounded-lg border border-gray-100 dark:border-gray-700 p-3">
+                  <p className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Business categories</p>
+                  <select
+                    value={businessCategoryId}
+                    onChange={e => {
+                      setBusinessCategoryId(e.target.value)
+                      setBusinessSubCategoryId('')
+                    }}
+                    className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                  >
+                    <option value="">All categories</option>
+                    {catalogCategories.map(category => (
+                      <option key={category.id} value={category.id}>{category.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="rounded-lg border border-gray-100 dark:border-gray-700 p-3">
+                  <p className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Business subcategories</p>
+                  <select
+                    value={businessSubCategoryId}
+                    onChange={e => setBusinessSubCategoryId(e.target.value)}
+                    className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                  >
+                    <option value="">All subcategories</option>
+                    {catalogSubcategories.map(subcategory => (
+                      <option key={subcategory.id} value={subcategory.id}>{subcategory.name}</option>
+                    ))}
+                  </select>
+                </div>
                 {[
-                  { label: 'Business categories', value: 'All categories', opts: ['All', 'Restaurant & Café', 'Retail & Shop', 'Fitness & Gym'] },
                   { label: 'Geography', value: 'Worldwide', opts: ['Worldwide', 'North America', 'Europe', 'Asia'] },
                   { label: 'Campaigns', value: 'None', opts: ['None', 'Summer 2026', 'Holiday Limited Edition'] },
                   { label: 'Default template', value: 'Yes', opts: ['Yes', 'No'] },
@@ -1853,6 +1982,8 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
                 <div className="flex justify-between py-1.5"><span className="text-gray-400">Card type</span><span className="font-medium text-gray-700 dark:text-gray-200">{category}</span></div>
                 <div className="flex justify-between py-1.5"><span className="text-gray-400">Memberships</span><span className="font-medium text-gray-700 dark:text-gray-200">{assignMemberships.length}</span></div>
                 <div className="flex justify-between py-1.5"><span className="text-gray-400">Sectors</span><span className="font-medium text-gray-700 dark:text-gray-200">{sectorIds.length}</span></div>
+                <div className="flex justify-between py-1.5"><span className="text-gray-400">Category</span><span className="font-medium text-gray-700 dark:text-gray-200 text-right">{catalogCategories.find(c => c.id === businessCategoryId)?.name ?? 'All'}</span></div>
+                <div className="flex justify-between py-1.5"><span className="text-gray-400">Subcategory</span><span className="font-medium text-gray-700 dark:text-gray-200 text-right">{catalogSubcategories.find(c => c.id === businessSubCategoryId)?.name ?? 'All'}</span></div>
                 <div className="flex justify-between py-1.5"><span className="text-gray-400">Seasons</span><span className="font-medium text-gray-700 dark:text-gray-200">{seasonIds.length}</span></div>
               </div>
             </div>

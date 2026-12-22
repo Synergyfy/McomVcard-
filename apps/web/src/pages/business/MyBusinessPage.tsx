@@ -141,7 +141,7 @@ export default function BusinessHomePage() {
     }, [loading, membershipDaysLeft, membershipExpired])
 
     const businessName = business?.name || user?.company_name || 'Your Business'
-    const categoryName = business?.category?.name || user?.company_industry || 'Business'
+    const categoryName = business?.sector || business?.category?.name || user?.company_industry || 'Business'
 
     const membershipName = activeMembership?.tier?.name ?? capabilities?.planName ?? 'No membership level'
     const planExpiryLabel = formatDate(planExpiresAt)

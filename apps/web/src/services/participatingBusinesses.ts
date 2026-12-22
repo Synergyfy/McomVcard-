@@ -124,6 +124,9 @@ interface ApiBusiness {
   scans?: number
   cards?: number
   category: ApiCategory | null
+  sector?: string | null
+  category_name?: string | null
+  sub_category?: string | null
   locations: ApiLocation[]
   created_at: string
 }
@@ -145,7 +148,7 @@ function mapApiBusiness(b: ApiBusiness): ParticipatingBusiness {
     id: b.id,
     slug: b.slug,
     name: b.name,
-    industry: b.category?.name || '',
+    industry: b.sector || b.category?.name || '',
     address,
     city,
     description: b.description || '',

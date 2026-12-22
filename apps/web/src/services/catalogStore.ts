@@ -2,18 +2,45 @@ import api from './api'
 import type { AxiosInstance } from 'axios'
 
 /* ------------------------------------------------------------------ */
-/*  Sectors & Seasons — admin-managed catalogues that card and vcard   */
-/*  template builders reference. Backed by `/seasons` and              */
-/*  `/business-categories` APIs with in-memory cache (zero             */
-/*  localStorage, zero hardcoded default seasons).                     */
+/*  Taxonomy & Seasons                                                 */
+/*  Sectors, categories and subcategories come from MCOM Central Hub   */
+/*  Solution via the platform API (`/catalog/*`), which proxies        */
+/*  Central's `/api/v1/sectors|categories|subcategories` endpoints.    */
+/*  Seasons remain backed by the local `/seasons` API.                 */
 /* ------------------------------------------------------------------ */
 
 export interface Sector {
   id: string
   name: string
+  slug?: string
   color: string
   description?: string
+  imageUrl?: string | null
   createdAt: string
+}
+
+export interface CatalogCategory {
+  id: string
+  name: string
+  slug?: string
+  sectorId: string
+  imageUrl?: string | null
+}
+
+export interface CatalogSubcategory {
+  id: string
+  name: string
+  slug?: string
+  categoryId: string
+  imageUrl?: string | null
+}
+
+export interface CatalogTreeCategory extends CatalogCategory {
+  subcategories: CatalogSubcategory[]
+}
+
+export interface CatalogTreeSector extends Sector {
+  categories: CatalogTreeCategory[]
 }
 
 export interface Season {
@@ -26,7 +53,15 @@ export interface Season {
   createdAt: string
 }
 
+const CENTRAL_SECTOR_COLOR = '#F97316'
+
 let sectorsMemory: Sector[] = []
+let categoriesMemory: CatalogCategory[] = []
+let subcategoriesMemory: CatalogSubcategory[] = []
+let treeMemory: CatalogTreeSector[] = []
+let categoriesLoaded = false
+let subcategoriesLoaded = false
+let lastCatalogError: string | null = null
 let seasonsMemory: Season[] = []
 
 function uid(prefix: string): string {
@@ -36,23 +71,112 @@ function uid(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}`
 }
 
+function unwrapList(data: unknown): Record<string, unknown>[] {
+  if (Array.isArray(data)) return data as Record<string, unknown>[]
+  if (data && typeof data === 'object') {
+    const record = data as Record<string, unknown>
+    if (Array.isArray(record.data)) return record.data as Record<string, unknown>[]
+    if (record.data && typeof record.data === 'object') {
+      const nested = record.data as Record<string, unknown>
+      if (Array.isArray(nested.data)) return nested.data as Record<string, unknown>[]
+    }
+  }
+  return []
+}
+
+function text(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value) : ''
+}
+
+function mapSector(row: Record<string, unknown>): Sector | null {
+  const id = text(row.id)
+  const name = text(row.name)
+  if (!id || !name) return null
+  return {
+    id,
+    name,
+    slug: text(row.slug) || undefined,
+    color: CENTRAL_SECTOR_COLOR,
+    description: text(row.description),
+    imageUrl: text(row.imageUrl ?? row.image_url) || null,
+    createdAt: text(row.createdAt ?? row.created_at) || new Date().toISOString(),
+  }
+}
+
+function mapCategory(row: Record<string, unknown>): CatalogCategory | null {
+  const id = text(row.id)
+  const name = text(row.name)
+  const sectorId = text(row.sectorId ?? row.sector_id)
+  if (!id || !name || !sectorId) return null
+  return {
+    id,
+    name,
+    slug: text(row.slug) || undefined,
+    sectorId,
+    imageUrl: text(row.imageUrl ?? row.image_url) || null,
+  }
+}
+
+function mapSubcategory(row: Record<string, unknown>): CatalogSubcategory | null {
+  const id = text(row.id)
+  const name = text(row.name)
+  const categoryId = text(row.categoryId ?? row.category_id)
+  if (!id || !name || !categoryId) return null
+  return {
+    id,
+    name,
+    slug: text(row.slug) || undefined,
+    categoryId,
+    imageUrl: text(row.imageUrl ?? row.image_url) || null,
+  }
+}
+
+function mapTreeSector(row: Record<string, unknown>): CatalogTreeSector | null {
+  const sector = mapSector(row)
+  if (!sector) return null
+  const categories = Array.isArray(row.categories)
+    ? (row.categories as Record<string, unknown>[]).map((categoryRow) => {
+        const category = mapCategory(categoryRow)
+        if (!category) return null
+        const subcategories = Array.isArray(categoryRow.subcategories)
+          ? (categoryRow.subcategories as Record<string, unknown>[])
+              .map(mapSubcategory)
+              .filter((item): item is CatalogSubcategory => Boolean(item))
+          : []
+        return { ...category, subcategories }
+      }).filter((item): item is CatalogTreeCategory => Boolean(item))
+    : []
+  return { ...sector, categories }
+}
+
+export function getCatalogError(): string | null {
+  return lastCatalogError
+}
+
+/** Clear cached Central Hub taxonomy (mainly for explicit refreshes/tests). */
+export function clearCatalogCache() {
+  sectorsMemory = []
+  categoriesMemory = []
+  subcategoriesMemory = []
+  treeMemory = []
+  categoriesLoaded = false
+  subcategoriesLoaded = false
+  lastCatalogError = null
+}
+
 /* ------------------------------------------------------------------ */
-/*  Sectors                                                            */
+/*  Sectors (MCOM Central Hub Solution)                                */
 /* ------------------------------------------------------------------ */
 
 export async function fetchSectors(client: AxiosInstance = api): Promise<Sector[]> {
   try {
-    const res = await client.get<any[]>('/business-categories')
-    const rows = Array.isArray(res.data) ? res.data : []
-    sectorsMemory = rows.map((c) => ({
-      id: c.id,
-      name: c.name,
-      color: '#F97316',
-      description: c.description ?? '',
-      createdAt: c.created_at ?? new Date().toISOString(),
-    }))
+    const res = await client.get<unknown>('/catalog/sectors')
+    sectorsMemory = unwrapList(res.data)
+      .map(mapSector)
+      .filter((item): item is Sector => Boolean(item))
+    lastCatalogError = null
   } catch {
-    // ignore if unauthenticated
+    lastCatalogError = 'Unable to load sectors from MCOM Central Hub Solution'
   }
   return sectorsMemory
 }
@@ -79,11 +203,104 @@ export function upsertSector(input: Sector): Sector {
 }
 
 export function newSector(): Sector {
-  return { id: uid('sec'), name: '', color: '#F97316', description: '', createdAt: new Date().toISOString() }
+  return { id: uid('sec'), name: '', color: CENTRAL_SECTOR_COLOR, description: '', createdAt: new Date().toISOString() }
 }
 
 export function deleteSector(id: string) {
   sectorsMemory = loadSectors().filter((s) => s.id !== id)
+}
+
+/* ------------------------------------------------------------------ */
+/*  Categories & Subcategories (MCOM Central Hub Solution)             */
+/* ------------------------------------------------------------------ */
+
+export async function fetchCategories(
+  client: AxiosInstance = api,
+  sectorId?: string,
+  refresh = false,
+): Promise<CatalogCategory[]> {
+  if (!categoriesLoaded || refresh) {
+    try {
+      const res = await client.get<unknown>('/catalog/categories')
+      categoriesMemory = unwrapList(res.data)
+        .map(mapCategory)
+        .filter((item): item is CatalogCategory => Boolean(item))
+      categoriesLoaded = true
+      lastCatalogError = null
+    } catch {
+      lastCatalogError = 'Unable to load categories from MCOM Central Hub Solution'
+    }
+  }
+  return sectorId ? categoriesMemory.filter((category) => category.sectorId === sectorId) : [...categoriesMemory]
+}
+
+export function loadCategories(): CatalogCategory[] {
+  return categoriesMemory
+}
+
+export async function fetchSubcategories(
+  client: AxiosInstance = api,
+  categoryId?: string,
+  refresh = false,
+): Promise<CatalogSubcategory[]> {
+  if (!subcategoriesLoaded || refresh) {
+    try {
+      const res = await client.get<unknown>('/catalog/subcategories')
+      subcategoriesMemory = unwrapList(res.data)
+        .map(mapSubcategory)
+        .filter((item): item is CatalogSubcategory => Boolean(item))
+      subcategoriesLoaded = true
+      lastCatalogError = null
+    } catch {
+      lastCatalogError = 'Unable to load subcategories from MCOM Central Hub Solution'
+    }
+  }
+  return categoryId
+    ? subcategoriesMemory.filter((subcategory) => subcategory.categoryId === categoryId)
+    : [...subcategoriesMemory]
+}
+
+export function loadSubcategories(): CatalogSubcategory[] {
+  return subcategoriesMemory
+}
+
+export function categoryName(id: string): string {
+  return loadCategories().find((category) => category.id === id)?.name ?? id
+}
+
+export function subcategoryName(id: string): string {
+  return loadSubcategories().find((subcategory) => subcategory.id === id)?.name ?? id
+}
+
+export async function fetchCatalogTree(
+  client: AxiosInstance = api,
+  refresh = false,
+): Promise<CatalogTreeSector[]> {
+  if (treeMemory.length > 0 && !refresh) return treeMemory
+  try {
+    const res = await client.get<unknown>('/catalog/tree')
+    treeMemory = unwrapList(res.data)
+      .map(mapTreeSector)
+      .filter((item): item is CatalogTreeSector => Boolean(item))
+
+    sectorsMemory = treeMemory.map(({ categories: _categories, ...sector }) => sector)
+    categoriesMemory = treeMemory.flatMap((sector) =>
+      sector.categories.map(({ subcategories: _subcategories, ...category }) => category),
+    )
+    subcategoriesMemory = treeMemory.flatMap((sector) =>
+      sector.categories.flatMap((category) => category.subcategories),
+    )
+    categoriesLoaded = true
+    subcategoriesLoaded = true
+    lastCatalogError = null
+  } catch {
+    lastCatalogError = 'Unable to load the catalogue from MCOM Central Hub Solution'
+  }
+  return treeMemory
+}
+
+export function loadCatalogTree(): CatalogTreeSector[] {
+  return treeMemory
 }
 
 /* ------------------------------------------------------------------ */

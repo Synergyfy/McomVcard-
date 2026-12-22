@@ -4,6 +4,7 @@ import { BusinessCategory } from '../entities/business-category.entity'
 import { BusinessLocation } from '../entities/business-location.entity'
 import { BusinessHour } from '../entities/business-hour.entity'
 import { Brand } from '../entities/brand.entity'
+import { resolveBusinessTaxonomy } from '../../../lib/utils/business-taxonomy.util'
 
 export class BusinessCategoryResponseDto {
   @ApiProperty({ example: 'd36e1d51-2c53-4b8c-9e6c-4f1b2a3c4d5e' })
@@ -146,6 +147,15 @@ export class BusinessResponseDto {
   @ApiPropertyOptional({ type: BusinessCategoryResponseDto })
   category!: BusinessCategoryResponseDto | null
 
+  @ApiPropertyOptional({ example: 'Food & Drink', description: 'Sector label synced from MCOM Central Hub Solution' })
+  sector!: string | null
+
+  @ApiPropertyOptional({ example: 'Cafes & Coffee', description: 'Category label synced from MCOM Central Hub Solution' })
+  category_name!: string | null
+
+  @ApiPropertyOptional({ example: 'Coffee', description: 'Subcategory label synced from MCOM Central Hub Solution' })
+  sub_category!: string | null
+
   @ApiProperty({ example: 'Acme Cafe' })
   name!: string
 
@@ -192,6 +202,10 @@ export class BusinessResponseDto {
     dto.owner_id = business.ownerId
     dto.category_id = business.categoryId ?? null
     dto.category = business.category ? BusinessCategoryResponseDto.fromEntity(business.category) : null
+    const taxonomy = resolveBusinessTaxonomy(business.owner, business.category?.name ?? null)
+    dto.sector = taxonomy.sector
+    dto.category_name = taxonomy.category_name
+    dto.sub_category = taxonomy.sub_category
     dto.name = business.name
     dto.slug = business.slug
     dto.description = business.description ?? null
@@ -219,6 +233,15 @@ export class PublicBusinessResponseDto {
 
   @ApiPropertyOptional({ type: BusinessCategoryResponseDto })
   category!: BusinessCategoryResponseDto | null
+
+  @ApiPropertyOptional({ example: 'Food & Drink', description: 'Sector label synced from MCOM Central Hub Solution' })
+  sector!: string | null
+
+  @ApiPropertyOptional({ example: 'Cafes & Coffee', description: 'Category label synced from MCOM Central Hub Solution' })
+  category_name!: string | null
+
+  @ApiPropertyOptional({ example: 'Coffee', description: 'Subcategory label synced from MCOM Central Hub Solution' })
+  sub_category!: string | null
 
   @ApiProperty({ example: 'Acme Cafe' })
   name!: string
@@ -259,6 +282,10 @@ export class PublicBusinessResponseDto {
     dto.id = business.id
     dto.category_id = business.categoryId ?? null
     dto.category = business.category ? BusinessCategoryResponseDto.fromEntity(business.category) : null
+    const taxonomy = resolveBusinessTaxonomy(business.owner, business.category?.name ?? null)
+    dto.sector = taxonomy.sector
+    dto.category_name = taxonomy.category_name
+    dto.sub_category = taxonomy.sub_category
     dto.name = business.name
     dto.slug = business.slug
     dto.description = business.description ?? null
