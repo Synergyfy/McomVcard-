@@ -214,7 +214,7 @@ export default function AdminSidebar({ mobileOpen = false, onClose }: AdminSideb
               <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-400 to-orange-600 flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-orange-500/20">
                 M
               </div>
-              <span className="font-bold text-[15px] tracking-tight text-gray-900 dark:text-white">
+              <span className="font-bold text-sm tracking-tight text-gray-900 dark:text-white">
                 MCOM<span className="text-orange-500"> VCard</span>
               </span>
             </div>
@@ -246,7 +246,7 @@ export default function AdminSidebar({ mobileOpen = false, onClose }: AdminSideb
         {navGroups.map((group) => (
           <div key={group.label} className="mb-6 last:mb-0">
             {!desktopCompact && (
-              <p className="px-3 mb-1.5 text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+              <p className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
                 {group.label}
               </p>
             )}
@@ -259,7 +259,7 @@ export default function AdminSidebar({ mobileOpen = false, onClose }: AdminSideb
                     <div key={item.label}>
                       <button
                         onClick={() => !desktopCompact && toggleMenu(item.label)}
-                        className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                        className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
                           active
                             ? 'bg-orange-500/10 text-orange-600 dark:text-orange-400'
                             : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-700 dark:hover:text-gray-200'
@@ -286,7 +286,7 @@ export default function AdminSidebar({ mobileOpen = false, onClose }: AdminSideb
                               to={sub.to}
                               onClick={() => onClose?.()}
                               className={({ isActive: active }) =>
-                                `block pl-[42px] pr-3 py-1.5 rounded-lg text-sm transition-colors ${
+                                `block pl-[42px] pr-3 py-1.5 rounded-lg text-xs transition-colors ${
                                   active
                                     ? 'text-orange-600 dark:text-orange-400 font-medium bg-orange-500/5'
                                     : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800'
@@ -308,7 +308,7 @@ export default function AdminSidebar({ mobileOpen = false, onClose }: AdminSideb
                     end={item.end}
                     onClick={() => onClose?.()}
                     className={({ isActive: active }) =>
-                      `flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                      `flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
                         active
                           ? 'bg-orange-500/10 text-orange-600 dark:text-orange-400'
                           : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-700 dark:hover:text-gray-200'
@@ -333,7 +333,7 @@ export default function AdminSidebar({ mobileOpen = false, onClose }: AdminSideb
         <NavLink
           to="/"
           onClick={() => onClose?.()}
-          className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-700 dark:hover:text-gray-200 transition-colors ${desktopCompact ? 'justify-center px-0' : ''}`}
+          className={`flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-700 dark:hover:text-gray-200 transition-colors ${desktopCompact ? 'justify-center px-0' : ''}`}
           title={desktopCompact ? 'Back to Site' : undefined}
         >
           <svg className="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">

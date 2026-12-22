@@ -37,14 +37,9 @@ export const PLAN_CAPABILITY_SCHEMA: PlanCapabilitySchema = {
     { key: 'maxFriendsFamily', label: 'Friends & Family', description: 'Friends & Family allocations each member can use.', placeholder: 10, unlimited: true, audience: 'business' },
     { key: 'maxAdditionalCards', label: 'Additional cards', description: 'Extra cards the business can issue on top of the plan.', placeholder: 2, unlimited: true, audience: 'business' },
     { key: 'maxConsumerCardsIssued', label: 'Consumer VCards issued', description: 'Consumer VCards this business can issue to customers.', placeholder: 50, unlimited: true, audience: 'business' },
-    { key: 'maxECardsIssued', label: 'eCards issued', description: 'Live eCards this business can issue at once.', placeholder: 25, unlimited: true, audience: 'business' },
-    { key: 'maxECardValue', label: 'Max eCard face value', description: 'Maximum face value permitted for one eCard.', placeholder: 100, unlimited: true, audience: 'business' },
   ],
   featureFlags: [
-    { key: 'eCards', label: 'eCards', description: 'Issue value eCards with expiry and redemption rules.', audience: 'business' },
-    { key: 'giftCards', label: 'Gift cards', description: 'Issue and manage gift cards for customers.', audience: 'both' },
     { key: 'appointments', label: 'Appointments & bookings', description: 'Accept customer bookings and manage availability.', audience: 'business' },
-    { key: 'customQrCodes', label: 'QR codes', description: 'Create and manage business QR codes.', audience: 'business' },
     { key: 'wallet', label: 'Wallet / Smart Money', description: 'Access the wallet and smart-money module.', audience: 'both' },
     { key: 'notifications', label: 'Notifications', description: 'Receive and manage business notifications.', audience: 'both' },
     { key: 'share', label: 'Share', description: 'Share business VCards and cards with customers.', audience: 'both' },
@@ -61,11 +56,8 @@ export const CONSUMER_CAPABILITY_SCHEMA: PlanCapabilitySchema = {
     { key: 'maxConsumerCards', label: 'Consumer store cards', description: 'Business store cards a consumer can collect.', placeholder: 25, unlimited: true, audience: 'consumer' },
     { key: 'maxFamilyCards', label: 'Family subcards', description: 'Family subcard allocations included in this tier.', placeholder: 3, unlimited: true, audience: 'consumer' },
     { key: 'maxFriendCards', label: 'Friend subcards', description: 'Friend subcard allocations included in this tier.', placeholder: 2, unlimited: true, audience: 'consumer' },
-    { key: 'maxECardValue', label: 'Max eCard value', description: 'Maximum face value permitted per consumer eCard.', placeholder: 250, unlimited: true, audience: 'consumer' },
   ],
-  featureFlags: [
-    { key: 'eCardsAllowed', label: 'eCards allowed', description: 'Allow receiving, holding and attaching eligible eCards.', audience: 'consumer' },
-  ],
+  featureFlags: [],
 }
 
 export const ALL_PLAN_CAPABILITY_SCHEMA: PlanCapabilitySchema = {

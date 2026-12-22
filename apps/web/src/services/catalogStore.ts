@@ -90,10 +90,11 @@ export function deleteSector(id: string) {
 /*  Seasons                                                            */
 /* ------------------------------------------------------------------ */
 
-export async function fetchSeasons(): Promise<Season[]> {
+export async function fetchSeasons(client: AxiosInstance = api): Promise<Season[]> {
   try {
-    const res = await api.get<any[]>('/seasons')
-    const rows = Array.isArray(res.data) ? res.data : []
+    const res = await client.get<any>('/seasons')
+    const payload: any = res.data
+    const rows: any[] = Array.isArray(payload) ? payload : (Array.isArray(payload?.data) ? payload.data : [])
     seasonsMemory = rows.map((s) => ({
       id: s.id,
       name: s.name,

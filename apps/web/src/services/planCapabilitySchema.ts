@@ -76,50 +76,12 @@ export const PLAN_CAPABILITY_SCHEMA: PlanCapabilitySchema = {
       audience: 'business',
       audiences: ['business'],
     },
-    {
-      key: 'maxECardsIssued',
-      label: 'eCards issued',
-      description: 'Live eCards this business can issue at once.',
-      placeholder: 25,
-      unlimited: true,
-      audience: 'business',
-      audiences: ['business'],
-    },
-    {
-      key: 'maxECardValue',
-      label: 'Max eCard face value',
-      description: 'Maximum face value permitted for one eCard.',
-      placeholder: 100,
-      unlimited: true,
-      audience: 'business',
-      audiences: ['business'],
-    },
   ],
   featureFlags: [
-    {
-      key: 'eCards',
-      label: 'eCards',
-      description: 'Issue value eCards with expiry and redemption rules.',
-      audience: 'business',
-      audiences: ['business'],
-    },
-    {
-      key: 'giftCards',
-      label: 'Gift cards',
-      description: 'Issue and manage gift cards for customers.',
-      audience: 'both',
-    },
     {
       key: 'appointments',
       label: 'Appointments & bookings',
       description: 'Accept customer bookings and manage availability.',
-      audience: 'business',
-      audiences: ['business'],
-    },
-    {
-      key: 'customQrCodes',
-      label: 'QR codes',
-      description: 'Create and manage business QR codes.',
       audience: 'business',
       audiences: ['business'],
     },
@@ -206,25 +168,8 @@ export const CONSUMER_CAPABILITY_SCHEMA: PlanCapabilitySchema = {
       audience: 'consumer',
       audiences: ['consumer'],
     },
-    {
-      key: 'maxECardValue',
-      label: 'Max eCard value',
-      description: 'Maximum face value permitted per consumer eCard.',
-      placeholder: 250,
-      unlimited: true,
-      audience: 'consumer',
-      audiences: ['consumer'],
-    },
   ],
-  featureFlags: [
-    {
-      key: 'eCardsAllowed',
-      label: 'eCards allowed',
-      description: 'Allow receiving, holding and attaching eligible eCards.',
-      audience: 'consumer',
-      audiences: ['consumer'],
-    },
-  ],
+  featureFlags: [],
 }
 
 export const ALL_PLAN_CAPABILITY_SCHEMA: PlanCapabilitySchema = {

@@ -6,7 +6,7 @@ import { upsertTemplate, nextTemplateId, nextTemplateNumber, getUserTemplate, ty
 import ScrollingVCard from '../../../components/common/ScrollingVCard'
 import QrCodeSvg from '../../../components/admin/QrCodeSvg'
 import { CountdownSectionBody, SeasonCountdown } from '../../../components/admin/SeasonCountdown'
-import { loadSectors, fetchSectors, loadSeasons, seasonStatus, type Sector } from '../../../services/catalogStore'
+import { loadSectors, fetchSectors, loadSeasons, fetchSeasons, seasonStatus, type Sector } from '../../../services/catalogStore'
 import { adminApi } from '../../../services/adminAuth'
 import { adminService } from '../../../services/admin'
 import type { MembershipTierConfig } from '../../../types'
@@ -96,6 +96,9 @@ interface CustomBlock {
   values: Record<string, string>
   options: string[]
   formats: string[]
+  /* When set, the block renders inside that list item (index) instead of
+     standalone in the section flow. */
+  attachTo?: number
 }
 
 export interface SectionState {
@@ -1259,9 +1262,155 @@ function buildInitialState(): SectionState[] {
 
 function Toggle({ on, onClick }: { on: boolean; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className={`w-9 h-5 rounded-full transition-colors relative shrink-0 ${on ? 'bg-orange-500' : 'bg-gray-300 dark:bg-gray-600'}`}>
-      <span className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-all ${on ? 'left-[18px]' : 'left-0.5'}`} />
+    <button type="button" onClick={onClick} className={`w-7 h-4 rounded-full transition-colors relative shrink-0 ${on ? 'bg-orange-500' : 'bg-gray-300 dark:bg-gray-600'}`}>
+      <span className={`absolute top-0.5 w-3 h-3 bg-white rounded-full shadow transition-all ${on ? 'left-[14px]' : 'left-0.5'}`} />
     </button>
+  )
+}
+
+/* Tiny info icon — hover or click reveals the description as a tooltip. */
+function DescTip({ text }: { text?: string }) {
+  const [open, setOpen] = useState(false)
+  if (!text) return null
+  return (
+    <span className="relative inline-flex items-center group/tip shrink-0" onMouseLeave={() => setOpen(false)}>
+      <span role="button" tabIndex={0} aria-label="More info"
+        onClick={e => { e.stopPropagation(); setOpen(o => !o) }}
+        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); setOpen(o => !o) } }}
+        className="w-4 h-4 rounded-full flex items-center justify-center text-gray-300 hover:text-orange-500 transition-colors cursor-pointer">
+        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+      </span>
+      <span className={`${open ? 'block' : 'hidden'} group-hover/tip:block absolute left-1/2 -translate-x-1/2 top-full mt-1 z-30 w-60 max-w-[70vw] rounded-lg bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 text-[10px] leading-snug px-2.5 py-1.5 shadow-lg pointer-events-none`}>
+        {text}
+      </span>
+    </span>
+  )
+}
+
+/* Editable custom-content block card — reused standalone and inside list
+   items so attached blocks can be edited in place. */
+function CustomBlockCard({ block, attachItems, contentOrder, orderIndex, onUpdate, onMove, onRemove }: {
+  block: CustomBlock
+  attachItems: Record<string, string>[]
+  contentOrder: string[]
+  orderIndex: number
+  onUpdate: (patch: Partial<CustomBlock>) => void
+  onMove: (dir: -1 | 1) => void
+  onRemove: () => void
+}) {
+  const bdef = CUSTOM_BLOCK_DEFS.find(d => d.type === block.type)!
+  return (
+    <div className="border border-orange-100 dark:border-orange-500/20 bg-orange-50/30 dark:bg-orange-500/5 rounded-lg overflow-hidden">
+      {/* Block header */}
+      <div className="flex items-center gap-2 px-2.5 py-1.5 bg-white/60 dark:bg-gray-800/60">
+        <div className="w-6 h-6 rounded bg-orange-100 dark:bg-orange-500/10 text-orange-500 flex items-center justify-center shrink-0">
+          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={bdef.icon} /></svg>
+        </div>
+        <span className="text-xs font-semibold text-gray-700 dark:text-gray-200 flex-1">{bdef.name}</span>
+        {attachItems.length > 0 && (
+          <select
+            value={block.attachTo ?? 0}
+            onChange={e => onUpdate({ attachTo: Number(e.target.value) })}
+            title="Show this block inside a specific item"
+            className="h-6 max-w-[110px] rounded-md border border-gray-200 dark:border-gray-600 text-[10px] px-1 bg-white dark:bg-gray-700 text-gray-500 dark:text-gray-400 focus:outline-none focus:ring-1 focus:ring-orange-500/40"
+          >
+            {attachItems.map((it, i) => <option key={i} value={i}>{it.title || `Item ${i + 1}`}</option>)}
+          </select>
+        )}
+        <div className="flex items-center gap-1 shrink-0">
+          <button onClick={() => onMove(-1)} disabled={orderIndex <= 0} title="Move up"
+            className="w-5 h-5 rounded flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-orange-500 disabled:opacity-30 disabled:pointer-events-none">
+            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" /></svg>
+          </button>
+          <button onClick={() => onMove(1)} disabled={orderIndex < 0 || orderIndex >= contentOrder.length - 1} title="Move down"
+            className="w-5 h-5 rounded flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-orange-500 disabled:opacity-30 disabled:pointer-events-none">
+            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+          </button>
+          <button onClick={onRemove} title="Remove"
+            className="w-5 h-5 rounded flex items-center justify-center text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10">
+            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+          </button>
+        </div>
+      </div>
+
+      {/* Block fields */}
+      <div className="p-2.5 space-y-2">
+        <div className="grid grid-cols-2 gap-2">
+          {bdef.fields.map(f => (
+            <div key={f.key} className={f.type === 'textarea' || f.type === 'image' ? 'col-span-2' : ''}>
+              {f.type === 'toggle' ? (
+                <div className="flex items-center justify-between bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-lg px-3 py-2">
+                  <span className="text-xs font-medium text-gray-600 dark:text-gray-300">{f.label}</span>
+                  <Toggle on={block.values[f.key] === 'true'} onClick={() => onUpdate({ values: { ...block.values, [f.key]: block.values[f.key] === 'true' ? '' : 'true' } })} />
+                </div>
+              ) : f.type === 'select' ? (
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">{f.label}</label>
+                  <select value={block.values[f.key] ?? f.options?.[0] ?? ''} onChange={e => onUpdate({ values: { ...block.values, [f.key]: e.target.value } })}
+                    className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40">
+                    {f.options?.map(o => <option key={o} value={o}>{o}</option>)}
+                  </select>
+                </div>
+              ) : (
+                <FieldInput label={f.label} type={f.type} value={block.values[f.key] ?? ''} placeholder={f.placeholder}
+                  onChange={v => onUpdate({ values: { ...block.values, [f.key]: v } })} />
+              )}
+            </div>
+          ))}
+        </div>
+
+        {/* Form question options */}
+        {bdef.hasOptions && (
+          <div className="border-t border-gray-100 dark:border-gray-700 pt-2">
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="text-xs font-medium text-gray-600 dark:text-gray-300">Answer options</label>
+              <button onClick={() => onUpdate({ options: [...block.options, `Option ${block.options.length + 1}`] })}
+                className="text-xs font-semibold px-2 py-1 rounded-md bg-orange-50 dark:bg-orange-500/10 text-orange-600 hover:bg-orange-100 flex items-center gap-1">
+                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
+                Add option
+              </button>
+            </div>
+            <div className="space-y-1.5">
+              {block.options.map((opt, oi) => (
+                <div key={oi} className="flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded-full border border-orange-300 dark:border-orange-500/40 shrink-0" />
+                  <input type="text" value={opt} onChange={e => {
+                    const options = block.options.map((o, i) => (i === oi ? e.target.value : o))
+                    onUpdate({ options })
+                  }}
+                    className="flex-1 border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
+                  <button onClick={() => onUpdate({ options: block.options.filter((_, i) => i !== oi) })}
+                    className="w-5 h-5 rounded flex items-center justify-center text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 shrink-0">
+                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* File upload formats */}
+        {bdef.hasFormats && (
+          <div className="border-t border-gray-100 dark:border-gray-700 pt-2">
+            <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1.5">Accepted file formats</label>
+            <div className="flex flex-wrap gap-1.5">
+              {UPLOAD_FORMATS.map(fmt => {
+                const active = block.formats.includes(fmt)
+                return (
+                  <button key={fmt} onClick={() => {
+                    const formats = active ? block.formats.filter(f => f !== fmt) : [...block.formats, fmt]
+                    onUpdate({ formats })
+                  }}
+                    className={`px-2 py-1 rounded-md text-xs font-medium transition-colors ${active ? 'bg-orange-500 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-600'}`}>
+                    {fmt}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -1343,7 +1492,7 @@ function ImageUploadField({ label, value, onChange, placeholder, className, cont
   return (
     <div className={className}>
       <div className="flex items-center justify-between gap-1 mb-1">
-        <label className="block text-xs font-medium text-gray-500 dark:text-gray-400">{label}</label>
+        <label className="block text-xs font-medium text-gray-600 dark:text-gray-300">{label}</label>
         {controls}
       </div>
       <div className="flex items-center gap-2">
@@ -1363,7 +1512,7 @@ function ImageUploadField({ label, value, onChange, placeholder, className, cont
           )}
         </button>
       </div>
-      <p className="text-xs text-gray-400 mt-1">Click Upload or the thumbnail to pick from file manager — or paste an image link</p>
+      <p className="text-[10px] text-gray-400 mt-1">Click Upload or the thumbnail to pick from file manager — or paste an image link</p>
     </div>
   )
 }
@@ -1385,7 +1534,7 @@ function FieldInput({ label, value, onChange, type, placeholder, controls }: {
   return (
     <div>
       <div className="flex items-center justify-between gap-1 mb-1">
-        <label className="block text-xs font-medium text-gray-500 dark:text-gray-400">{label}</label>
+        <label className="block text-xs font-medium text-gray-600 dark:text-gray-300">{label}</label>
         {controls}
       </div>
       {type === 'textarea' ? (
@@ -1635,7 +1784,7 @@ function PlaceholderField({ label, value, onChange, tokens, placeholder, hint, m
   return (
     <div>
       <div className="flex items-center justify-between gap-1 mb-1">
-        <label className="block text-xs font-medium text-gray-500 dark:text-gray-400">{label}</label>
+        <label className="block text-xs font-medium text-gray-600 dark:text-gray-300">{label}</label>
         {controls}
       </div>
       <div
@@ -1679,7 +1828,7 @@ function PlaceholderField({ label, value, onChange, tokens, placeholder, hint, m
         className={`${multiline ? 'min-h-[68px]' : 'min-h-[34px]'} cursor-text ${cls}`}
       />
       <PlaceholderSuggestionChips tokens={tokens} onInsert={insert} />
-      {hint && <p className="text-xs text-gray-400 mt-1">{hint}</p>}
+      {hint && <p className="text-[10px] text-gray-400 mt-1">{hint}</p>}
     </div>
   )
 }
@@ -1691,21 +1840,24 @@ function PlaceholderField({ label, value, onChange, tokens, placeholder, hint, m
 /*  label and link for every reward / product item.                    */
 /* ------------------------------------------------------------------ */
 
-function CentreItemsEditor({ centre, set }: {
+function CentreItemsEditor({ centre, set, centreId }: {
   centre: CentreConfig
   set: (patch: Partial<CentreConfig>) => void
+  centreId?: string
 }) {
   const inputCls = 'w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40'
-  const isRedeem = centre.id === 'redeem'
-  const isExchange = centre.id === 'exchange'
+  const isRedeem = centreId === 'redeem'
+  const isExchange = centreId === 'exchange'
   const itemLabel = isRedeem ? 'Reward' : isExchange ? 'Product' : 'Item'
+  const defaultLinkLabel = isRedeem ? 'Redeem now' : isExchange ? 'Exchange' : 'Learn more'
+  const linkUrlHint = isRedeem ? 'redeem' : isExchange ? 'exchange' : 'link'
 
   return (
     <div className="space-y-2">
       {centre.items.map((item, i) => (
         <div key={i} className="border border-gray-100 dark:border-gray-700 rounded-lg p-2 space-y-1.5 bg-white dark:bg-gray-800">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-gray-400 uppercase tracking-wide">{itemLabel} {i + 1}</span>
+            <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">{itemLabel} {i + 1}</span>
             <div className="flex items-center gap-1">
               <button onClick={() => set({ items: centre.items.map((it, j) => j === i ? it : it).filter((_, j) => j !== i) })}
                 className="text-red-400 hover:text-red-500">
@@ -1718,29 +1870,29 @@ function CentreItemsEditor({ centre, set }: {
               <ImageUploadField label="Image (optional)" value={item.image ?? ''} onChange={v => set({ items: centre.items.map((it, j) => j === i ? { ...it, image: v } : it) })} placeholder="https://example.com/product.jpg" />
             </div>
             <div className="col-span-2">
-              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Title</label>
+              <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Title</label>
               <input type="text" value={item.title ?? ''} onChange={e => set({ items: centre.items.map((it, j) => j === i ? { ...it, title: e.target.value } : it) })} className={inputCls} />
             </div>
             <div className="col-span-2">
-              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Description</label>
+              <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Description</label>
               <input type="text" value={item.description ?? ''} onChange={e => set({ items: centre.items.map((it, j) => j === i ? { ...it, description: e.target.value } : it) })} className={inputCls} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{isRedeem ? 'Value' : 'Price'}</label>
+              <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">{isRedeem ? 'Value' : 'Price'}</label>
               <input type="text" value={(item.value ?? item.price) ?? ''} onChange={e => set({ items: centre.items.map((it, j) => j === i ? isRedeem ? { ...it, value: e.target.value } : { ...it, price: e.target.value } : it) })} placeholder={isRedeem ? '500 pts' : '$49'} className={inputCls} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Button label</label>
-              <input type="text" value={item.linkLabel ?? ''} onChange={e => set({ items: centre.items.map((it, j) => j === i ? { ...it, linkLabel: e.target.value } : it) })} placeholder={isRedeem ? 'Redeem now' : 'Exchange'} className={inputCls} />
+              <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Button label</label>
+              <input type="text" value={item.linkLabel ?? ''} onChange={e => set({ items: centre.items.map((it, j) => j === i ? { ...it, linkLabel: e.target.value } : it) })} placeholder={defaultLinkLabel} className={inputCls} />
             </div>
             <div className="col-span-2">
-              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Link URL (where they {isRedeem ? 'redeem' : 'exchange'})</label>
+              <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Link URL (where they {linkUrlHint})</label>
               <input type="text" value={item.linkUrl ?? ''} onChange={e => set({ items: centre.items.map((it, j) => j === i ? { ...it, linkUrl: e.target.value } : it) })} placeholder="https://mcom.example/redeem/…" className={inputCls} />
             </div>
           </div>
         </div>
       ))}
-      <button onClick={() => set({ items: [...centre.items, { image: '', title: '', description: '', linkLabel: isRedeem ? 'Redeem now' : 'Exchange', linkUrl: '' }] })}
+      <button onClick={() => set({ items: [...centre.items, { image: '', title: '', description: '', linkLabel: defaultLinkLabel, linkUrl: '' }] })}
         className="w-full border border-dashed border-gray-200 dark:border-gray-600 rounded-lg py-1.5 text-xs text-gray-400 hover:text-orange-500 hover:border-orange-300">
         + Add {itemLabel.toLowerCase()}
       </button>
@@ -1813,7 +1965,7 @@ function QrSectionBody({ section, updateValue, onCustomize }: {
     <div className="space-y-3">
       {/* Mode selector */}
       <div>
-        <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1.5">QR generation</label>
+        <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1.5">QR generation</label>
         <div className="grid grid-cols-1 gap-1.5">
           {MODES.map(m => {
             const active = mode === m.id
@@ -1825,7 +1977,7 @@ function QrSectionBody({ section, updateValue, onCustomize }: {
                 </span>
                 <span className="flex-1 min-w-0">
                   <span className={`block text-xs font-semibold ${active ? 'text-orange-700 dark:text-orange-300' : 'text-gray-700 dark:text-gray-200'}`}>{m.label}</span>
-                  <span className="block text-xs text-gray-400 leading-tight">{m.desc}</span>
+                  <span className="block text-[10px] text-gray-400 leading-tight">{m.desc}</span>
                 </span>
                 <span className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center shrink-0 ${active ? 'border-orange-500' : 'border-gray-300 dark:border-gray-600'}`}>
                   {active && <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />}
@@ -1843,7 +1995,7 @@ function QrSectionBody({ section, updateValue, onCustomize }: {
           <p className="text-xs font-semibold text-gray-700 dark:text-gray-200">
             {mode === 'Generate by System' ? 'System-generated QR' : mode === 'Upload from File' ? (val('qrImage') ? 'Your uploaded QR' : 'No QR image yet') : 'QR shape — user uploads later'}
           </p>
-          <p className="text-xs text-gray-400 leading-tight mt-0.5">
+          <p className="text-[10px] text-gray-400 leading-tight mt-0.5">
             {mode === 'Generate by System' ? 'Designed in the QR Customizer — link, logo, colors and shape.' : mode === 'Upload from File' ? 'Upload an image that fits this square shape.' : 'The shape reserves space; the card owner adds their QR.'}
           </p>
           {mode === 'Generate by System' && (
@@ -1861,14 +2013,14 @@ function QrSectionBody({ section, updateValue, onCustomize }: {
       {/* Position & size apply in every mode — they're layout, not the link */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <div>
-          <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Position on card</label>
+          <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Position on card</label>
           <select value={val('qrPosition')} onChange={e => set('qrPosition', e.target.value)}
             className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
             {['Left', 'Right', 'Center'].map(o => <option key={o}>{o}</option>)}
           </select>
         </div>
         <div>
-          <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Size</label>
+          <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Size</label>
           <select value={val('qrSize')} onChange={e => set('qrSize', e.target.value)}
             className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
             {['Small', 'Medium', 'Large', 'Extra Large'].map(o => <option key={o}>{o}</option>)}
@@ -1880,14 +2032,14 @@ function QrSectionBody({ section, updateValue, onCustomize }: {
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
-              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">What the QR does</label>
+              <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">What the QR does</label>
               <select value={val('qrType')} onChange={e => set('qrType', e.target.value)}
                 className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
                 {['Open this VCard', 'Business Profile', 'Campaign', 'Membership Page', 'Custom Link', 'Download vCard'].map(o => <option key={o}>{o}</option>)}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Destination</label>
+              <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Destination</label>
               <input type="text" value={val('qrDestination')} onChange={e => set('qrDestination', e.target.value)}
                 className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400" />
             </div>
@@ -1895,7 +2047,7 @@ function QrSectionBody({ section, updateValue, onCustomize }: {
           <div className="flex items-center justify-between bg-gray-50 dark:bg-gray-700/30 rounded-lg px-3 py-2.5">
             <div>
               <p className="text-xs font-semibold text-gray-700 dark:text-gray-200">Dynamic content</p>
-              <p className="text-xs text-gray-400">Change the destination later without reprinting.</p>
+              <p className="text-[10px] text-gray-400">Change the destination later without reprinting.</p>
             </div>
             <Toggle on={val('qrDynamic') === 'true'} onClick={() => set('qrDynamic', val('qrDynamic') === 'true' ? '' : 'true')} />
           </div>
@@ -2151,9 +2303,15 @@ export default function TemplateBuilderPage() {
     })
     return () => { cancelled = true }
   }, [])
+  /* Populate the shared season store so the Season Countdown picker lists
+     seasons created under Settings → Seasons. */
+  useEffect(() => {
+    void fetchSeasons(adminApi)
+  }, [])
   const [layoutPreset, setLayoutPreset] = useState('Classic')
   const [sections, setSections] = useState<SectionState[]>(buildInitialState)
   const [expanded, setExpanded] = useState<string | null>('profile')
+  const [dragOverUid, setDragOverUid] = useState<string | null>(null)
   const [showPreview, setShowPreview] = useState(true)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [renaming, setRenaming] = useState<{ uid: string; value: string } | null>(null)
@@ -2163,7 +2321,7 @@ export default function TemplateBuilderPage() {
 
   /* Centre-level configuration — name, visibility, title size, password. */
   const [centreConfigs, setCentreConfigs] = useState<Record<string, CentreConfig>>(buildDefaultCentreConfigs)
-  const [collapsedCentres, setCollapsedCentres] = useState<Record<string, boolean>>({})
+  const [collapsedCentres, setCollapsedCentres] = useState<Record<string, boolean>>(() => Object.fromEntries(CENTRES.map(c => [c.id, true])))
   const [renamingCentre, setRenamingCentre] = useState<{ id: string; value: string } | null>(null)
   const [centrePasswordEditor, setCentrePasswordEditor] = useState<string | null>(null)
   const [centreContentEditor, setCentreContentEditor] = useState<string | null>(null)
@@ -2191,6 +2349,7 @@ export default function TemplateBuilderPage() {
 
   /* Assignment step */
   const [assignMemberships, setAssignMemberships] = useState<string[]>([])
+  const [openTierGroup, setOpenTierGroup] = useState<string | null>(null)
   const [membershipTiers, setMembershipTiers] = useState<MembershipTierConfig[]>([])
   const [tiersLoading, setTiersLoading] = useState(true)
 
@@ -2475,6 +2634,26 @@ export default function TemplateBuilderPage() {
     })
   }
 
+  /* Drag-and-drop reorder: drop a section onto another to move it before
+     that section — across centres too (the dragged section adopts the
+     target's centre). */
+  const reorderSection = (uid: string, targetUid: string) => {
+    setSections(prev => {
+      const from = prev.findIndex(s => s.uid === uid)
+      const to = prev.findIndex(s => s.uid === targetUid)
+      if (from < 0 || to < 0 || from === to) return prev
+      const next = [...prev]
+      const [s] = next.splice(from, 1)
+      const target = next.find(s => s.uid === targetUid)
+      if (target && (s.centre ?? 'other') !== (target.centre ?? 'other')) {
+        s.centre = target.centre
+      }
+      const insertAt = next.findIndex(x => x.uid === targetUid)
+      next.splice(insertAt, 0, s)
+      return next
+    })
+  }
+
   const duplicateSection = (index: number) => {
     const src = sections[index]
     const srcDef = SECTIONS.find(d => d.id === src.schemaId)
@@ -2554,6 +2733,7 @@ export default function TemplateBuilderPage() {
       return { ...s, blocks: [...s.blocks, block], order: [...order, blockToken(block.id)] }
     }))
     toast.success(`${CUSTOM_BLOCK_DEFS.find(d => d.type === type)?.name} added`)
+    return block.id
   }
 
   /* Move any field or custom block up / down inside its section. */
@@ -2765,7 +2945,7 @@ export default function TemplateBuilderPage() {
       <Helmet><title>VCard Template Builder - VCard Management - MCOM VCard</title></Helmet>
 
       {/* Breadcrumb */}
-      <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+      <div className="flex items-center gap-1.5 text-[10px] text-gray-500 dark:text-gray-400">
         <Link to="/admin/vcard-management" className="hover:text-orange-600">VCard Management</Link>
         <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
         <Link to={templateType === 'consumer' ? '/admin/vcard-management/consumer-vcard-templates' : '/admin/vcard-management/business-vcard-templates'} className="hover:text-orange-600">
@@ -2779,51 +2959,51 @@ export default function TemplateBuilderPage() {
       <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-end gap-3">
           <div>
-            <label className="block text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-1">Build for</label>
+            <label className="block text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-0.5">Build for</label>
             <select value={templateType} onChange={e => setTemplateType(e.target.value as 'business' | 'consumer')}
-              className="w-40 border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
+              className="w-40 border border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
               {TEMPLATE_TYPES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
             </select>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-1">{templateType === 'consumer' ? 'Consumer VCard Template' : 'Business VCard Template'}</label>
+            <label className="block text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-0.5">{templateType === 'consumer' ? 'Consumer VCard Template' : 'Business VCard Template'}</label>
             <input type="text" value={templateName} onChange={e => setTemplateName(e.target.value)} placeholder="Enter template name..."
-              className="w-64 border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400" />
+              className="w-64 border border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400" />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-1">Sector</label>
+            <label className="block text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-0.5">Sector</label>
             <CatalogMultiSelect items={catalogSectors} value={sectors} onChange={setSectors} width="w-52" />
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <PlaceholderVisibilityToggle />
-          <button onClick={saveDraft} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 flex items-center gap-1 hover:bg-gray-50">
+          <button onClick={saveDraft} className="px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 flex items-center gap-1 hover:bg-gray-50">
             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" /></svg>
             Save Draft
           </button>
-          <button onClick={handleValidate} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-blue-200 dark:border-blue-500/30 text-blue-600 flex items-center gap-1 hover:bg-blue-50">
+          <button onClick={handleValidate} className="px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-blue-200 dark:border-blue-500/30 text-blue-600 flex items-center gap-1 hover:bg-blue-50">
             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
             Validate
           </button>
-          <button onClick={() => setPreviewOpen(true)} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 flex items-center gap-1 hover:bg-gray-50">
+          <button onClick={() => setPreviewOpen(true)} className="px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 flex items-center gap-1 hover:bg-gray-50">
             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0zm-12.542 0C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
             Preview
           </button>
-          <button onClick={handlePublish} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-orange-500 text-white flex items-center gap-1 hover:bg-orange-600">
+          <button onClick={handlePublish} className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-orange-500 text-white flex items-center gap-1 hover:bg-orange-600">
             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
             Publish
           </button>
           <div className="w-px h-6 bg-gray-200 dark:bg-gray-600 mx-1" />
-          <button onClick={() => navigate(templateType === 'consumer' ? '/admin/vcard-management/consumer-vcard-templates' : '/admin/vcard-management/business-vcard-templates')} className="px-2 py-1.5 rounded-lg text-xs font-medium text-gray-400 hover:text-gray-600">Cancel</button>
+          <button onClick={() => navigate(templateType === 'consumer' ? '/admin/vcard-management/consumer-vcard-templates' : '/admin/vcard-management/business-vcard-templates')} className="px-2 py-1 rounded-lg text-[11px] font-medium text-gray-400 hover:text-gray-600">Cancel</button>
         </div>
       </div>
 
       {/* Helper strip */}
-      <div className="bg-gradient-to-r from-orange-50 to-amber-50 dark:from-orange-500/10 dark:to-amber-500/10 border border-orange-100 dark:border-orange-500/20 rounded-xl px-4 py-3 flex items-center gap-3">
-        <div className="w-8 h-8 rounded-lg bg-orange-500/10 flex items-center justify-center shrink-0">
-          <svg className="w-4 h-4 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+      <div className="bg-gradient-to-r from-orange-50 to-amber-50 dark:from-orange-500/10 dark:to-amber-500/10 border border-orange-100 dark:border-orange-500/20 rounded-xl px-3 py-2 flex items-start gap-2.5">
+        <div className="w-6 h-6 rounded-md bg-orange-500/10 flex items-center justify-center shrink-0 mt-0.5">
+          <svg className="w-3.5 h-3.5 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
         </div>
-        <p className="text-xs text-orange-700 dark:text-orange-300">
+        <p className="text-[9px] leading-snug text-orange-700 dark:text-orange-300">
           <span className="font-semibold">Share · Exchange · Redeem.</span> Sections are grouped into three core centres so your card clearly serves sharing, exchanging and redeeming. Use the <span className="font-semibold">Move to</span> dropdown on any section to place it in another centre, arrange sections within a centre with the arrows, and edit any content directly. Use <span className="font-semibold">Custom Content</span> to add blocks, then use the <span className="font-semibold">up/down carets</span> on each field or block to place content — before Name, after the profile picture, or before Social Links. In the Share Centre, press the <span className="font-semibold">+</span> button to add and customise each option.
         </p>
       </div>
@@ -2849,19 +3029,28 @@ export default function TemplateBuilderPage() {
               const visibleGroup = centre.id === 'share' ? group.filter(({ s }) => s.enabled) : group
               const cc = centreConfigs[centre.id]
               const hasCentreContent = !!cc && (cc.contentMode === 'webhook' ? !!cc.webhookUrl : cc.contentMode === 'link' ? !!(cc.description || cc.linkUrl) : cc.contentMode === 'integration' ? !!cc.integrationEnabled || !!cc.integrationPlatform : (cc.items?.length ?? 0) > 0)
-              if (group.length === 0 && !hasCentreContent) return null
+              /* Exchange Centre always renders — it's a core centre and must
+                 stay reachable so products/exchange links can be added even
+                 when it has no sections yet. */
+              if (group.length === 0 && !hasCentreContent && centre.id !== 'exchange') return null
               const accent = CENTRE_ACCENT[centre.accent] ?? CENTRE_ACCENT.gray
               return (
                 <div key={centre.id} className={`rounded-xl border overflow-hidden ${accent.border} ${accent.bg}`}>
                   {/* Centre header */}
-                  <div className={`px-3 py-2.5 flex items-center gap-2 ${accent.headerBg}`}>
+                  <div className={`group px-3 py-2.5 flex items-center gap-2 ${accent.headerBg}`}>
                     <button
-                      onClick={() => setCollapsedCentres(prev => ({ ...prev, [centre.id]: !prev[centre.id] }))}
-                      title={collapsedCentres[centre.id] ? 'Expand centre' : 'Collapse centre'}
+                      onClick={() => setCollapsedCentres(prev => {
+                        const opening = !!prev[centre.id]
+                        const next: Record<string, boolean> = {}
+                        CENTRES.forEach(c => { next[c.id] = !(c.id === centre.id && opening) })
+                        return next
+                      })}
+                      title={collapsedCentres[centre.id] ? 'Open centre' : 'Close centre'}
                       className="w-6 h-6 rounded-md flex items-center justify-center text-gray-400 hover:bg-white/40 dark:hover:bg-gray-700/40 shrink-0"
                     >
                       <svg className={`w-3.5 h-3.5 transition-transform ${collapsedCentres[centre.id] ? '-rotate-90' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
                     </button>
+                    <div className="flex items-center gap-2 flex-1 min-w-0">
                     <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${accent.bg} ${accent.text}`}>
                       <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={centre.icon} /></svg>
                     </div>
@@ -2878,7 +3067,12 @@ export default function TemplateBuilderPage() {
                           />
                         ) : (
                           <>
-                            <button onClick={() => setCollapsedCentres(prev => ({ ...prev, [centre.id]: !prev[centre.id] }))} className={`text-xs font-bold ${accent.text} hover:underline truncate`}>
+                            <button onClick={() => setCollapsedCentres(prev => {
+                              const opening = !!prev[centre.id]
+                              const next: Record<string, boolean> = {}
+                              CENTRES.forEach(c => { next[c.id] = !(c.id === centre.id && opening) })
+                              return next
+                            })} className={`text-xs font-bold ${accent.text} hover:underline truncate`}>
                               {centreConfigs[centre.id]?.name ?? centre.name}
                             </button>
                             <button onClick={() => setRenamingCentre({ id: centre.id, value: centreConfigs[centre.id]?.name ?? centre.name })} title="Rename centre"
@@ -2888,41 +3082,35 @@ export default function TemplateBuilderPage() {
                           </>
                         )}
                         {!centreConfigs[centre.id]?.enabled && <span className="text-xs px-1.5 py-0.5 rounded bg-gray-200 dark:bg-gray-600 text-gray-500 dark:text-gray-400 shrink-0">HIDDEN</span>}
+                        <DescTip text={centre.desc} />
                       </div>
-                      <p className="text-xs text-gray-400 dark:text-gray-500 leading-snug truncate">{centre.desc}</p>
                     </div>
-                    <span className={`text-xs font-semibold px-1.5 py-0.5 rounded-full shrink-0 ${accent.bg} ${accent.text}`}>{visibleGroup.length}</span>
-                    <div className="flex items-center gap-0.5 shrink-0" title="Centre title size on card">
-                      <button onClick={() => setCentreFontSize(centre.id, Math.max(50, (centreConfigs[centre.id]?.fontSize ?? 170) - 10))} title="Decrease title size"
-                        className="w-5 h-5 rounded flex items-center justify-center text-gray-400 hover:bg-white/40 dark:hover:bg-gray-700/40 hover:text-orange-500">
-                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 12H4" /></svg>
-                      </button>
-                      <span className="w-9 text-center text-xs font-semibold text-gray-500 dark:text-gray-400">{centreConfigs[centre.id]?.fontSize ?? 170}%</span>
-                      <button onClick={() => setCentreFontSize(centre.id, Math.min(300, (centreConfigs[centre.id]?.fontSize ?? 170) + 10))} title="Increase title size"
-                        className="w-5 h-5 rounded flex items-center justify-center text-gray-400 hover:bg-white/40 dark:hover:bg-gray-700/40 hover:text-orange-500">
-                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
-                      </button>
+                    <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full shrink-0 ${accent.bg} ${accent.text}`}>{visibleGroup.length}</span>
                     </div>
-                    <div className="flex items-center gap-1 shrink-0" title={centreConfigs[centre.id]?.showTitle ? 'Hide title on card' : 'Show title on card'}>
+                    <div className="flex items-center gap-1 shrink-0 border-l border-gray-200/70 dark:border-gray-600 pl-1.5" title={centreConfigs[centre.id]?.showTitle ? 'Hide title on card' : 'Show title on card'}>
                       <svg className="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 5h16M4 12h16M4 19h10" /></svg>
                       <Toggle on={centreConfigs[centre.id]?.showTitle ?? false} onClick={() => updateCentreConfig(centre.id, { showTitle: !(centreConfigs[centre.id]?.showTitle ?? false) })} />
                     </div>
-                    {centre.id === 'share' && (
-                      <button
-                        onClick={() => setShareOptionsOpen(o => !o)}
-                        title="Add Share Center options"
-                        className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-colors ${shareOptionsOpen ? 'bg-orange-500 text-white' : 'bg-white/80 dark:bg-gray-700 text-blue-600 dark:text-blue-300 hover:bg-white'}`}
-                      >
-                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" /></svg>
-                      </button>
+                    {centre.id === 'share' && shareOptionsOpen && (
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-500/10 text-blue-600 shrink-0">Options</span>
                     )}
                     <button onClick={() => setCentrePasswordEditor(centrePasswordEditor === centre.id ? null : centre.id)} title="Password protect this centre"
                       className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 ${centreConfigs[centre.id]?.password ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-600' : 'text-gray-400 hover:bg-white/40 dark:hover:bg-gray-700/40 hover:text-orange-500'}`}>
                       <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
                     </button>
-                    <button onClick={() => setCentreContentEditor(centreContentEditor === centre.id ? null : centre.id)} title="Edit this centre's content"
-                      className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 ${centreContentEditor === centre.id ? 'bg-orange-100 dark:bg-orange-500/20 text-orange-600' : 'text-gray-400 hover:bg-white/40 dark:hover:bg-gray-700/40 hover:text-orange-500'}`}>
-                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M4 6h16M4 12h16M4 18h7" /></svg>
+                    <button onClick={() => {
+                      const opening = centreContentEditor !== centre.id
+                      setCentreContentEditor(opening ? centre.id : null)
+                      setCollapsedCentres(prev => {
+                        if (!prev[centre.id]) return prev
+                        const next: Record<string, boolean> = {}
+                        CENTRES.forEach(c => { next[c.id] = c.id !== centre.id })
+                        return next
+                      })
+                      if (centre.id === 'share') setShareOptionsOpen(opening)
+                    }} title="Add / edit this centre's content"
+                      className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-colors ${centreContentEditor === centre.id ? 'bg-orange-500 text-white' : 'bg-white/80 dark:bg-gray-700 text-blue-600 dark:text-blue-300 hover:bg-white'}`}>
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" /></svg>
                     </button>
                     <Toggle on={centreConfigs[centre.id]?.enabled ?? true} onClick={() => updateCentreConfig(centre.id, { enabled: !(centreConfigs[centre.id]?.enabled ?? true) })} />
                   </div>
@@ -2934,9 +3122,8 @@ export default function TemplateBuilderPage() {
                       <div className="flex items-center justify-between mb-2">
                         <div>
                           <p className="text-xs font-semibold text-gray-700 dark:text-gray-200">Share Center options</p>
-                          <p className="text-xs text-gray-400">Turn an option on to add it below — then customise it.</p>
+                          <p className="text-[10px] text-gray-400">Turn an option on to add it below — then customise it.</p>
                         </div>
-                        <button onClick={() => setShareOptionsOpen(false)} className="text-xs font-semibold text-orange-500 hover:text-orange-600">Done</button>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                         {group.map(({ s }) => {
@@ -2954,10 +3141,12 @@ export default function TemplateBuilderPage() {
                                   updateSection(s.uid, { enabled: turningOn })
                                   if (turningOn) setExpanded(s.uid)
                                 }}
-                                className="flex-1 min-w-0 text-left"
+                                className="group flex-1 min-w-0 text-left"
                               >
-                                <span className="block text-xs font-semibold text-gray-700 dark:text-gray-200 truncate">{s.name}</span>
-                                <span className="block text-xs text-gray-400 truncate">{optDef.desc}</span>
+                                <span className="flex items-center gap-1 text-xs font-semibold text-gray-700 dark:text-gray-200 truncate">
+                                  {s.name}
+                                  <DescTip text={optDef.desc} />
+                                </span>
                               </button>
                               <Toggle
                                 on={s.enabled}
@@ -3026,11 +3215,13 @@ export default function TemplateBuilderPage() {
                             const active = cc.contentMode === m.id
                             return (
                               <button key={m.id} onClick={() => set({ contentMode: m.id })}
-                                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-left transition-colors ${active ? 'border-orange-400 bg-orange-50 dark:bg-orange-500/10' : 'border-gray-200 dark:border-gray-600 hover:border-orange-300'}`}>
+                                className={`group flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-left transition-colors ${active ? 'border-orange-400 bg-orange-50 dark:bg-orange-500/10' : 'border-gray-200 dark:border-gray-600 hover:border-orange-300'}`}>
                                 <span className={`w-2 h-2 rounded-full shrink-0 ${active ? 'bg-orange-500' : 'bg-gray-300 dark:bg-gray-600'}`} />
                                 <span className="flex-1 min-w-0">
-                                  <span className={`block text-xs font-semibold ${active ? 'text-orange-700 dark:text-orange-300' : 'text-gray-700 dark:text-gray-200'}`}>{m.label}</span>
-                                  <span className="block text-xs text-gray-400 leading-tight">{m.desc}</span>
+                                  <span className={`flex items-center gap-1 text-xs font-semibold ${active ? 'text-orange-700 dark:text-orange-300' : 'text-gray-700 dark:text-gray-200'}`}>
+                                    {m.label}
+                                    <DescTip text={m.desc} />
+                                  </span>
                                 </span>
                               </button>
                             )
@@ -3039,21 +3230,40 @@ export default function TemplateBuilderPage() {
 
                         {/* Content title */}
                         <div>
-                          <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Content title</label>
+                          <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Content title</label>
                           <input type="text" value={cc.contentTitle} onChange={e => set({ contentTitle: e.target.value })} placeholder={centre.id === 'redeem' ? 'Redeem your rewards' : centre.id === 'exchange' ? 'What we exchange' : 'Featured content'} className={inputCls} />
+                        </div>
+
+                        {/* Title size on card */}
+                        <div className="flex items-center justify-between gap-3 bg-gray-50 dark:bg-gray-700/30 rounded-lg px-3 py-2">
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-gray-700 dark:text-gray-200">Title size on card</p>
+                            <p className="text-[10px] text-gray-400">Scales the centre heading on the card (50–300%).</p>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button type="button" onClick={() => setCentreFontSize(centre.id, Math.max(50, (cc.fontSize ?? 170) - 10))} title="Decrease title size"
+                              className="w-6 h-6 rounded-md flex items-center justify-center text-gray-400 hover:bg-white dark:hover:bg-gray-600 hover:text-orange-500 border border-gray-200 dark:border-gray-600">
+                              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 12H4" /></svg>
+                            </button>
+                            <span className="w-10 text-center text-xs font-semibold text-gray-600 dark:text-gray-300">{cc.fontSize ?? 170}%</span>
+                            <button type="button" onClick={() => setCentreFontSize(centre.id, Math.min(300, (cc.fontSize ?? 170) + 10))} title="Increase title size"
+                              className="w-6 h-6 rounded-md flex items-center justify-center text-gray-400 hover:bg-white dark:hover:bg-gray-600 hover:text-orange-500 border border-gray-200 dark:border-gray-600">
+                              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
+                            </button>
+                          </div>
                         </div>
 
                         {/* Items mode — add/edit rewards or products with link */}
                         {cc.contentMode === 'items' && (
-                          <CentreItemsEditor centre={cc} set={set} />
+                          <CentreItemsEditor centre={cc} set={set} centreId={centre.id} />
                         )}
 
                         {/* Webhook mode */}
                         {cc.contentMode === 'webhook' && (
                           <div className="space-y-1.5">
-                            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400">Webhook URL</label>
+                            <label className="block text-xs font-medium text-gray-600 dark:text-gray-300">Webhook URL</label>
                             <input type="text" value={cc.webhookUrl} onChange={e => set({ webhookUrl: e.target.value })} placeholder="https://api.example.com/rewards/webhook" className={inputCls} />
-                            <p className="text-xs text-gray-400 leading-snug">The card pulls live content from this endpoint. {centre.id === 'redeem' ? 'Rewards' : 'Products'} shown will update automatically.</p>
+                            <p className="text-[10px] text-gray-400 leading-snug">The card pulls live content from this endpoint. {centre.id === 'redeem' ? 'Rewards' : 'Products'} shown will update automatically.</p>
                           </div>
                         )}
 
@@ -3061,16 +3271,16 @@ export default function TemplateBuilderPage() {
                         {cc.contentMode === 'link' && (
                           <div className="space-y-1.5">
                             <div>
-                              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Description</label>
+                              <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Description</label>
                               <textarea rows={2} value={cc.description} onChange={e => set({ description: e.target.value })} placeholder={centre.id === 'redeem' ? 'Redeem cashback, loyalty points, gift cards and more…' : 'Exchange vouchers, coupons, offers and products…'} className={`${inputCls} resize-none`} />
                             </div>
                             <div className="grid grid-cols-2 gap-1.5">
                               <div>
-                                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Link label</label>
+                                <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Link label</label>
                                 <input type="text" value={cc.linkLabel} onChange={e => set({ linkLabel: e.target.value })} placeholder={centre.id === 'redeem' ? 'Redeem now' : 'Start exchanging'} className={inputCls} />
                               </div>
                               <div>
-                                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Link URL</label>
+                                <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Link URL</label>
                                 <input type="text" value={cc.linkUrl} onChange={e => set({ linkUrl: e.target.value })} placeholder="https://mcom.example/redeem" className={inputCls} />
                               </div>
                             </div>
@@ -3080,18 +3290,18 @@ export default function TemplateBuilderPage() {
                         {/* Integration mode — coming soon, toggle off by default */}
                         {cc.contentMode === 'integration' && (
                           <div className="space-y-1.5">
-                            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400">Platform</label>
+                            <label className="block text-xs font-medium text-gray-600 dark:text-gray-300">Platform</label>
                             <select value={cc.integrationPlatform} onChange={e => set({ integrationPlatform: e.target.value })} className={inputCls}>
                               {['', 'MCOM Rewards', 'MCOM Mall', 'MCOM Pay', 'Partner System'].map(o => <option key={o} value={o}>{o || 'Choose platform…'}</option>)}
                             </select>
                             <div className="flex items-center justify-between bg-gray-50 dark:bg-gray-700/30 rounded-lg px-3 py-2">
                               <div>
                                 <p className="text-xs font-semibold text-gray-700 dark:text-gray-200">Enable integration</p>
-                                <p className="text-xs text-gray-400">Off by default — coming soon</p>
+                                <p className="text-[10px] text-gray-400">Off by default — coming soon</p>
                               </div>
                               <Toggle on={cc.integrationEnabled} onClick={() => set({ integrationEnabled: !cc.integrationEnabled })} />
                             </div>
-                            <p className="text-xs text-gray-400 leading-snug">While off, this centre will still show a “Coming soon” placeholder so it is never empty.</p>
+                            <p className="text-[10px] text-gray-400 leading-snug">While off, this centre will still show a “Coming soon” placeholder so it is never empty.</p>
                           </div>
                         )}
                       </div>
@@ -3099,11 +3309,17 @@ export default function TemplateBuilderPage() {
                   })()}
 
                   {/* Centre sections */}
-                  <div className="p-2.5 space-y-2">
+                  <div className="p-3 space-y-2.5">
                     {!collapsedCentres[centre.id] && centre.id === 'share' && visibleGroup.length === 0 && (
                       <div className="rounded-xl border border-dashed border-blue-200 dark:border-blue-500/30 px-3 py-4 text-center">
-                        <p className="text-xs font-semibold text-gray-600 dark:text-gray-300">No Share Center options yet</p>
-                        <p className="text-xs text-gray-400 mt-0.5">Click the + button above to add social icons, contact cards, a QR code, appointments and more.</p>
+                        <p className="text-xs font-semibold text-gray-700 dark:text-gray-200">No Share Center options yet</p>
+                        <p className="text-[10px] text-gray-400 mt-0.5">Click the + button above to add social icons, contact cards, a QR code, appointments and more.</p>
+                      </div>
+                    )}
+                    {!collapsedCentres[centre.id] && centre.id === 'exchange' && visibleGroup.length === 0 && !hasCentreContent && (
+                      <div className="rounded-xl border border-dashed border-amber-200 dark:border-amber-500/30 px-3 py-4 text-center">
+                        <p className="text-xs font-semibold text-gray-700 dark:text-gray-200">No exchange content yet</p>
+                        <p className="text-[10px] text-gray-400 mt-0.5">Open “Content” above to add products and exchange links, or use “Move to” on a section to place it here.</p>
                       </div>
                     )}
                     {!collapsedCentres[centre.id] && visibleGroup.map(({ s, idx }, groupIndex) => {
@@ -3112,9 +3328,22 @@ export default function TemplateBuilderPage() {
                       const def = SECTIONS.find(d => d.id === section.schemaId)!
                       const isOpen = expanded === section.uid
                       return (
-                        <div key={section.uid} className={`bg-white dark:bg-gray-800 rounded-xl border transition-colors ${section.enabled ? 'border-gray-100 dark:border-gray-700' : 'border-dashed border-gray-200 dark:border-gray-700 opacity-80'}`}>
-                          {/* Section header */}
-                          <div className="p-3 flex items-center gap-2.5">
+                        <div
+                          key={section.uid}
+                          onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDragOverUid(section.uid) }}
+                          onDragLeave={() => setDragOverUid(u => (u === section.uid ? null : u))}
+                          onDrop={e => { e.preventDefault(); const uid = e.dataTransfer.getData('text/plain'); if (uid) reorderSection(uid, section.uid); setDragOverUid(null) }}
+                          className={`bg-white dark:bg-gray-800 rounded-xl border transition-colors ${section.enabled ? 'border-gray-100 dark:border-gray-700' : 'border-dashed border-gray-200 dark:border-gray-700 opacity-80'} ${dragOverUid === section.uid ? 'ring-2 ring-orange-400 border-orange-300' : ''}`}
+                        >
+                          {/* Section header — drag this row to reorder / move centres */}
+                          <div
+                            draggable
+                            onDragStart={e => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', section.uid) }}
+                            onDragEnd={() => setDragOverUid(null)}
+                            className="group p-3 flex items-center gap-2.5 cursor-grab active:cursor-grabbing"
+                            title="Drag to reorder — drop on another section or centre"
+                          >
+                            <svg className="w-3.5 h-3.5 text-gray-300 group-hover:text-gray-400 shrink-0" fill="currentColor" viewBox="0 0 24 24"><circle cx="9" cy="5" r="1.6" /><circle cx="15" cy="5" r="1.6" /><circle cx="9" cy="12" r="1.6" /><circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="19" r="1.6" /><circle cx="15" cy="19" r="1.6" /></svg>
                             <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${section.enabled ? 'bg-orange-500/10 text-orange-500' : 'bg-gray-100 dark:bg-gray-700 text-gray-400'}`}>
                               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={def.icon} /></svg>
                             </div>
@@ -3139,30 +3368,10 @@ export default function TemplateBuilderPage() {
                                   </>
                                 )}
                                 {!section.enabled && <span className="text-xs px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-400 shrink-0">HIDDEN</span>}
+                                <DescTip text={def.desc} />
                               </div>
-                              <p className="text-xs text-gray-400 truncate">{def.desc}</p>
                             </div>
-                            <div className="flex items-center gap-1 shrink-0">
-                              <button onClick={() => moveSection(index, -1)} disabled={groupIndex === 0} title="Move up"
-                                className="w-6 h-6 rounded-md flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-orange-500 disabled:opacity-30 disabled:pointer-events-none">
-                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" /></svg>
-                              </button>
-                              <button onClick={() => moveSection(index, 1)} disabled={groupIndex === visibleGroup.length - 1} title="Move down"
-                                className="w-6 h-6 rounded-md flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-orange-500 disabled:opacity-30 disabled:pointer-events-none">
-                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
-                              </button>
-                              <button onClick={() => duplicateSection(index)} title="Duplicate section"
-                                className="w-6 h-6 rounded-md flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-orange-500">
-                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
-                              </button>
-                              <select
-                                value={section.centre ?? 'other'}
-                                onChange={e => setSectionCentre(section.uid, e.target.value)}
-                                title="Move section to another centre"
-                                className="max-w-[64px] h-6 rounded-md border border-gray-200 dark:border-gray-600 text-xs px-1 bg-white dark:bg-gray-700 text-gray-500 dark:text-gray-400 focus:outline-none focus:ring-1 focus:ring-orange-500/40"
-                              >
-                                {CENTRES.map(c => <option key={c.id} value={c.id}>{CENTRE_SHORT[c.id]}</option>)}
-                              </select>
+                            <div className="flex items-center gap-1.5 shrink-0">
                               <Toggle on={section.enabled} onClick={() => updateSection(section.uid, { enabled: !section.enabled })} />
                               <button onClick={() => setExpanded(isOpen ? null : section.uid)} className="w-6 h-6 rounded-md flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700">
                                 <svg className={`w-3.5 h-3.5 transition-transform ${isOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
@@ -3172,12 +3381,42 @@ export default function TemplateBuilderPage() {
 
                           {/* Section body */}
                           {isOpen && (
-                            <div className="border-t border-gray-100 dark:border-gray-700 px-3 py-3 space-y-3">
-                              <div className="flex items-center justify-between gap-3 bg-gray-50 dark:bg-gray-700/30 border border-gray-100 dark:border-gray-700 rounded-lg px-2.5 py-2">
-                                <div className="min-w-0">
-                                  <p className="text-xs font-semibold text-gray-700 dark:text-gray-200">Business can edit this section</p>
-                                  <p className="text-xs text-gray-400 leading-snug">Off = the whole section is read-only for the business/customer.</p>
-                                </div>
+                            <div className="border-t border-gray-100 dark:border-gray-700 px-4 py-4 space-y-4">
+                              {/* Section actions — kept out of the header so rows stay clean */}
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">Section</span>
+                                <button onClick={() => moveSection(index, -1)} disabled={groupIndex === 0} title="Move up"
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-gray-600 hover:border-orange-300 hover:text-orange-600 disabled:opacity-30 disabled:pointer-events-none">
+                                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" /></svg>
+                                  Up
+                                </button>
+                                <button onClick={() => moveSection(index, 1)} disabled={groupIndex === visibleGroup.length - 1} title="Move down"
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-gray-600 hover:border-orange-300 hover:text-orange-600 disabled:opacity-30 disabled:pointer-events-none">
+                                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+                                  Down
+                                </button>
+                                <button onClick={() => duplicateSection(index)} title="Duplicate section"
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-gray-600 hover:border-orange-300 hover:text-orange-600">
+                                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
+                                  Duplicate
+                                </button>
+                                <label className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">
+                                  Move to
+                                  <select
+                                    value={section.centre ?? 'other'}
+                                    onChange={e => setSectionCentre(section.uid, e.target.value)}
+                                    title="Move section to another centre"
+                                    className="h-7 rounded-md border border-gray-200 dark:border-gray-600 text-xs px-1.5 bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300 focus:outline-none focus:ring-1 focus:ring-orange-500/40"
+                                  >
+                                    {CENTRES.map(c => <option key={c.id} value={c.id}>{CENTRE_SHORT[c.id]}</option>)}
+                                  </select>
+                                </label>
+                              </div>
+                              <div className="flex items-center justify-between gap-3 bg-gray-50 dark:bg-gray-700/30 border border-gray-100 dark:border-gray-700 rounded-lg px-3 py-2">
+                                <p className="flex items-center gap-1 text-xs font-semibold text-gray-700 dark:text-gray-200 min-w-0">
+                                  Business can edit this section
+                                  <DescTip text="Off = the whole section is read-only for the business/customer." />
+                                </p>
                                 <Toggle on={!section.locked} onClick={() => updateSection(section.uid, { locked: !section.locked })} />
                               </div>
                               {section.schemaId === 'qr' ? (
@@ -3218,7 +3457,7 @@ export default function TemplateBuilderPage() {
                                     return (
                                       <div key={field.key}>
                                         <div className="flex items-center justify-between mb-1.5">
-                                          <label className="text-xs font-medium text-gray-500 dark:text-gray-400">{field.label}</label>
+                                          <label className="text-xs font-medium text-gray-600 dark:text-gray-300">{field.label}</label>
                                           <div className="flex items-center gap-1.5">
                                             {accessControl}
                                             {controls}
@@ -3240,7 +3479,7 @@ export default function TemplateBuilderPage() {
                                           {items.map((item, itemIndex) => (
                                             <div key={itemIndex} className="border border-gray-100 dark:border-gray-700 rounded-lg p-2.5">
                                               <div className="flex items-center justify-between mb-2">
-                                                <span className="text-xs font-semibold text-gray-400 uppercase tracking-wide">{field.itemLabel ?? 'Item'} {itemIndex + 1}</span>
+                                                <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">{field.itemLabel ?? 'Item'} {itemIndex + 1}</span>
                                                 <div className="flex items-center gap-1">
                                                   <button onClick={() => moveItem(section.uid, field.key, itemIndex, -1)} disabled={itemIndex === 0}
                                                     className="w-5 h-5 rounded flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-30">
@@ -3269,7 +3508,7 @@ export default function TemplateBuilderPage() {
                                                       {ifd.type === 'toggle' ? (
                                                         <div className="flex items-center justify-between gap-2 bg-gray-50 dark:bg-gray-700/50 rounded-lg px-3 py-2">
                                                           <span className="flex items-center gap-1.5 min-w-0">
-                                                            <span className="text-xs font-medium text-gray-500 dark:text-gray-400">{ifd.label}</span>
+                                                            <span className="text-xs font-medium text-gray-600 dark:text-gray-300">{ifd.label}</span>
                                                             <AccessToggle editable={ifdEditable} onChange={v => setFieldAccess(section.uid, accessKey, v)} />
                                                           </span>
                                                           <Toggle on={item[ifd.key] === 'true'} onClick={() => updateItem(section.uid, field.key, itemIndex, ifd.key, item[ifd.key] === 'true' ? '' : 'true')} />
@@ -3277,7 +3516,7 @@ export default function TemplateBuilderPage() {
                                                       ) : isSocial && ifd.key === 'platform' ? (
                                                         <div>
                                                           <div className="flex items-center justify-between gap-1 mb-1">
-                                                            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400">{ifd.label}</label>
+                                                            <label className="block text-xs font-medium text-gray-600 dark:text-gray-300">{ifd.label}</label>
                                                             <AccessToggle editable={ifdEditable} onChange={v => setFieldAccess(section.uid, accessKey, v)} />
                                                           </div>
                                                           <SearchableSelect
@@ -3305,6 +3544,35 @@ export default function TemplateBuilderPage() {
                                                   )
                                                 })}
                                               </div>
+                                              {/* Custom blocks attached to this item edit in place */}
+                                              {(() => {
+                                                const attachField = def.fields.find(f => f.itemFields)
+                                                if (!attachField || field.key !== attachField.key) return null
+                                                const attachItems = section.items?.[attachField.key] ?? []
+                                                const contentOrder = resolveSectionOrder(def, section)
+                                                return section.blocks.filter(b => (b.attachTo ?? 0) === itemIndex).map(block => (
+                                                  <CustomBlockCard
+                                                    key={block.id}
+                                                    block={block}
+                                                    attachItems={attachItems}
+                                                    contentOrder={contentOrder}
+                                                    orderIndex={contentOrder.indexOf(blockToken(block.id))}
+                                                    onUpdate={p => updateCustomBlock(section.uid, block.id, p)}
+                                                    onMove={d => moveCustomBlock(section.uid, block.id, d)}
+                                                    onRemove={() => removeCustomBlock(section.uid, block.id)}
+                                                  />
+                                                ))
+                                                {/* Add custom content straight into this item */}
+                                                <button
+                                                  onClick={() => {
+                                                    const id = addCustomBlock(section.uid, 'text')
+                                                    if (id != null) updateCustomBlock(section.uid, id, { attachTo: itemIndex })
+                                                  }}
+                                                  className="w-full border border-dashed border-orange-200 dark:border-orange-500/30 rounded-lg py-1.5 text-[10px] font-semibold text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-500/10"
+                                                >
+                                                  + Add custom content
+                                                </button>
+                                              })()}
                                             </div>
                                           ))}
                                           {items.length === 0 && (
@@ -3377,8 +3645,8 @@ export default function TemplateBuilderPage() {
                               <div className="border-t border-dashed border-gray-200 dark:border-gray-600 pt-3">
                                 <div className="flex items-center justify-between mb-2">
                                   <div>
-                                    <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">Custom Content</label>
-                                    <p className="text-xs text-gray-400">Add any block, then use its up/down carets to place it between fields.</p>
+                                    <label className="text-xs font-semibold text-gray-700 dark:text-gray-200">Custom Content</label>
+                                    <p className="text-[10px] text-gray-400">Add any block, then use its up/down carets to place it between fields.</p>
                                   </div>
                                   <span className="text-xs font-semibold px-1.5 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600">{section.blocks.length}</span>
                                 </div>
@@ -3394,13 +3662,16 @@ export default function TemplateBuilderPage() {
                                   ))}
                                 </div>
 
-                                {/* Added blocks */}
-                                {section.blocks.length > 0 && (
+                                {/* Added blocks — in list sections these render
+                                    inside their item cards instead */}
+                                {section.blocks.length > 0 && !def.fields.some(f => f.itemFields && (section.items?.[f.key]?.length ?? 0) > 0) && (
                                   <div className="space-y-2">
                                     {section.blocks.map(block => {
                                       const bdef = CUSTOM_BLOCK_DEFS.find(d => d.type === block.type)!
                                       const contentOrder = resolveSectionOrder(def, section)
                                       const orderIndex = contentOrder.indexOf(blockToken(block.id))
+                                      const attachField = def.fields.find(f => f.itemFields)
+                                      const attachItems = attachField ? (section.items?.[attachField.key] ?? []) : []
                                       return (
                                         <div key={block.id} className="border border-orange-100 dark:border-orange-500/20 bg-orange-50/30 dark:bg-orange-500/5 rounded-lg overflow-hidden">
                                           {/* Block header */}
@@ -3409,6 +3680,16 @@ export default function TemplateBuilderPage() {
                                               <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={bdef.icon} /></svg>
                                             </div>
                                             <span className="text-xs font-semibold text-gray-700 dark:text-gray-200 flex-1">{bdef.name}</span>
+                                            {attachItems.length > 0 && (
+                                              <select
+                                                value={block.attachTo ?? 0}
+                                                onChange={e => updateCustomBlock(section.uid, block.id, { attachTo: Number(e.target.value) })}
+                                                title="Show this block inside a specific item"
+                                                className="h-6 max-w-[110px] rounded-md border border-gray-200 dark:border-gray-600 text-[10px] px-1 bg-white dark:bg-gray-700 text-gray-500 dark:text-gray-400 focus:outline-none focus:ring-1 focus:ring-orange-500/40"
+                                              >
+                                                {attachItems.map((it, i) => <option key={i} value={i}>{it.title || `Item ${i + 1}`}</option>)}
+                                              </select>
+                                            )}
                                             <div className="flex items-center gap-1 shrink-0">
                                               <button onClick={() => moveCustomBlock(section.uid, block.id, -1)} disabled={orderIndex <= 0} title="Move up"
                                                 className="w-5 h-5 rounded flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-orange-500 disabled:opacity-30 disabled:pointer-events-none">
@@ -3432,12 +3713,12 @@ export default function TemplateBuilderPage() {
                                                 <div key={f.key} className={f.type === 'textarea' || f.type === 'image' ? 'col-span-2' : ''}>
                                                   {f.type === 'toggle' ? (
                                                     <div className="flex items-center justify-between bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-lg px-3 py-2">
-                                                      <span className="text-xs font-medium text-gray-500 dark:text-gray-400">{f.label}</span>
+                                                      <span className="text-xs font-medium text-gray-600 dark:text-gray-300">{f.label}</span>
                                                       <Toggle on={block.values[f.key] === 'true'} onClick={() => updateCustomBlock(section.uid, block.id, { values: { ...block.values, [f.key]: block.values[f.key] === 'true' ? '' : 'true' } })} />
                                                     </div>
                                                   ) : f.type === 'select' ? (
                                                     <div>
-                                                      <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{f.label}</label>
+                                                      <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">{f.label}</label>
                                                       <select value={block.values[f.key] ?? f.options?.[0] ?? ''} onChange={e => updateCustomBlock(section.uid, block.id, { values: { ...block.values, [f.key]: e.target.value } })}
                                                         className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40">
                                                         {f.options?.map(o => <option key={o} value={o}>{o}</option>)}
@@ -3455,7 +3736,7 @@ export default function TemplateBuilderPage() {
                                             {bdef.hasOptions && (
                                               <div className="border-t border-gray-100 dark:border-gray-700 pt-2">
                                                 <div className="flex items-center justify-between mb-1.5">
-                                                  <label className="text-xs font-medium text-gray-500 dark:text-gray-400">Answer options</label>
+                                                  <label className="text-xs font-medium text-gray-600 dark:text-gray-300">Answer options</label>
                                                   <button onClick={() => updateCustomBlock(section.uid, block.id, { options: [...block.options, `Option ${block.options.length + 1}`] })}
                                                     className="text-xs font-semibold px-2 py-1 rounded-md bg-orange-50 dark:bg-orange-500/10 text-orange-600 hover:bg-orange-100 flex items-center gap-1">
                                                     <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
@@ -3484,7 +3765,7 @@ export default function TemplateBuilderPage() {
                                             {/* File upload formats */}
                                             {bdef.hasFormats && (
                                               <div className="border-t border-gray-100 dark:border-gray-700 pt-2">
-                                                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1.5">Accepted file formats</label>
+                                                <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1.5">Accepted file formats</label>
                                                 <div className="flex flex-wrap gap-1.5">
                                                   {UPLOAD_FORMATS.map(fmt => {
                                                     const active = block.formats.includes(fmt)
@@ -3579,14 +3860,14 @@ export default function TemplateBuilderPage() {
                 <h4 className="text-xs font-semibold text-gray-800 dark:text-white">Quick Tests</h4>
                 <span className="text-[10px] font-semibold text-gray-400">{quickTests.length} check{quickTests.length === 1 ? '' : 's'}</span>
               </div>
-              <p className="text-[11px] text-gray-400 mb-3">Only components included in this template are tested.</p>
+              <p className="text-[10px] text-gray-400 mb-3">Only components included in this template are tested.</p>
               <div className="space-y-2">
                 {quickTests.map(t => (
                   <button key={t.name} onClick={() => toast(t.pass ? `${t.name}: passed` : `${t.name}: ${t.detail}`)}
                     className="w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-gray-100 dark:border-gray-700 text-left hover:bg-gray-50 dark:hover:bg-gray-700/30">
                     <span className="min-w-0">
                       <span className="block text-xs font-medium text-gray-700 dark:text-gray-200">{t.name}</span>
-                      <span className="block text-[11px] text-gray-400 leading-snug">{t.detail}</span>
+                      <span className="block text-[10px] text-gray-400 leading-snug">{t.detail}</span>
                     </span>
                     <span className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${t.pass ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-600' : 'bg-red-50 dark:bg-red-500/10 text-red-500'}`}>
                       {t.pass ? <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg> : <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M6 18L18 6M6 6l12 12" /></svg>}
@@ -3648,20 +3929,29 @@ export default function TemplateBuilderPage() {
                   const onCount = names.filter(name => assignMemberships.includes(name)).length
                   const allOn = onCount === names.length
                   const someOn = onCount > 0 && !allOn
+                  const isOpen = openTierGroup === group.key
                   return (
-                    <div key={group.key} className={`rounded-xl border p-3 transition-colors ${allOn ? 'border-orange-400 bg-orange-50/50 dark:bg-orange-500/5' : 'border-gray-200 dark:border-gray-600'}`}>
-                      <button onClick={() => toggleTier(names)} className="w-full flex items-center justify-between gap-2">
+                    <div key={group.key} className={`rounded-xl border transition-colors ${allOn ? 'border-orange-400 bg-orange-50/50 dark:bg-orange-500/5' : 'border-gray-200 dark:border-gray-600'}`}>
+                      <button onClick={() => setOpenTierGroup(isOpen ? null : group.key)} className="w-full flex items-center justify-between gap-2 p-3">
                         <span className="flex items-center gap-2 min-w-0">
                           <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${accent.dot}`} />
                           <span className="text-[12px] font-bold text-gray-800 dark:text-white">{group.label}</span>
                           <span className="text-xs text-gray-400 shrink-0">{onCount}/{names.length}</span>
                         </span>
-                        <span className={`w-[18px] h-[18px] rounded border-2 flex items-center justify-center transition-colors ${allOn ? 'bg-orange-500 border-orange-500' : someOn ? 'border-orange-400 bg-orange-100 dark:bg-orange-500/20' : 'border-gray-300 dark:border-gray-600'}`}>
-                          {allOn && <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>}
-                          {someOn && <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />}
+                        <span className="flex items-center gap-2 shrink-0">
+                          <button
+                            onClick={(e) => { e.stopPropagation(); toggleTier(names) }}
+                            title={allOn ? 'Deselect all variants' : 'Select all variants'}
+                            className={`w-[18px] h-[18px] rounded border-2 flex items-center justify-center transition-colors ${allOn ? 'bg-orange-500 border-orange-500' : someOn ? 'border-orange-400 bg-orange-100 dark:bg-orange-500/20' : 'border-gray-300 dark:border-gray-600'}`}
+                          >
+                            {allOn && <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>}
+                            {someOn && <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />}
+                          </button>
+                          <svg className={`w-3.5 h-3.5 text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
                         </span>
                       </button>
-                      <div className="mt-2.5 flex gap-1.5 flex-wrap">
+                      {isOpen && (
+                      <div className="px-3 pb-3 flex gap-1.5 flex-wrap">
                         {group.variants.map(variant => {
                           const on = assignMemberships.includes(variant.name)
                           return (
@@ -3672,6 +3962,7 @@ export default function TemplateBuilderPage() {
                           )
                         })}
                       </div>
+                      )}
                     </div>
                   )
                 })}
@@ -3698,7 +3989,7 @@ export default function TemplateBuilderPage() {
               <div className="flex justify-between gap-3 py-1"><span className="text-gray-400">Applies</span><span className="font-medium text-gray-700 dark:text-gray-200 text-right">When published and claimed</span></div>
             </div>
             <button onClick={saveAssignment} className="mt-4 w-full px-3 py-2 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600">Save Assignment</button>
-            <p className="mt-2 text-[11px] text-gray-400 leading-snug text-center">Publishing from the last step also saves this assignment.</p>
+            <p className="mt-2 text-[10px] text-gray-400 leading-snug text-center">Publishing from the last step also saves this assignment.</p>
           </div>
         </div>
       )}
@@ -3964,6 +4255,16 @@ export function VCardPhoneContent({ sections, centres, interactive, selected, on
         .filter((b): b is CustomBlock => Boolean(b))
     : []
 
+  /* Header sections (countdown / banner / profile) render in the order they
+     appear in the sections array, so the builder's up/down arrows control
+     the visual order on the card. */
+  const headerOrder = (['countdown', 'banner', 'profile'] as const)
+    .map(id => sections.findIndex(s => s.schemaId === id && s.enabled))
+    .filter(i => i >= 0)
+    .sort((a, b) => a - b)
+    .map(i => sections[i].schemaId)
+  const profileOverlapsBanner = !!banner && headerOrder.indexOf('profile') === headerOrder.indexOf('banner') + 1
+
   /* Share / Exchange / Redeem — quick-access tabs pinned to the top of the
      VCard. Each tab jumps straight to the first section in that centre, so
      the tabs are navigation, not separate sheets or pages. */
@@ -3973,20 +4274,9 @@ export function VCardPhoneContent({ sections, centres, interactive, selected, on
     { id: 'redeem', label: 'Redeem', icon: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z', cls: 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' },
   ]
 
-  const centreHasContent = (id: string) => {
-    const cfg = centres?.[id]
-    if (cfg && !cfg.enabled) return false
-    const hasSections = sections.some(s =>
-      s.enabled && s.schemaId !== 'banner' && s.schemaId !== 'profile' && s.schemaId !== 'countdown' && (s.centre ?? 'other') === id
-    )
-    const hasContent = !!cfg && (
-      cfg.contentMode === 'webhook' ? !!cfg.webhookUrl
-        : cfg.contentMode === 'link' ? !!(cfg.description || cfg.linkUrl)
-          : cfg.contentMode === 'integration' ? !!cfg.integrationEnabled || !!cfg.integrationPlatform
-            : (cfg.items?.length ?? 0) > 0
-    )
-    return hasSections || hasContent
-  }
+  /* A tab shows for every enabled centre — even an empty one — so admins
+     always see Share / Exchange / Redeem navigation on the card. */
+  const centreHasContent = (id: string) => centres?.[id]?.enabled !== false
 
   const jumpToCentre = (e: React.MouseEvent, id: string) => {
     e.stopPropagation()
@@ -4025,9 +4315,9 @@ export function VCardPhoneContent({ sections, centres, interactive, selected, on
           </div>
         </div>
       )}
-      <div id={`${idPrefix}-header`}>
+      <div id={`${idPrefix}-header`} className="flex flex-col">
       {countdown && (
-        <div className="relative">
+        <div className="relative" style={{ order: headerOrder.indexOf('countdown') }}>
           {interactive && onSelect && (
             <div
               role="button"
@@ -4051,7 +4341,7 @@ export function VCardPhoneContent({ sections, centres, interactive, selected, on
       )}
 
       {banner && (
-        <div className="relative">
+        <div className="relative" style={{ order: headerOrder.indexOf('banner') }}>
           {bannerBeforeBlocks.length > 0 && (
             <div className="px-3 pt-3">
               <PreviewCustomBlocks blocks={bannerBeforeBlocks} fontSize={banner.fontSize} variant="standalone" />
@@ -4075,7 +4365,7 @@ export function VCardPhoneContent({ sections, centres, interactive, selected, on
       )}
 
       {profile && (
-        <div className={`relative ${banner ? '-mt-9' : 'pt-3'}`}>
+        <div className={`relative ${profileOverlapsBanner ? '-mt-9' : 'pt-3'}`} style={{ order: headerOrder.indexOf('profile') }}>
           {interactive && onSelect && (
             <div
               role="button"
@@ -4140,7 +4430,12 @@ export function VCardPhoneContent({ sections, centres, interactive, selected, on
           const groupSections = sections
             .filter(s => s.enabled && s.schemaId !== 'banner' && s.schemaId !== 'profile' && s.schemaId !== 'countdown' && (s.centre ?? 'other') === centreId)
           const hasCentreContent = !!cfg && (cfg.contentMode === 'webhook' ? !!cfg.webhookUrl : cfg.contentMode === 'link' ? !!(cfg.description || cfg.linkUrl) : cfg.contentMode === 'integration' ? !!cfg.integrationEnabled || !!cfg.integrationPlatform : (cfg.items?.length ?? 0) > 0)
-          if (groupSections.length === 0 && !hasCentreContent) return null
+          /* Enabled centres always render — an enabled but empty centre shows
+             its title plus a muted "no content" note so admins can see it.
+             Header is exempt: its sections (banner/profile/countdown) render
+             in the card header area above, not in this list. */
+          const isEmpty = groupSections.length === 0 && !hasCentreContent
+          if (isEmpty && centreId === 'header') return null
           const locked = !!cfg?.password
           const titleScale = (cfg?.fontSize ?? 170) / 100
           const titleTs = (px: number) => '' + Math.max(12, Math.round(px * titleScale)) + 'px'
@@ -4191,6 +4486,9 @@ export function VCardPhoneContent({ sections, centres, interactive, selected, on
                   </div>
                 )
               })}
+              {isEmpty && (
+                <p className="px-1 text-[10px] text-gray-300 dark:text-gray-600 italic">No content in this centre yet</p>
+              )}
               {cfg && <PreviewCentreContent centre={cfg} />}
             </div>
           )
@@ -4395,10 +4693,13 @@ function PreviewSection({ def, section, onBookAppointment }: { def: SectionDef; 
     ? SECTION_BODY_TOKEN
     : (order.find(token => token.startsWith('field:')) ?? '')
   const bodyIndex = bodyToken ? order.indexOf(bodyToken) : -1
+  /* In list sections every custom block belongs to an item (attachTo,
+     defaulting to the first) — nothing renders standalone. */
+  const hasListItems = def.fields.some(f => f.itemFields && (section.items?.[f.key]?.length ?? 0) > 0)
   const blocksFor = (tokens: string[]) => tokens
     .filter(token => token.startsWith('block:'))
     .map(token => section.blocks.find(b => blockToken(b.id) === token))
-    .filter((b): b is CustomBlock => Boolean(b))
+    .filter((b): b is CustomBlock => b != null && b.attachTo == null && !hasListItems)
   const beforeBlocks = bodyIndex < 0 ? [] : blocksFor(order.slice(0, bodyIndex))
   const afterBlocks = bodyIndex < 0 ? blocksFor(order) : blocksFor(order.slice(bodyIndex + 1))
 
@@ -4506,12 +4807,15 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
         <div className={baseCard}>
           <p style={{ fontSize: ts(10) }} className="font-bold text-gray-700 dark:text-gray-200 mb-1.5">{section.name}</p>
           <div className="space-y-1.5">
-            {list.slice(0, 3).map((item, i) => (
+            {list.map((item, i) => ({ item, i })).filter(({ i }) => i < 3 || section.blocks.some(b => (b.attachTo ?? 0) === i)).map(({ item, i }) => (
               <div key={i} className="flex items-center gap-2">
                 <span style={{ fontSize: ts(10) }} className="w-4 text-center">{item.icon || '•'}</span>
                 <div className="flex-1 min-w-0">
                   <p style={{ fontSize: ts(8) }} className="font-semibold text-gray-600 dark:text-gray-300 truncate">{item.title || 'Service'}</p>
                   {item.description && <p style={{ fontSize: ts(7) }} className="text-gray-400 truncate">{item.description}</p>}
+                  {section.blocks.some(b => (b.attachTo ?? 0) === i) && (
+                    <PreviewCustomBlocks blocks={section.blocks.filter(b => (b.attachTo ?? 0) === i)} fontSize={section.fontSize} />
+                  )}
                 </div>
               </div>
             ))}
@@ -4545,7 +4849,7 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
         <div className={baseCard}>
           <p style={{ fontSize: ts(10) }} className="font-bold text-gray-700 dark:text-gray-200 mb-1.5">{section.name}</p>
           <div className="space-y-1.5">
-            {list.slice(0, 3).map((item, i) => (
+            {list.map((item, i) => ({ item, i })).filter(({ i }) => i < 3 || section.blocks.some(b => (b.attachTo ?? 0) === i)).map(({ item, i }) => (
               <div key={i} className="flex items-center gap-2 bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-700 rounded-md p-1.5">
                 <div className="w-8 h-8 rounded-md bg-gradient-to-br from-gray-200 to-gray-300 dark:from-gray-700 dark:to-gray-800 flex items-center justify-center overflow-hidden shrink-0">
                   {item.image ? (
@@ -4560,6 +4864,9 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
                     {item.price && <span style={{ fontSize: ts(8) }} className="font-bold text-orange-500 shrink-0">{item.price}</span>}
                   </div>
                   {item.description && <p style={{ fontSize: ts(7) }} className="text-gray-400 truncate">{item.description}</p>}
+                  {section.blocks.some(b => (b.attachTo ?? 0) === i) && (
+                    <PreviewCustomBlocks blocks={section.blocks.filter(b => (b.attachTo ?? 0) === i)} fontSize={section.fontSize} />
+                  )}
                 </div>
               </div>
             ))}
@@ -4573,7 +4880,7 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
       return (
         <div className={baseCard}>
           <p style={{ fontSize: ts(10) }} className="font-bold text-gray-700 dark:text-gray-200 mb-1.5">{section.name}</p>
-          {list.slice(0, 2).map((item, i) => (
+          {list.map((item, i) => ({ item, i })).filter(({ i }) => i < 2 || section.blocks.some(b => (b.attachTo ?? 0) === i)).map(({ item, i }) => (
             <div key={i} className="mb-1.5 last:mb-0">
               <p style={{ fontSize: ts(8) }} className="italic text-gray-500 dark:text-gray-400 line-clamp-2">"{item.quote || 'Great experience!'}"</p>
               <div className="mt-1 flex items-center gap-1">
@@ -4589,6 +4896,9 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
                   {item.role && <p style={{ fontSize: ts(7) }} className="text-gray-400">{item.role}</p>}
                 </div>
               </div>
+              {section.blocks.some(b => (b.attachTo ?? 0) === i) && (
+                <PreviewCustomBlocks blocks={section.blocks.filter(b => (b.attachTo ?? 0) === i)} fontSize={section.fontSize} />
+              )}
             </div>
           ))}
         </div>
@@ -4599,7 +4909,7 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
       return (
         <div className={baseCard}>
           <p style={{ fontSize: ts(10) }} className="font-bold text-gray-700 dark:text-gray-200 mb-1.5">{section.name}</p>
-          {list.slice(0, 1).map((item, i) => (
+          {list.map((item, i) => ({ item, i })).filter(({ i }) => i < 1 || section.blocks.some(b => (b.attachTo ?? 0) === i)).map(({ item, i }) => (
             <div key={i} className="flex gap-2 bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-700 rounded-md p-1.5">
               <div className="w-9 h-9 rounded-md bg-gradient-to-br from-gray-200 to-gray-300 dark:from-gray-700 dark:to-gray-800 flex items-center justify-center overflow-hidden shrink-0">
                 {item.image ? (
@@ -4611,6 +4921,9 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
               <div className="flex-1 min-w-0">
                 <p style={{ fontSize: ts(8) }} className="font-semibold text-gray-600 dark:text-gray-300 truncate">{item.title || 'Blog post'}</p>
                 {item.date && <p style={{ fontSize: ts(7) }} className="text-gray-400">{item.date}</p>}
+                {section.blocks.some(b => (b.attachTo ?? 0) === i) && (
+                  <PreviewCustomBlocks blocks={section.blocks.filter(b => (b.attachTo ?? 0) === i)} fontSize={section.fontSize} />
+                )}
               </div>
             </div>
           ))}
@@ -4624,9 +4937,14 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
           <p style={{ fontSize: ts(10) }} className="font-bold text-gray-700 dark:text-gray-200 mb-1.5">{section.name}</p>
           <div className="space-y-0.5">
             {days.map((day, i) => (
-              <div key={i} style={{ fontSize: ts(8) }} className="flex items-center justify-between">
-                <span className="text-gray-500 dark:text-gray-400">{day.day || 'Day'}</span>
-                <span className={day.closed === 'true' ? 'text-red-400 font-medium' : 'text-gray-600 dark:text-gray-300'}>{day.closed === 'true' ? 'Closed' : (day.hours || '—')}</span>
+              <div key={i}>
+                <div style={{ fontSize: ts(8) }} className="flex items-center justify-between">
+                  <span className="text-gray-500 dark:text-gray-400">{day.day || 'Day'}</span>
+                  <span className={day.closed === 'true' ? 'text-red-400 font-medium' : 'text-gray-600 dark:text-gray-300'}>{day.closed === 'true' ? 'Closed' : (day.hours || '—')}</span>
+                </div>
+                {section.blocks.some(b => (b.attachTo ?? 0) === i) && (
+                  <PreviewCustomBlocks blocks={section.blocks.filter(b => (b.attachTo ?? 0) === i)} fontSize={section.fontSize} />
+                )}
               </div>
             ))}
           </div>
@@ -4816,7 +5134,7 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
         <div className={baseCard}>
           <p style={{ fontSize: ts(10) }} className="font-bold text-gray-700 dark:text-gray-200 mb-1.5">{section.name}</p>
           <div className="space-y-1.5">
-            {list.slice(0, 3).map((item, i) => (
+            {list.map((item, i) => ({ item, i })).filter(({ i }) => i < 3 || section.blocks.some(b => (b.attachTo ?? 0) === i)).map(({ item, i }) => (
               <div key={i} className="flex items-center gap-2 bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-700 rounded-md p-1.5">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-1">
@@ -4824,6 +5142,9 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
                     {item.value && <span style={{ fontSize: ts(8) }} className="font-bold text-orange-500 shrink-0">{item.value}</span>}
                   </div>
                   {item.description && <p style={{ fontSize: ts(7) }} className="text-gray-400 truncate">{item.description}</p>}
+                  {section.blocks.some(b => (b.attachTo ?? 0) === i) && (
+                    <PreviewCustomBlocks blocks={section.blocks.filter(b => (b.attachTo ?? 0) === i)} fontSize={section.fontSize} />
+                  )}
                 </div>
                 {item.code && <span style={{ fontSize: ts(7) }} className="shrink-0 px-1.5 py-0.5 rounded bg-orange-50 dark:bg-orange-500/10 text-orange-500 font-mono font-semibold">{item.code}</span>}
               </div>
@@ -4839,11 +5160,16 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
         <div className={baseCard}>
           <p style={{ fontSize: ts(10) }} className="font-bold text-gray-700 dark:text-gray-200 mb-1.5">{section.name}</p>
           <div className="space-y-1">
-            {list.slice(0, 4).map((doc, i) => (
-              <div key={i} style={{ fontSize: ts(8) }} className="flex items-center gap-1.5 text-gray-500 dark:text-gray-400">
-                <svg className="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-                <span className="truncate">{doc.title || 'Document'}</span>
-                {doc.type && <span style={{ fontSize: ts(7) }} className="ml-auto shrink-0 px-1 rounded bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-600">{doc.type}</span>}
+            {list.map((doc, i) => ({ doc, i })).filter(({ i }) => i < 4 || section.blocks.some(b => (b.attachTo ?? 0) === i)).map(({ doc, i }) => (
+              <div key={i}>
+                <div style={{ fontSize: ts(8) }} className="flex items-center gap-1.5 text-gray-500 dark:text-gray-400">
+                  <svg className="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                  <span className="truncate">{doc.title || 'Document'}</span>
+                  {doc.type && <span style={{ fontSize: ts(7) }} className="ml-auto shrink-0 px-1 rounded bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-600">{doc.type}</span>}
+                </div>
+                {section.blocks.some(b => (b.attachTo ?? 0) === i) && (
+                  <PreviewCustomBlocks blocks={section.blocks.filter(b => (b.attachTo ?? 0) === i)} fontSize={section.fontSize} />
+                )}
               </div>
             ))}
             {list.length === 0 && <p style={{ fontSize: ts(8) }} className="text-gray-400">No documents added</p>}

@@ -161,7 +161,7 @@ export default function DashboardAccessNav({
           if (pages.length === 0) return null
           return (
             <div key={section.key} className="space-y-1" data-section-key={section.key} data-allowed={String(section.allowed)}>
-              <p className="px-3 py-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+              <p className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
                 {section.label}
               </p>
               {pages.map((page) => (
@@ -179,7 +179,7 @@ export default function DashboardAccessNav({
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gray-100 dark:bg-gray-800">
                     <Icon name={page.icon} />
                   </span>
-                  <span className="flex-1 text-sm font-medium">{page.label}</span>
+                  <span className="flex-1 text-xs font-medium">{page.label}</span>
                   {!page.allowed && (
                     <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
                       Unavailable
@@ -201,7 +201,7 @@ export default function DashboardAccessNav({
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
               </svg>
             </span>
-            <span className="text-sm font-medium">Logout</span>
+            <span className="text-xs font-medium">Logout</span>
           </button>
         )}
       </nav>
@@ -233,7 +233,7 @@ export default function DashboardAccessNav({
         if (pages.length === 0) return null
         return (
           <div key={section.key} data-section-key={section.key} data-allowed={String(section.allowed)}>
-            <p className="mb-2 px-3 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+            <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
               {section.label}
             </p>
             <div className="space-y-0.5">
@@ -246,7 +246,7 @@ export default function DashboardAccessNav({
                   data-allowed={String(page.allowed)}
                   data-page-key={page.key}
                   title={page.allowed ? undefined : `${page.label} is currently unavailable`}
-                  className={`dashboard-nav-link flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                  className={`dashboard-nav-link flex items-center gap-3 rounded-lg px-3 py-2.5 text-xs font-medium transition-colors ${
                     isActive(page) ? 'dashboard-nav-link--active' : ''
                   } ${page.allowed ? '' : 'dashboard-nav-link--disabled'}`}
                 >
