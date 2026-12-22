@@ -39,7 +39,7 @@ export const PERSONALIZATION_TOKEN_DEFS: PersonalizationTokenDef[] = [
   { token: '{business_phone}', label: 'Business phone', sample: '+1 234 567 890' },
   { token: '{business_website}', label: 'Business website', sample: 'mcom.example' },
   { token: '{business_address}', label: 'Business address', sample: '123 Main Street, New York' },
-  { token: '{sector}', label: 'Sector', sample: 'Retail & Shop' },
+  { token: '{sector}', label: 'Sector', sample: 'Retail & Fashion' },
   { token: '{website}', label: 'Website', sample: 'mcom.example' },
   { token: '{location}', label: 'Location', sample: 'New York, USA' },
   { token: '{bio}', label: 'Bio / description', sample: 'Short bio about the cardholder' },

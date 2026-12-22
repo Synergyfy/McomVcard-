@@ -16,13 +16,17 @@ import { TemplateActivityModal, TemplateVersionsModal } from '../../../component
 import TemplateConfirmModal from '../../../components/admin/TemplateConfirmModal'
 import {
   combineBizTemplates,
+  templateSectors,
   type BizVCardTemplate,
 } from '../../../services/vcardTemplateCatalogue'
+import {
+  fetchCategories,
+  fetchSectors,
+  type CatalogCategory,
+  type Sector,
+} from '../../../services/catalogStore'
 
 export { BIZ_VCARD_TEMPLATES, toBizTemplate, templateSeason, templateSectors, templateCustomization, type BizVCardTemplate } from '../../../services/vcardTemplateCatalogue'
-
-const CATEGORIES = ['All', 'Restaurant', 'Retail', 'Coach', 'Estate Agent', 'Salon', 'Hotel', 'Medical', 'Professional', 'Charity']
-const INDUSTRIES = ['All', 'Professional Services', 'Food & Beverage', 'Retail', 'Healthcare', 'Beauty & Wellness', 'Real Estate', 'Fitness', 'Hospitality', 'Nonprofit', 'Coaching']
 const COUNTRIES = ['All', 'Global', 'US', 'UK', 'DE', 'FR', 'ES', 'IT', 'JP', 'AU', 'CA', 'BR', 'MX', 'PT']
 const LANGUAGES = ['All', 'English', 'Spanish', 'French', 'German', 'Mandarin', 'Arabic', 'Portuguese', 'Italian', 'Japanese']
 const QR_TYPES = ['All', 'Static', 'Dynamic', 'Campaign', 'Seasonal']
@@ -55,6 +59,8 @@ export default function BusinessVCardTemplatesPage() {
   const [statusFilter, setStatusFilter] = useState('all')
   const [categoryFilter, setCategoryFilter] = useState('All')
   const [industryFilter, setIndustryFilter] = useState('All')
+  const [catalogCategories, setCatalogCategories] = useState<CatalogCategory[]>([])
+  const [catalogSectors, setCatalogSectors] = useState<Sector[]>([])
   const [countryFilter, setCountryFilter] = useState('All')
   const [languageFilter, setLanguageFilter] = useState('All')
   const [qrTypeFilter, setQrTypeFilter] = useState('All')
@@ -116,6 +122,16 @@ export default function BusinessVCardTemplatesPage() {
     void loadTemplates()
   }, [loadTemplates])
 
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([fetchSectors(), fetchCategories()]).then(([sectors, categories]) => {
+      if (cancelled) return
+      setCatalogSectors([...sectors])
+      setCatalogCategories([...categories])
+    })
+    return () => { cancelled = true }
+  }, [])
+
   if (workspaceTemplate) {
     return <BusinessVCardWorkspace template={workspaceTemplate} onBack={() => setWorkspaceTemplate(null)} />
   }
@@ -125,7 +141,7 @@ export default function BusinessVCardTemplatesPage() {
   const filtered = all.filter(t => {
     if (statusFilter !== 'all' && t.status.toLowerCase() !== statusFilter) return false
     if (categoryFilter !== 'All' && t.category !== categoryFilter) return false
-    if (industryFilter !== 'All' && t.industry !== industryFilter) return false
+    if (industryFilter !== 'All' && t.industry !== industryFilter && !templateSectors(t).includes(industryFilter)) return false
     if (countryFilter !== 'All' && t.country !== countryFilter && !t.countries.includes(countryFilter)) return false
     if (languageFilter !== 'All' && t.language !== languageFilter && !t.languages.includes(languageFilter)) return false
     if (qrTypeFilter !== 'All' && t.qrType !== qrTypeFilter) return false
@@ -407,11 +423,13 @@ export default function BusinessVCardTemplatesPage() {
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2">
           <select value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}
             className="border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
-            {CATEGORIES.map(c => <option key={c} value={c}>{c === 'All' ? 'All Categories' : c}</option>)}
+            <option value="All">All Categories</option>
+            {catalogCategories.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
           </select>
           <select value={industryFilter} onChange={e => setIndustryFilter(e.target.value)}
             className="border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
-            {INDUSTRIES.map(i => <option key={i} value={i}>{i === 'All' ? 'All Industries' : i}</option>)}
+            <option value="All">All Sectors</option>
+            {catalogSectors.map(s => <option key={s.id} value={s.name}>{s.name}</option>)}
           </select>
           <select value={countryFilter} onChange={e => setCountryFilter(e.target.value)}
             className="border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white">

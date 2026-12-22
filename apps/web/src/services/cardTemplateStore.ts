@@ -148,7 +148,7 @@ export interface StoredCardTemplate {
   createdDate: string
   updatedBy: string
   createdBy: string
-  builder: { templateName: string; faces: CardFaces; friendsFamily?: FriendsFamilyConfig; sectors?: string[]; seasons?: string[] }
+  builder: { templateName: string; faces: CardFaces; friendsFamily?: FriendsFamilyConfig; sectors?: string[]; categories?: string[]; subcategories?: string[]; seasons?: string[] }
 }
 
 let cardTemplatesMemory: StoredCardTemplate[] = []
@@ -230,6 +230,8 @@ export async function syncCardTemplateToServer(input: StoredCardTemplate): Promi
         cardSize: input.cardSize,
         friendsFamily: input.builder.friendsFamily,
         sectors: input.builder.sectors,
+        categories: input.builder.categories,
+        subcategories: input.builder.subcategories,
         seasons: input.builder.seasons,
       },
     })
@@ -276,6 +278,8 @@ export function importServerCardTemplates(remote: RemoteCardTemplate[], type: 'b
       cardSize?: { widthMm?: number; heightMm?: number; bleedMm?: number }
       friendsFamily?: FriendsFamilyConfig
       sectors?: string[]
+      categories?: string[]
+      subcategories?: string[]
       seasons?: string[]
     }
     const rawSections = Array.isArray(content.sections) ? content.sections : []
@@ -324,6 +328,8 @@ export function importServerCardTemplates(remote: RemoteCardTemplate[], type: 'b
         },
         friendsFamily: content.friendsFamily ?? defaultFriendsFamily(),
         sectors: content.sectors ?? [],
+        categories: content.categories ?? [],
+        subcategories: content.subcategories ?? [],
         seasons: content.seasons ?? [],
       },
     }

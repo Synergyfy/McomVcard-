@@ -86,7 +86,7 @@ export default function BusinessMembershipsPage() {
                 {filtered.map((b) => (
                   <tr key={b.id} className="border-b border-gray-50 dark:border-gray-700/50">
                     <td className="py-2.5 px-2 font-medium text-gray-900 dark:text-white">{b.name}</td>
-                    <td className="py-2.5 px-2 text-gray-500">{b.category?.name || 'General'}</td>
+                    <td className="py-2.5 px-2 text-gray-500">{b.sector || b.category?.name || 'General'}</td>
                     <td className="py-2.5 px-2">{b.status}</td>
                     <td className="py-2.5 px-2">
                       <Link to={`/admin/businesses/${b.id}`} className="text-orange-600 hover:underline font-medium">View Profile →</Link>

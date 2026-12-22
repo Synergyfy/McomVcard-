@@ -3,14 +3,9 @@ import { Helmet } from 'react-helmet-async'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { adminService } from '../../../services/admin'
+import { fetchCategories, getCatalogError, type CatalogCategory } from '../../../services/catalogStore'
 import type { Template } from '../../../types'
 import InfoTooltip from '../../../components/common/InfoTooltip'
-
-const CATEGORIES = [
-  'Restaurant', 'Café', 'Barber', 'Beauty Salon', 'Accountant', 'Estate Agent',
-  'Solicitor', 'Consultant', 'Coach', 'Retail Store', 'Service Provider',
-  'Healthcare', 'Fitness', 'Hotel', 'Events',
-]
 
 const FONTS = ['Inter', 'Roboto', 'Playfair Display', 'Poppins', 'Montserrat', 'Lora', 'DM Sans', 'Space Grotesk']
 const BUTTON_STYLES = ['Rounded Full', 'Rounded LG', 'Rounded MD', 'Square', 'Pill']
@@ -51,6 +46,8 @@ export default function TemplateCreatePage() {
   const isClone = Boolean(cloneId)
 
   const [templates, setTemplates] = useState<Template[]>([])
+  const [categories, setCategories] = useState<CatalogCategory[]>([])
+  const [categoriesLoaded, setCategoriesLoaded] = useState(false)
 
   const [step, setStep] = useState(0)
   const [form, setForm] = useState({
@@ -63,6 +60,16 @@ export default function TemplateCreatePage() {
 
   useEffect(() => {
     adminService.getPublicTemplates().then(setTemplates).catch(() => setTemplates([]))
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    fetchCategories().then((list) => {
+      if (cancelled) return
+      setCategories(list)
+      setCategoriesLoaded(true)
+    })
+    return () => { cancelled = true }
   }, [])
 
   useEffect(() => {
@@ -146,10 +153,16 @@ export default function TemplateCreatePage() {
                   <input type="text" value={form.name} onChange={(e) => update('name', e.target.value)} placeholder="e.g. Coffee Shop Pro" className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/50 focus:border-orange-500" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Category *</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Category * <span className="text-xs font-normal text-gray-400">(from MCOM Central Hub)</span></label>
                   <select value={form.category} onChange={(e) => update('category', e.target.value)} className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/50">
-                    <option value="">Select a category</option>
-                    {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                    <option value="">
+                      {!categoriesLoaded
+                        ? 'Loading categories…'
+                        : categories.length === 0
+                          ? getCatalogError() || 'No categories available in Central Hub'
+                          : 'Select a category'}
+                    </option>
+                    {categories.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
                   </select>
                 </div>
                 <div>

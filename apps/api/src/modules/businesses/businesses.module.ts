@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common'
 import { TypeOrmModule } from '@nestjs/typeorm'
 import { AuthModule } from '../auth/auth.module'
 import { McomCoreModule } from '../mcom/mcom-core.module'
+import { CatalogModule } from '../catalog/catalog.module'
 import { BusinessesController } from './businesses.controller'
 import { BusinessesService } from './businesses.service'
 import { BusinessFamilyController } from './business-family.controller'
@@ -27,6 +28,7 @@ import { MailModule } from '../mail/mail.module'
   imports: [
     AuthModule,
     McomCoreModule,
+    CatalogModule,
     MailModule,
     TypeOrmModule.forFeature([Business, BusinessCategory, BusinessLocation, BusinessHour, Brand, Membership, MembershipTier, Card, Template, BusinessFamilyMember, ConsumerCardIssuance, User, ActivityLog]),
   ],

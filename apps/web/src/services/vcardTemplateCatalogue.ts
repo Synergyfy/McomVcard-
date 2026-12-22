@@ -1,5 +1,5 @@
 import type { StoredTemplate } from './vcardTemplateStore'
-import { seasonName } from './catalogStore'
+import { seasonName, sectorName } from './catalogStore'
 
 /* ------------------------------------------------------------------ */
 /*  Business VCard template catalogue                                   */
@@ -66,6 +66,7 @@ export function toBizTemplate(t: StoredTemplate): BizVCardTemplate {
     weeklyUsage: 0,
     thumbnail: t.name.slice(0, 3),
     season: t.builder.seasons?.length ? t.builder.seasons.map(seasonName).join(', ') : undefined,
+    sectors: t.builder.sectors?.length ? t.builder.sectors.map(sectorName) : undefined,
   }
 }
 
