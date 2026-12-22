@@ -10,6 +10,7 @@ import {
   UseGuards,
   BadRequestException,
   ForbiddenException,
+  Logger,
 } from '@nestjs/common'
 import {
   ApiTags,
@@ -31,6 +32,7 @@ import { PlansService } from '../plans/plans.service'
 import { AccessPassesService, expiryTime } from '../access-passes/access-passes.service'
 import { AccessPassResponseDto } from '../access-passes/dto/access-pass-response.dto'
 import { SubscriptionsService } from '../subscriptions/subscriptions.service'
+import { BusinessesService } from '../businesses/businesses.service'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { SsoCallbackDto } from './dto/sso-callback.dto'
@@ -64,6 +66,8 @@ function safeReturnPath(path?: string): string | null {
 @ApiTags('auth/sso (MCOM Solutions)')
 @Controller('v1/auth/sso')
 export class McomController {
+  private readonly logger = new Logger(McomController.name)
+
   constructor(
     private readonly mcomService: McomService,
     private readonly authService: AuthService,
@@ -72,6 +76,7 @@ export class McomController {
     private readonly plansService: PlansService,
     private readonly accessPassesService: AccessPassesService,
     private readonly subscriptionsService: SubscriptionsService,
+    private readonly businessesService: BusinessesService,
   ) {}
 
   /**
@@ -147,6 +152,18 @@ export class McomController {
     )
 
     setRefreshTokenCookie(res, result.refreshToken, this.authService.refreshTokenTtl())
+
+    // Mirror the fresh Central company profile onto the local business record
+    // (location, opening hours, contact details) right after login.
+    await this.businessesService
+      .ensureBusinessForOwner(result.user.id, { forceRefresh: false, forceOverwrite: true })
+      .catch((err) => {
+        this.logger.warn(
+          `Business profile sync after SSO failed for ${result.user.id}: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        )
+      })
 
     // Rebuild the post-login destination from the invite context (if any).
     let returnTo = '/b/dashboard'
@@ -571,6 +588,31 @@ export class McomController {
   private async getFreshCentralProfile(userId: string): Promise<UserResponseDto> {
     const dbUser = await this.usersService.findById(userId)
     if (!dbUser) throw new BadRequestException('User not found')
+
+    // Prefer the B2B service-mesh pull: it carries the canonical business
+    // profile (address, postcode, city, opening hours) and keeps working after
+    // the user's OAuth session has expired.
+    if (dbUser.mcomUserId) {
+      try {
+        const fetched = await this.mcomService.fetchEcosystemProfile(dbUser.mcomUserId)
+        const profile = await this.authService.applyCentralProfile(
+          userId,
+          fetched.user,
+          fetched.entitlement ?? undefined,
+        )
+        await this.businessesService
+          .ensureBusinessForOwner(userId, { forceRefresh: false, forceOverwrite: true })
+          .catch(() => undefined)
+        return profile
+      } catch (err) {
+        this.logger.warn(
+          `Service-mesh profile refresh failed for ${dbUser.email}: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        )
+      }
+    }
+
     if (!dbUser.mcomRefreshToken) throw new BadRequestException('Account is not linked to MCOM Solutions')
 
     const refreshToken = decryptMcomToken(dbUser.mcomRefreshToken)
@@ -600,6 +642,10 @@ export class McomController {
       entitlement = null
     }
 
-    return this.authService.syncMcomSession(userId, accessToken, userInfo, expiresIn, entitlement)
+    const profile = await this.authService.syncMcomSession(userId, accessToken, userInfo, expiresIn, entitlement)
+    await this.businessesService
+      .ensureBusinessForOwner(userId, { forceRefresh: false, forceOverwrite: true })
+      .catch(() => undefined)
+    return profile
   }
 }

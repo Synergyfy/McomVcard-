@@ -11,6 +11,7 @@
     "build:web": "pnpm --filter web build",
     "migrate": "pnpm --filter api migration:run",
     "seed": "pnpm --filter api seed",
+    "sync:profiles": "pnpm --filter api sync:central-profiles",
     "smoke": "node scripts/smoke-card-flow.mjs",
     "check:demo": "node scripts/check-demo-data.mjs",
     "test:print": "playwright test print.spec.ts",

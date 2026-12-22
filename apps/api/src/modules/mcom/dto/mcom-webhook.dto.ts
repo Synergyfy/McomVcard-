@@ -10,6 +10,9 @@ export const MCOM_WEBHOOK_EVENTS = [
   'payment.succeeded',
   'payment.refunded',
   'entitlement.trial_started',
+  'profile.updated',
+  'profile.created',
+  'profile.deleted',
 ] as const
 
 export type McomWebhookEvent = (typeof MCOM_WEBHOOK_EVENTS)[number]

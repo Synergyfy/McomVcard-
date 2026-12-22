@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common'
+import { Injectable, BadRequestException, ForbiddenException, NotFoundException, Logger } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import { Business } from './entities/business.entity'
@@ -23,21 +23,41 @@ import { Card, CardType } from '../cards/entities/card.entity'
 import { User } from '../users/entities/user.entity'
 import { CacheService } from '../../lib/cache/cache.service'
 import { CapabilitiesService } from '../capabilities/capabilities.service'
+import { AuthService } from '../auth/auth.service'
+import { McomService } from '../mcom/mcom.service'
+import type { McomEntitlement } from '../mcom/access-decision'
+import { decryptMcomToken } from '../../lib/utils/mcom-crypto.util'
+import { parseOpeningHours, type ParsedBusinessHour } from './opening-hours.util'
+
+const PROFILE_SYNC_TTL_MS = 60_000
 
 interface CentralBusinessProfile {
+  hasProfile: boolean
   name: string | null
   description: string | null
   email: string | null
   phone: string | null
   website: string | null
   address: string | null
+  postcode: string | null
   city: string | null
   state: string | null
   country: string | null
+  openingHours: string | null
+  hasOpeningHours: boolean
+  updatedAt: string | null
+}
+
+interface EnsureBusinessOptions {
+  /** Ignore the short freshness window and pull Central now. */
+  forceRefresh?: boolean
+  /** Apply Central values even when local changes are newer. */
+  forceOverwrite?: boolean
 }
 
 @Injectable()
 export class BusinessesService {
+  private readonly logger = new Logger(BusinessesService.name)
   private readonly provisioningInFlight = new Map<string, Promise<void>>()
 
   constructor(
@@ -52,63 +72,73 @@ export class BusinessesService {
     @InjectRepository(User) private usersRepo: Repository<User>,
     private readonly cache: CacheService,
     private readonly capabilitiesService: CapabilitiesService,
+    private readonly authService: AuthService,
+    private readonly mcomService: McomService,
   ) {}
 
-  // --- Central Hub business provisioning ---
+  // --- Central Hub business provisioning / profile sync ---
 
   /**
-   * Ensure a local business row exists for a Central Hub BUSINESS account.
+   * Ensure the local business row (plus its primary location and opening
+   * hours) mirrors the canonical Central Hub profile for this owner.
    *
-   * Central is the source of truth for company identity (it sends the company
-   * profile during SSO), but the VCard dashboard, VCards, cards and public
-   * profile all attach to a local `businesses` row. Without this, a fresh
-   * Central-linked business owner sees the "Your Business" placeholder and the
-   * setup banner until they manually create a profile.
-   *
-   * Existing local records are never overwritten; only empty contact fields
-   * are backfilled from Central. Safe to call on every dashboard load.
+   * Central is the source of truth for company identity, location and opening
+   * hours. We pull a fresh profile when the local snapshot is stale (or when
+   * forced), persist the resulting identity snapshot on the user, then mirror
+   * it onto `businesses`, `business_locations` and `business_hours`. Local
+   * edits made after the last Central update are preserved unless a newer
+   * Central profile exists (or `forceOverwrite` is explicitly requested).
+   * Safe to call on every dashboard load.
    */
-  async ensureBusinessForOwner(ownerId: string): Promise<void> {
+  async ensureBusinessForOwner(ownerId: string, options?: EnsureBusinessOptions): Promise<void> {
     const inFlight = this.provisioningInFlight.get(ownerId)
     if (inFlight) return inFlight
 
-    const task = this.provisionBusinessFromCentralProfile(ownerId).finally(() => {
+    const task = this.provisionBusinessFromCentralProfile(ownerId, options).finally(() => {
       this.provisioningInFlight.delete(ownerId)
     })
     this.provisioningInFlight.set(ownerId, task)
     return task
   }
 
-  private async provisionBusinessFromCentralProfile(ownerId: string): Promise<void> {
-    const [existing, user] = await Promise.all([
-      this.businessesRepo.findOne({
-        where: { ownerId },
-        order: { createdAt: 'ASC' },
-      }),
-      this.usersRepo.findOne({ where: { id: ownerId } }),
-    ])
-
+  private async provisionBusinessFromCentralProfile(ownerId: string, options?: EnsureBusinessOptions): Promise<void> {
+    let user = await this.usersRepo.findOne({ where: { id: ownerId } })
     if (!user) return
 
+    const beforeFingerprint = this.profileFingerprint(this.readCentralBusinessProfile(user))
+
+    if (user.mcomUserId && this.shouldRefreshFromCentral(user, options?.forceRefresh === true)) {
+      const refreshed = await this.refreshUserFromCentral(user)
+      if (refreshed) {
+        user = refreshed
+      }
+    }
+
     const central = this.readCentralBusinessProfile(user)
-    const email = central.email ?? user.email ?? null
-    const phone = central.phone ?? user.phone ?? null
+    const centralChanged = beforeFingerprint !== this.profileFingerprint(central)
+
+    const existing = await this.businessesRepo.findOne({
+      where: { ownerId },
+      order: { createdAt: 'ASC' },
+      relations: { locations: true, hours: true },
+    })
 
     if (existing) {
-      const patch: Partial<Business> = {}
-      if (!existing.description && central.description) patch.description = central.description
-      if (!existing.email && email) patch.email = email
-      if (!existing.phone && phone) patch.phone = phone
-      if (!existing.website && central.website) patch.website = central.website
-      if (Object.keys(patch).length > 0) {
-        await this.businessesRepo.update({ id: existing.id }, patch as any)
-        await this.cache.del(`business:permissions:${ownerId}`).catch(() => undefined)
-      }
+      const localLatest = this.latestLocalTimestamp(existing)
+      const centralUpdatedAt = this.parseDate(central.updatedAt)
+      const overwrite =
+        options?.forceOverwrite === true ||
+        centralChanged ||
+        (centralUpdatedAt !== null &&
+          (localLatest === null || centralUpdatedAt.getTime() > localLatest.getTime()))
+      await this.syncExistingBusiness(existing, central, user, overwrite)
       return
     }
 
     if (!central.name) return
 
+    const email = central.email ?? user.email ?? null
+    const phone = central.phone ?? user.phone ?? null
     const slug = await this.generateUniqueSlug(central.name)
     const saved = await this.businessesRepo.save(
       this.businessesRepo.create({
@@ -123,54 +153,377 @@ export class BusinessesService {
       }),
     )
     await this.cache.del(`business:permissions:${ownerId}`).catch(() => undefined)
+    if (!saved?.id) return
 
-    const address = central.address ?? user.address ?? null
-    const country = central.country ?? user.country ?? null
-    if (saved?.id && (address || central.city || central.state || country)) {
+    const location = {
+      address: central.address ?? user.address ?? null,
+      city: central.city,
+      state: central.state,
+      country: central.country ?? user.country ?? null,
+      postcode: central.postcode ?? user.postcode ?? null,
+    }
+    if (Object.values(location).some(Boolean)) {
       await this.locationsRepo.save(
         this.locationsRepo.create({
           businessId: saved.id,
-          address,
-          city: central.city,
-          state: central.state,
-          country,
+          ...location,
           latitude: null,
           longitude: null,
         }),
       )
     }
+
+    if (central.hasOpeningHours) {
+      const parsed = parseOpeningHours(central.openingHours ?? '')
+      if (parsed && parsed.length > 0) {
+        for (const hour of parsed) {
+          await this.hoursRepo.save(
+            this.hoursRepo.create({
+              businessId: saved.id,
+              dayOfWeek: hour.dayOfWeek,
+              opensAt: hour.opensAt,
+              closesAt: hour.closesAt,
+              isClosed: hour.isClosed,
+            }),
+          )
+        }
+      }
+    }
+  }
+
+  /** Pull a fresh canonical profile from Central if the local copy is stale. */
+  private shouldRefreshFromCentral(user: User, force: boolean): boolean {
+    if (!user.mcomUserId) return false
+    if (force) return true
+    const lastSync = user.mcomLastSyncAt ? new Date(user.mcomLastSyncAt).getTime() : 0
+    return !lastSync || Number.isNaN(lastSync) || Date.now() - lastSync > PROFILE_SYNC_TTL_MS
+  }
+
+  private async refreshUserFromCentral(user: User): Promise<User | null> {
+    if (!user.mcomUserId) return null
+
+    // Primary path: B2B service-mesh pull — works even after the user's SSO
+    // session/refresh token has expired.
+    try {
+      const fetched = await this.mcomService.fetchEcosystemProfile(user.mcomUserId)
+      await this.authService.applyCentralProfile(user.id, fetched.user, fetched.entitlement ?? undefined)
+      return (await this.usersRepo.findOne({ where: { id: user.id } })) ?? null
+    } catch (err) {
+      this.logger.warn(
+        `Service-mesh profile refresh failed for ${user.email}: ${err instanceof Error ? err.message : String(err)}`,
+      )
+    }
+
+    // Fallback: rotate the stored OAuth tokens and fetch /auth/sso/userinfo.
+    if (user.mcomRefreshToken) {
+      try {
+        const refreshToken = decryptMcomToken(user.mcomRefreshToken)
+        let accessToken = user.mcomAccessToken ? decryptMcomToken(user.mcomAccessToken) : null
+        let expiresIn: number | undefined
+        let userInfo
+        try {
+          if (!accessToken) {
+            const refreshed = await this.mcomService.refreshTokens(refreshToken)
+            accessToken = refreshed.accessToken
+            expiresIn = refreshed.expiresIn
+          }
+          userInfo = await this.mcomService.getUserInfo(accessToken)
+        } catch {
+          const refreshed = await this.mcomService.refreshTokens(refreshToken)
+          accessToken = refreshed.accessToken
+          expiresIn = refreshed.expiresIn
+          userInfo = await this.mcomService.getUserInfo(accessToken)
+        }
+        let entitlement: McomEntitlement | null = null
+        try {
+          entitlement = await this.mcomService.getEntitlement(accessToken)
+        } catch {
+          entitlement = null
+        }
+        await this.authService.syncMcomSession(user.id, accessToken, userInfo, expiresIn, entitlement)
+        return (await this.usersRepo.findOne({ where: { id: user.id } })) ?? null
+      } catch (err) {
+        this.logger.warn(
+          `OAuth profile refresh failed for ${user.email}: ${err instanceof Error ? err.message : String(err)}`,
+        )
+      }
+    }
+
+    return null
+  }
+
+  private async syncExistingBusiness(
+    existing: Business,
+    central: CentralBusinessProfile,
+    user: User,
+    overwrite: boolean,
+  ): Promise<void> {
+    const patch: Partial<Business> = {}
+    const setScalar = (
+      key: 'description' | 'email' | 'phone' | 'website',
+      next: string | null,
+    ) => {
+      const current = (existing[key] as string | null | undefined) ?? null
+      if (overwrite) {
+        if (current !== next) (patch as Record<string, unknown>)[key] = next
+      } else if (!current && next) {
+        (patch as Record<string, unknown>)[key] = next
+      }
+    }
+
+    if (central.name && (overwrite || !existing.name)) patch.name = central.name
+    if (central.hasProfile && overwrite && existing.status === 'inactive') patch.status = 'active'
+    setScalar('description', central.description)
+    setScalar('email', central.email ?? this.asString(user.email))
+    setScalar('phone', central.phone ?? this.asString(user.phone))
+    setScalar('website', central.website)
+
+    let changed = false
+    if (Object.keys(patch).length > 0) {
+      await this.businessesRepo.update({ id: existing.id }, patch as any)
+      changed = true
+    }
+
+    const locations = [...(existing.locations ?? [])].sort(
+      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+    )
+    const primaryLocation = locations[0]
+    const centralLocation = {
+      address: central.address,
+      city: central.city,
+      state: central.state,
+      country: central.country,
+      postcode: central.postcode,
+    }
+    const hasCentralLocation = Object.values(centralLocation).some((value) => Boolean(value))
+
+    if (primaryLocation) {
+      const locPatch: Partial<BusinessLocation> = {}
+      for (const key of Object.keys(centralLocation) as (keyof typeof centralLocation)[]) {
+        const next = centralLocation[key] ?? null
+        const current = (primaryLocation[key] as string | null | undefined) ?? null
+        if (overwrite) {
+          if (current !== next) (locPatch as Record<string, unknown>)[key] = next
+        } else if (!current && next) {
+          (locPatch as Record<string, unknown>)[key] = next
+        }
+      }
+      if (Object.keys(locPatch).length > 0) {
+        await this.locationsRepo.update({ id: primaryLocation.id }, locPatch as any)
+        changed = true
+      }
+    } else if (hasCentralLocation) {
+      await this.locationsRepo.save(
+        this.locationsRepo.create({
+          businessId: existing.id,
+          ...centralLocation,
+          latitude: null,
+          longitude: null,
+        }),
+      )
+      changed = true
+    }
+
+    const existingHours = existing.hours ?? []
+    const shouldSyncHours = overwrite || existingHours.length === 0
+    if (shouldSyncHours && central.hasOpeningHours) {
+      const parsed = parseOpeningHours(central.openingHours ?? '')
+      if (parsed !== null) {
+        const hoursChanged = await this.applyOpeningHours(existing.id, existingHours, parsed, overwrite)
+        changed = changed || hoursChanged
+      }
+    }
+
+    if (changed) {
+      await this.cache.del(`business:permissions:${existing.ownerId}`).catch(() => undefined)
+    }
+  }
+
+  private async applyOpeningHours(
+    businessId: string,
+    existingHours: BusinessHour[],
+    parsed: ParsedBusinessHour[],
+    removeUnlisted: boolean,
+  ): Promise<boolean> {
+    let changed = false
+    const parsedByDay = new Map(parsed.map((hour) => [hour.dayOfWeek, hour]))
+    const existingDays = new Set<number>()
+
+    for (const row of existingHours) {
+      existingDays.add(row.dayOfWeek)
+      const target = parsedByDay.get(row.dayOfWeek)
+      if (!target) {
+        if (removeUnlisted) {
+          await this.hoursRepo.delete({ id: row.id })
+          changed = true
+        }
+        continue
+      }
+      const currentOpen = row.opensAt ? row.opensAt.slice(0, 5) : null
+      const currentClose = row.closesAt ? row.closesAt.slice(0, 5) : null
+      if (
+        row.isClosed !== target.isClosed ||
+        currentOpen !== target.opensAt ||
+        currentClose !== target.closesAt
+      ) {
+        await this.hoursRepo.update(
+          { id: row.id },
+          {
+            opensAt: target.opensAt,
+            closesAt: target.closesAt,
+            isClosed: target.isClosed,
+          } as any,
+        )
+        changed = true
+      }
+    }
+
+    for (const target of parsed) {
+      if (existingDays.has(target.dayOfWeek)) continue
+      await this.hoursRepo.save(
+        this.hoursRepo.create({
+          businessId,
+          dayOfWeek: target.dayOfWeek,
+          opensAt: target.opensAt,
+          closesAt: target.closesAt,
+          isClosed: target.isClosed,
+        }),
+      )
+      changed = true
+    }
+
+    return changed
+  }
+
+  /**
+   * Deactivate a business when Central Hub reports its profile was deleted.
+   * A later `profile.updated` (restore) brings the profile back to active via
+   * the normal sync path.
+   */
+  async suspendForCentralDeletion(ownerId: string): Promise<void> {
+    const business = await this.businessesRepo.findOne({
+      where: { ownerId },
+      order: { createdAt: 'ASC' },
+    })
+    if (!business) return
+    await this.businessesRepo.update({ id: business.id }, { status: 'inactive' } as any)
+    await this.cache.del(`business:permissions:${ownerId}`).catch(() => undefined)
+  }
+
+  private asString(value: unknown): string | null {
+    if (typeof value === 'string') {
+      const trimmed = value.trim()
+      return trimmed || null
+    }
+    if (typeof value === 'number') return String(value)
+    return null
   }
 
   /** Normalise the business profile snapshot synced from Central Hub. */
   private readCentralBusinessProfile(user: User): CentralBusinessProfile {
     const root = (user.mcomProfile ?? {}) as Record<string, unknown>
-    const nested = (root.businessProfile && typeof root.businessProfile === 'object'
-      ? (root.businessProfile as Record<string, unknown>)
-      : {}) as Record<string, unknown>
+    const nested = (
+      root.businessProfile &&
+      typeof root.businessProfile === 'object' &&
+      !Array.isArray(root.businessProfile)
+        ? (root.businessProfile as Record<string, unknown>)
+        : {}
+    ) as Record<string, unknown>
+    const sources = [root, nested]
 
-    const read = (...keys: string[]): string | null => {
+    const pick = (...keys: string[]): { present: boolean; value: string | null } => {
       for (const key of keys) {
-        for (const source of [root, nested]) {
-          const value = source[key]
-          if (typeof value === 'string' && value.trim().length > 0) return value.trim()
+        for (const source of sources) {
+          if (!Object.prototype.hasOwnProperty.call(source, key)) continue
+          const raw = source[key]
+          if (raw === undefined) continue
+          return { present: true, value: this.asString(raw) }
         }
       }
-      return null
+      return { present: false, value: null }
     }
 
-    return {
-      name:
-        (user.companyName?.trim() || null) ??
-        read('businessName', 'name', 'companyName', 'business_name', 'company_name'),
-      description: read('description', 'about', 'bio'),
-      email: read('email', 'businessEmail', 'companyEmail'),
-      phone: read('phone', 'businessPhone', 'companyPhone'),
-      website: read('website', 'companyWebsite', 'websiteUrl') ?? user.companyWebsite?.trim() ?? null,
-      address: read('address', 'street', 'streetAddress'),
-      city: read('city', 'town'),
-      state: read('state', 'region', 'county'),
-      country: read('country'),
+    const readCity = (): { city: string | null; region: string | null; country: string | null } => {
+      for (const source of sources) {
+        const raw = source.city
+        if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+          const obj = raw as Record<string, unknown>
+          return {
+            city: this.asString(obj.name),
+            region: this.asString(obj.region) ?? this.asString(obj.state),
+            country: this.asString(obj.country),
+          }
+        }
+        const asText = this.asString(raw)
+        if (asText) return { city: asText, region: null, country: null }
+      }
+      return { city: null, region: null, country: null }
     }
+
+    const cityInfo = readCity()
+    const name =
+      pick('businessName', 'name', 'companyName', 'business_name', 'company_name').value ??
+      this.asString(user.companyName)
+    const opening = pick('openingHours', 'opening_hours', 'hours')
+    const hasProfile =
+      Object.keys(root).length > 0 || Object.keys(nested).length > 0
+
+    return {
+      hasProfile,
+      name,
+      description: pick('description', 'about', 'bio', 'shortDescription').value,
+      email: pick('email', 'businessEmail', 'companyEmail').value ?? this.asString(user.email),
+      phone: pick('phone', 'businessPhone', 'companyPhone').value ?? this.asString(user.phone),
+      website:
+        pick('website', 'companyWebsite', 'websiteUrl').value ??
+        this.asString(user.companyWebsite),
+      address: pick('address', 'street', 'streetAddress').value ?? this.asString(user.address),
+      postcode:
+        pick('postcode', 'postalCode', 'zip').value ?? this.asString(user.postcode),
+      city: cityInfo.city ?? pick('cityName', 'town').value,
+      state: pick('state', 'region', 'county').value ?? cityInfo.region,
+      country:
+        pick('country').value ?? cityInfo.country ?? this.asString(user.country),
+      openingHours: opening.value,
+      hasOpeningHours: opening.present,
+      updatedAt: pick('updatedAt', 'updated_at').value,
+    }
+  }
+
+  private profileFingerprint(profile: CentralBusinessProfile): string {
+    return JSON.stringify([
+      profile.name,
+      profile.description,
+      profile.email,
+      profile.phone,
+      profile.website,
+      profile.address,
+      profile.postcode,
+      profile.city,
+      profile.state,
+      profile.country,
+      profile.openingHours,
+      profile.hasOpeningHours,
+    ])
+  }
+
+  private parseDate(value: string | null): Date | null {
+    if (!value) return null
+    const date = new Date(value)
+    return Number.isNaN(date.getTime()) ? null : date
+  }
+
+  private latestLocalTimestamp(business: Business): Date | null {
+    const timestamps: number[] = []
+    if (business.updatedAt) timestamps.push(new Date(business.updatedAt).getTime())
+    for (const location of business.locations ?? []) {
+      if (location.updatedAt) timestamps.push(new Date(location.updatedAt).getTime())
+    }
+    for (const hour of business.hours ?? []) {
+      if (hour.updatedAt) timestamps.push(new Date(hour.updatedAt).getTime())
+    }
+    const valid = timestamps.filter((value) => Number.isFinite(value))
+    return valid.length > 0 ? new Date(Math.max(...valid)) : null
   }
 
   // --- Businesses ---
@@ -221,10 +574,14 @@ export class BusinessesService {
   }
 
   async findOwnedOrAdmin(id: string, user: { id: string; roles?: string[] }) {
-    const business = await this.findOne(id)
+    let business = await this.findOne(id)
     const isAdmin = Array.isArray(user.roles) && user.roles.some((r) => String(r).toUpperCase() === 'ADMIN')
     if (!isAdmin && business.ownerId !== user.id) {
       throw new ForbiddenException('You do not have access to this business')
+    }
+    if (business.ownerId === user.id) {
+      await this.ensureBusinessForOwner(user.id).catch(() => undefined)
+      business = await this.findOne(id)
     }
     return business
   }
@@ -373,6 +730,7 @@ export class BusinessesService {
     const businesses = await this.businessesRepo.find({
       where: { ownerId },
       order: { createdAt: 'DESC' },
+      relations: { category: true, locations: true, hours: true, brands: true },
     })
 
     return ApiResponse.success(businesses.map(BusinessResponseDto.fromEntity), 'Businesses retrieved', 200)
@@ -419,6 +777,7 @@ export class BusinessesService {
         city: dto.city ?? null,
         state: dto.state ?? null,
         country: dto.country ?? null,
+        postcode: dto.postcode ?? null,
         latitude: dto.latitude ?? null,
         longitude: dto.longitude ?? null,
       }),
@@ -447,6 +806,7 @@ export class BusinessesService {
     if (dto.city !== undefined) patch.city = dto.city
     if (dto.state !== undefined) patch.state = dto.state
     if (dto.country !== undefined) patch.country = dto.country
+    if (dto.postcode !== undefined) patch.postcode = dto.postcode
     if (dto.latitude !== undefined) patch.latitude = dto.latitude
     if (dto.longitude !== undefined) patch.longitude = dto.longitude
 

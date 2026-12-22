@@ -2,6 +2,7 @@ import { Injectable, BadRequestException, UnauthorizedException, ServiceUnavaila
 import { ConfigService } from '@nestjs/config'
 import { createHmac } from 'crypto'
 import type { McomEntitlement } from './access-decision'
+import { clearServiceTokenCache, getServiceToken } from './peer-client'
 
 export type { McomEntitlement } from './access-decision'
 
@@ -222,6 +223,60 @@ export class McomService {
     })
 
     return this.unwrapEntitlement(res)
+  }
+
+  /**
+   * Pull the canonical profile directly from Central's B2B profile endpoint
+   * using a short-lived RS256 service token (scope `central:read`). This works
+   * even when the user's OAuth session/refresh token has expired, so profile
+   * edits made on Central Hub can always be reconciled.
+   */
+  async fetchEcosystemProfile(
+    userId: string,
+  ): Promise<{ user: McomUserInfo; entitlement: McomEntitlement | null }> {
+    const url = `${this.baseUrl}/api/v1/ecosystem/profiles/${encodeURIComponent(userId)}`
+    const call = async () => {
+      const token = await getServiceToken('mcom-central', 'central:read')
+      return fetch(url, {
+        method: 'GET',
+        headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(8_000),
+      })
+    }
+
+    let res: Response
+    try {
+      res = await call()
+      if (res.status === 401) {
+        clearServiceTokenCache()
+        res = await call()
+      }
+    } catch (err) {
+      throw new ServiceUnavailableException(
+        `MCOM Central profile lookup failed: ${err instanceof Error ? err.message : String(err)}`,
+      )
+    }
+
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '')
+      throw new ServiceUnavailableException(
+        `MCOM Central profile lookup failed (${res.status})${detail ? `: ${detail.slice(0, 200)}` : ''}`,
+      )
+    }
+
+    const body = (await res.json().catch(() => null)) as Record<string, unknown> | null
+    const data = (body?.data && typeof body.data === 'object'
+      ? (body.data as Record<string, unknown>)
+      : body) as Record<string, unknown> | null
+    const rawUser = (data?.user ?? body?.user ?? data) as unknown
+    if (!rawUser || typeof rawUser !== 'object' || typeof (rawUser as { email?: unknown }).email !== 'string') {
+      throw new ServiceUnavailableException('MCOM Central profile response did not include a user')
+    }
+
+    return {
+      user: rawUser as McomUserInfo,
+      entitlement: body ? this.unwrapEntitlement(body) : null,
+    }
   }
 
   /** Server-to-server entitlement lookup using the app's inbound API key. */

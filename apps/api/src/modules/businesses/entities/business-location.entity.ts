@@ -25,6 +25,9 @@ export class BusinessLocation {
   @Column({ type: 'text', nullable: true })
   country!: string | null
 
+  @Column({ type: 'varchar', length: 32, nullable: true })
+  postcode!: string | null
+
   @Column({ name: 'latitude', type: 'double precision', nullable: true })
   latitude!: number | null
 

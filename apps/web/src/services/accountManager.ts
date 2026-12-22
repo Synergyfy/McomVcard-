@@ -16,6 +16,16 @@ export function getAccountManagerUrl(): string {
   return `${base}/dashboard/account-manager`
 }
 
+export function getCentralBusinessProfileUrl(): string {
+  const base = getAccountManagerBaseUrl()
+  return `${base}/dashboard/business-profile`
+}
+
+export function getCentralAccountSettingsUrl(): string {
+  const base = getAccountManagerBaseUrl()
+  return `${base}/dashboard/settings`
+}
+
 export function getPreviewAllowedOrigins(): string[] {
   const env = import.meta.env as Record<string, string | undefined>
   const configured = String(env.VITE_DASHBOARD_ACCESS_PREVIEW_ORIGINS ?? '')

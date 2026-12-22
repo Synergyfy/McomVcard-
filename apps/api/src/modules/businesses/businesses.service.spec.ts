@@ -18,6 +18,8 @@ import { CreateBusinessHourDto } from './dto/create-business-hour.dto'
 import { CreateBrandDto } from './dto/create-brand.dto'
 import { CacheService } from '../../lib/cache/cache.service'
 import { CapabilitiesService } from '../capabilities/capabilities.service'
+import { AuthService } from '../auth/auth.service'
+import { McomService } from '../mcom/mcom.service'
 
 type MockRepo = Partial<Record<keyof Repository<any>, jest.Mock>>
 
@@ -111,6 +113,13 @@ describe('BusinessesService', () => {
   let cardsRepo: MockRepo
   let usersRepo: MockRepo
   let capabilitiesService: { resolveForUser: jest.Mock }
+  let authService: { applyCentralProfile: jest.Mock; syncMcomSession: jest.Mock }
+  let mcomService: {
+    fetchEcosystemProfile: jest.Mock
+    refreshTokens: jest.Mock
+    getUserInfo: jest.Mock
+    getEntitlement: jest.Mock
+  }
 
   beforeEach(async () => {
     businessesRepo = createMockRepo()
@@ -134,6 +143,16 @@ describe('BusinessesService', () => {
           maxFriendsFamily: { key: 'maxFriendsFamily', mode: 'unlimited', enabled: true, limit: null },
         },
       }),
+    }
+    authService = {
+      applyCentralProfile: jest.fn(),
+      syncMcomSession: jest.fn(),
+    }
+    mcomService = {
+      fetchEcosystemProfile: jest.fn(),
+      refreshTokens: jest.fn(),
+      getUserInfo: jest.fn(),
+      getEntitlement: jest.fn(),
     }
 
     const module: TestingModule = await Test.createTestingModule({
@@ -159,6 +178,8 @@ describe('BusinessesService', () => {
           },
         },
         { provide: CapabilitiesService, useValue: capabilitiesService },
+        { provide: AuthService, useValue: authService },
+        { provide: McomService, useValue: mcomService },
       ],
     }).compile()
 
@@ -360,6 +381,130 @@ describe('BusinessesService', () => {
       )
       expect(businessesRepo.save).not.toHaveBeenCalled()
     })
+
+    it('syncs location, postcode and opening hours when the Central profile is newer', async () => {
+      const existing = makeBusiness({
+        ownerId: 'u5',
+        updatedAt: new Date('2026-12-01T00:00:00.000Z'),
+        locations: [],
+        hours: [],
+      })
+      businessesRepo.findOne!.mockResolvedValue(existing)
+      usersRepo.findOne!.mockResolvedValue({
+        id: 'u5',
+        email: 'owner5@example.com',
+        companyName: 'Test',
+        mcomProfile: {
+          businessName: 'Test',
+          description: 'Central description',
+          address: '21, Palestine street, UK, US',
+          postcode: 'SW1A 1AA',
+          country: 'United Kingdom',
+          city: { name: 'London', region: 'London', country: 'England' },
+          openingHours:
+            'Monday: 09:00 - 17:00, Tuesday: 09:00 - 17:00, Wednesday: 09:00 - 17:00, Thursday: 09:00 - 17:00, Friday: 09:00 - 17:00',
+          updatedAt: '2026-12-22T00:03:42.111Z',
+        },
+      } as any)
+      locationsRepo.create!.mockImplementation((value: any) => value)
+      locationsRepo.save!.mockImplementation(async (value: any) => value)
+      hoursRepo.create!.mockImplementation((value: any) => value)
+      hoursRepo.save!.mockImplementation(async (value: any) => value)
+
+      await service.ensureBusinessForOwner('u5')
+
+      expect(businessesRepo.update).toHaveBeenCalledWith(
+        { id: 'biz-1' },
+        expect.objectContaining({
+          name: 'Test',
+          description: 'Central description',
+        }),
+      )
+      expect(locationsRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          businessId: 'biz-1',
+          address: '21, Palestine street, UK, US',
+          city: 'London',
+          state: 'London',
+          country: 'United Kingdom',
+          postcode: 'SW1A 1AA',
+        }),
+      )
+      expect(hoursRepo.save).toHaveBeenCalledTimes(5)
+      expect(hoursRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          businessId: 'biz-1',
+          dayOfWeek: 1,
+          opensAt: '09:00',
+          closesAt: '17:00',
+          isClosed: false,
+        }),
+      )
+    })
+
+    it('pulls a fresh Central profile through the service mesh when stale', async () => {
+      const staleUser = {
+        id: 'u6',
+        email: 'owner6@example.com',
+        mcomUserId: 'central-6',
+        mcomLastSyncAt: new Date('2026-01-01T00:00:00.000Z'),
+        mcomProfile: { businessName: 'Old Name', address: 'Old address' },
+        companyName: 'Old Name',
+      } as any
+      const freshUser = {
+        ...staleUser,
+        companyName: 'Fresh Name',
+        mcomLastSyncAt: new Date(),
+        mcomProfile: {
+          businessName: 'Fresh Name',
+          address: 'New address',
+          postcode: 'SW1A 1AA',
+          country: 'United Kingdom',
+          openingHours: 'Mon-Fri 09:00 - 17:00',
+          updatedAt: '2026-12-22T00:03:42.111Z',
+        },
+      }
+      usersRepo.findOne!.mockResolvedValueOnce(staleUser).mockResolvedValueOnce(freshUser)
+      businessesRepo.findOne!.mockResolvedValue(null)
+      businessesRepo.findOneBy!.mockResolvedValue(null)
+      businessesRepo.create!.mockImplementation((value: any) => value)
+      businessesRepo.save!.mockImplementation(async (value: any) => ({ id: 'biz-6', ...value }))
+      locationsRepo.create!.mockImplementation((value: any) => value)
+      locationsRepo.save!.mockImplementation(async (value: any) => value)
+      hoursRepo.create!.mockImplementation((value: any) => value)
+      hoursRepo.save!.mockImplementation(async (value: any) => value)
+      mcomService.fetchEcosystemProfile.mockResolvedValue({
+        user: {
+          email: 'owner6@example.com',
+          profileType: 'BUSINESS',
+          businessProfile: freshUser.mcomProfile,
+        },
+        entitlement: null,
+      })
+
+      await service.ensureBusinessForOwner('u6')
+
+      expect(mcomService.fetchEcosystemProfile).toHaveBeenCalledWith('central-6')
+      expect(authService.applyCentralProfile).toHaveBeenCalledWith(
+        'u6',
+        expect.objectContaining({ email: 'owner6@example.com' }),
+        undefined,
+      )
+      expect(businessesRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ownerId: 'u6',
+          name: 'Fresh Name',
+        }),
+      )
+      expect(locationsRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          businessId: 'biz-6',
+          address: 'New address',
+          postcode: 'SW1A 1AA',
+        }),
+      )
+      expect(hoursRepo.save).toHaveBeenCalledTimes(5)
+    })
   })
 
   describe('listForOwner', () => {
@@ -372,6 +517,7 @@ describe('BusinessesService', () => {
       expect(businessesRepo.find).toHaveBeenCalledWith({
         where: { ownerId: 'u1' },
         order: { createdAt: 'DESC' },
+        relations: { category: true, locations: true, hours: true, brands: true },
       })
     })
 

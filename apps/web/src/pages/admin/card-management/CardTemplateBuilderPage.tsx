@@ -9,7 +9,11 @@ import {
   type FriendsFamilyConfig,
 } from '../../../services/cardTemplateStore'
 import { CardPreview, DesignCardPreview } from '../../../components/admin/CardPreview'
-import PlaceholderField from '../../../components/admin/PlaceholderField'
+import PlaceholderField, {
+  PlaceholderSuggestionChips,
+  PlaceholderVisibilityProvider,
+  PlaceholderVisibilityToggle,
+} from '../../../components/admin/PlaceholderField'
 import QrCodeSvg from '../../../components/admin/QrCodeSvg'
 import {
   CARD_TOKENS, CORE_TOKENS, MEDIA_TOKENS, MEMBER_TOKENS,
@@ -643,22 +647,7 @@ function ImageUploadField({ label, value, onChange, placeholder, tokens }: {
         </button>
       </div>
       {tokens && tokens.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1 mt-1.5">
-          <span className="text-[10px] text-gray-400">Personalise:</span>
-          {tokens.map(token => (
-            <button
-              key={token}
-              type="button"
-              onClick={() => onChange(token)}
-              title={`Use ${token} — filled from the cardholder's details when claimed`}
-              className={`px-1.5 py-0.5 rounded-md border text-[10px] font-mono transition-colors ${value.trim() === token
-                ? 'border-orange-300 bg-orange-50 text-orange-600 dark:border-orange-500/40 dark:bg-orange-500/10 dark:text-orange-300'
-                : 'border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700/50 text-gray-600 dark:text-gray-300 hover:border-orange-300 hover:text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-500/10'}`}
-            >
-              {token}
-            </button>
-          ))}
-        </div>
+        <PlaceholderSuggestionChips tokens={tokens} onInsert={onChange} />
       )}
     </div>
   )
@@ -1314,6 +1303,7 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
   }
 
   return (
+    <PlaceholderVisibilityProvider>
     <div className="space-y-6">
       <Helmet><title>Card Template Builder - Card Management - MCOM VCard</title></Helmet>
 
@@ -1366,6 +1356,7 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
             </select>
           </div>
           <div className="flex items-end gap-2">
+            <PlaceholderVisibilityToggle />
             <button onClick={saveDraft} className="px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">Save Draft</button>
             <button onClick={handleValidate} className="px-3 py-2 rounded-lg border border-orange-200 dark:border-orange-500/40 text-orange-500 text-xs font-medium hover:bg-orange-50 dark:hover:bg-orange-500/10">Validate</button>
             <button onClick={() => setActiveStep('preview')} className="px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">Preview</button>
@@ -1877,5 +1868,6 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
 
       <StepHelpModal stepId={stepHelp} onClose={() => setStepHelp(null)} />
     </div>
+    </PlaceholderVisibilityProvider>
   )
 }

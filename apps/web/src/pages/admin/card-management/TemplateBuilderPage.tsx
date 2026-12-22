@@ -12,6 +12,11 @@ import { adminService } from '../../../services/admin'
 import type { MembershipTierConfig } from '../../../types'
 import { DEFAULT_QR_CUSTOMIZATION, setQrCustomization, consumeQrCustomization, saveBuilderDraft, loadBuilderDraft, clearBuilderDraft } from '../../../services/qrCustomizerStore'
 import { vcardTemplateApi } from '../../../services/vcardTemplateApi'
+import {
+  PlaceholderSuggestionChips,
+  PlaceholderVisibilityProvider,
+  PlaceholderVisibilityToggle,
+} from '../../../components/admin/PlaceholderField'
 
 const TEMPLATE_TYPES = [
   { id: 'business' as const, label: 'Business VCard' },
@@ -1673,20 +1678,7 @@ function PlaceholderField({ label, value, onChange, tokens, placeholder, hint, m
         }}
         className={`${multiline ? 'min-h-[68px]' : 'min-h-[34px]'} cursor-text ${cls}`}
       />
-      <div className="flex flex-wrap gap-1 mt-1.5">
-        {tokens.map(token => (
-          <button
-            key={token}
-            type="button"
-            onMouseDown={e => e.preventDefault()}
-            onClick={() => insert(token)}
-            title={`Insert ${token} at the cursor`}
-            className="px-1.5 py-0.5 rounded-md border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700/50 text-xs font-mono text-gray-600 dark:text-gray-300 hover:border-orange-300 hover:text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-500/10"
-          >
-            {token}
-          </button>
-        ))}
-      </div>
+      <PlaceholderSuggestionChips tokens={tokens} onInsert={insert} />
       {hint && <p className="text-xs text-gray-400 mt-1">{hint}</p>}
     </div>
   )
@@ -2768,6 +2760,7 @@ export default function TemplateBuilderPage() {
   const failedTests = quickTests.filter(t => !t.pass).length
 
   return (
+    <PlaceholderVisibilityProvider>
     <div className="space-y-4">
       <Helmet><title>VCard Template Builder - VCard Management - MCOM VCard</title></Helmet>
 
@@ -2803,6 +2796,7 @@ export default function TemplateBuilderPage() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          <PlaceholderVisibilityToggle />
           <button onClick={saveDraft} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 flex items-center gap-1 hover:bg-gray-50">
             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" /></svg>
             Save Draft
@@ -3736,6 +3730,7 @@ export default function TemplateBuilderPage() {
         </div>
       )}
     </div>
+    </PlaceholderVisibilityProvider>
   )
 }
 

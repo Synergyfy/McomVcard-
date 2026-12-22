@@ -9,6 +9,8 @@ import { McomWebhookDto } from '../dto/mcom-webhook.dto'
 import { McomPackagesService } from '../packages/mcom-packages.service'
 import { McomService } from '../mcom.service'
 import { decideAccess } from '../access-decision'
+import { AuthService } from '../../auth/auth.service'
+import { BusinessesService } from '../../businesses/businesses.service'
 import { SubscribedPlan } from '../../subscriptions/entities/subscribed-plan.entity'
 import { AccessPassPurchase } from '../../access-passes/entities/access-pass-purchase.entity'
 
@@ -38,6 +40,8 @@ export class McomWebhookService {
     private readonly usersService: UsersService,
     private readonly packagesService: McomPackagesService,
     private readonly mcomService: McomService,
+    private readonly authService: AuthService,
+    private readonly businessesService: BusinessesService,
   ) {
     this.platformSlug = (this.config.get<string>('MCOM_PLATFORM_SLUG') || 'vcards')
       .toLowerCase()
@@ -133,7 +137,46 @@ export class McomWebhookService {
     return planActive || passActive
   }
 
+  /**
+   * Profile synchronization signal from Central: the payload only carries the
+   * Central user id. Pull the canonical profile over the service mesh, apply
+   * it to the local account and mirror it onto the business, location and
+   * opening hours.
+   */
+  private async applyProfileEvent(dto: McomWebhookDto): Promise<void> {
+    const centralUserId = dto.data.userId ?? dto.data.mcomUserId
+    if (!centralUserId) return
+
+    const user = await this.usersService.findByMcomUserId(centralUserId)
+    if (!user) {
+      // The user has not signed in to VCard yet. SSO will provision them from
+      // the same canonical profile when they do.
+      this.logger.log(`Profile webhook for unknown local user ${centralUserId} — skipped`)
+      return
+    }
+
+    if (dto.event === 'profile.deleted') {
+      await this.usersService.update(user.id, { status: 'inactive' })
+      await this.businessesService.suspendForCentralDeletion(user.id).catch(() => undefined)
+      this.logger.log(`Central profile ${centralUserId} deleted — deactivated local user ${user.id}`)
+      return
+    }
+
+    const fetched = await this.mcomService.fetchEcosystemProfile(centralUserId)
+    await this.authService.applyCentralProfile(user.id, fetched.user, fetched.entitlement ?? undefined)
+    await this.businessesService.ensureBusinessForOwner(user.id, {
+      forceRefresh: false,
+      forceOverwrite: true,
+    })
+    this.logger.log(`Synced Central profile ${centralUserId} onto local user ${user.id}`)
+  }
+
   private async applyEvent(dto: McomWebhookDto, manager: EntityManager): Promise<void> {
+    if (dto.event.startsWith('profile.')) {
+      await this.applyProfileEvent(dto)
+      return
+    }
+
     // Attribute the event to the Central Hub Solution user first (the payer on
     // the ledger). `externalCustomerId` is our own reference and is only a
     // fallback for deliveries that omit the CHS id.
