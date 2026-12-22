@@ -56,7 +56,7 @@ export default function CapabilityGate({
             View plans
           </Link>
           <Link
-            to="/b/membership"
+            to="/b/plans"
             className="min-h-[44px] rounded-xl border border-orange-200 px-5 py-3 text-sm font-bold text-orange-700 dark:border-orange-500/40 dark:text-orange-300"
           >
             My plan

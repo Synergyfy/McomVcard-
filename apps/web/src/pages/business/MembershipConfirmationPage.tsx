@@ -73,7 +73,7 @@ export default function MembershipConfirmationPage() {
         {features.length === 0 ? <p className="mt-3 text-xs text-gray-400">Feature details will appear once your plan catalogue is configured.</p> : <ul className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">{features.map((f, i) => <li key={i} className="flex items-start gap-2 text-xs text-gray-600 dark:text-gray-300"><svg className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>{f.text}</li>)}</ul>}
       </div>
       <button onClick={() => navigate('/b/dashboard')} className="w-full py-3.5 min-h-[48px] rounded-xl bg-gradient-to-br from-orange-500 to-orange-600 text-white text-sm font-bold shadow-md hover:opacity-95 transition-opacity">Continue to Dashboard</button>
-      <button onClick={() => navigate('/b/membership/plans')} className="w-full py-3 min-h-[44px] rounded-xl bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 text-sm font-bold">View Plans &amp; Pricing</button>
+      <button onClick={() => navigate('/b/plans')} className="w-full py-3 min-h-[44px] rounded-xl bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 text-sm font-bold">View Plans &amp; Pricing</button>
     </div>
   )
 }

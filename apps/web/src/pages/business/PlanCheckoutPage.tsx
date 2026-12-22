@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import { loadStripe, type Stripe } from '@stripe/stripe-js'
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js'
@@ -250,6 +250,7 @@ type PaypalState = 'idle' | 'opening' | 'waiting' | 'error'
 
 export default function PlanCheckoutPage() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const { refreshMcomStatus, loginWithMcom } = useAuth()
 
   const [plans, setPlans] = useState<PurchasablePlan[]>([])
@@ -511,6 +512,32 @@ export default function PlanCheckoutPage() {
         }
 
         if (pending) clearPendingPurchase()
+
+        const queryAccessPassId = searchParams.get('accessPass')
+        if (queryAccessPassId) {
+          const queryPass = passList.find((pass) => pass.id === queryAccessPassId)
+          if (queryPass) {
+            setSelectedAccessPassId(queryPass.id)
+            setSelectedId('')
+            return
+          }
+        }
+
+        const queryPlanId = searchParams.get('plan')
+        const queryVariantKey = searchParams.get('variant')
+        if (queryPlanId) {
+          const queryPlan = list.find((plan) => plan.id === queryPlanId)
+          const queryVariant =
+            queryPlan?.variants.find((variant) => variant.key === queryVariantKey) ??
+            queryPlan?.variants.find((variant) => variant.price > 0) ??
+            queryPlan?.variants[0]
+          if (queryPlan && queryVariant) {
+            setSelectedId(queryPlan.id)
+            setSelectedAccessPassId('')
+            setSelectedVariant(queryVariant.key)
+            return
+          }
+        }
 
         const firstPlan = list[0]
         if (firstPlan) {
