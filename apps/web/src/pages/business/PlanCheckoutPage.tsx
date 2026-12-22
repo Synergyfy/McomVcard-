@@ -88,11 +88,13 @@ function monthlyEquivalent(price: number, days: number): string {
 function StripePaymentForm({
   amount,
   currency,
+  returnUrl,
   onPaid,
   onError,
 }: {
   amount: number
   currency?: string
+  returnUrl: string
   onPaid: (paymentIntentId: string) => Promise<void>
   onError: (message: string) => void
 }) {
@@ -111,7 +113,7 @@ function StripePaymentForm({
     const { error, paymentIntent } = await stripe.confirmPayment({
       elements,
       confirmParams: {
-        return_url: `${window.location.origin}/plans/success?method=stripe`,
+        return_url: returnUrl,
       },
       redirect: 'if_required',
     })
@@ -248,10 +250,12 @@ function TrustChip({ icon, children }: { icon: ReactNode; children: ReactNode })
 
 type PaypalState = 'idle' | 'opening' | 'waiting' | 'error'
 
-export default function PlanCheckoutPage() {
+export default function PlanCheckoutPage({ embedded = false }: { embedded?: boolean }) {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const { refreshMcomStatus, loginWithMcom } = useAuth()
+  const plansPath = embedded ? '/b/plans' : '/plans'
+  const stripeReturnUrl = `${window.location.origin}${plansPath}/success?method=stripe`
 
   const [plans, setPlans] = useState<PurchasablePlan[]>([])
   const [accessPasses, setAccessPasses] = useState<PurchasableAccessPass[]>([])
@@ -978,6 +982,7 @@ export default function PlanCheckoutPage() {
               <StripePaymentForm
                 amount={price}
                 currency={currency}
+                returnUrl={stripeReturnUrl}
                 onPaid={handleStripePaid}
                 onError={(message) => setError(message)}
               />
@@ -1127,41 +1132,65 @@ export default function PlanCheckoutPage() {
   const walletAfter = walletActive && !isFree ? wallet.availableBalance - price : null
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <Helmet><title>Checkout - MCOM VCard</title></Helmet>
+    <div className={embedded ? 'space-y-6 animate-fadeIn' : 'min-h-screen bg-slate-50'}>
+      <Helmet><title>{embedded ? 'Plans & Pricing - My Business - MCOMVCard' : 'Checkout - MCOM VCard'}</title></Helmet>
 
-      <div className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 lg:px-8 lg:pt-10">
+      <div className={embedded ? '' : 'mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 lg:px-8 lg:pt-10'}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link to="/" className="inline-flex items-center gap-2 text-sm font-semibold text-gray-500 hover:text-gray-800">
-            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-            </svg>
-            Back
-          </Link>
+          {!embedded ? (
+            <Link to="/" className="inline-flex items-center gap-2 text-sm font-semibold text-gray-500 hover:text-gray-800">
+              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+              Back
+            </Link>
+          ) : (
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-orange-600">Business plans</p>
+              <h1 className="mt-1 text-2xl font-bold text-gray-900 dark:text-white">Plans &amp; Pricing</h1>
+              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                Choose a plan and pay securely without leaving your dashboard.
+              </p>
+            </div>
+          )}
           <div className="flex items-center gap-2 text-xs font-semibold text-gray-500">
             <ShieldIcon className="h-4 w-4 text-emerald-500" />
             Secure checkout by MCOM Pay
           </div>
         </div>
 
-        <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-600">MCOM VCard access</p>
-            <h1 className="mt-2 text-3xl font-black tracking-tight text-gray-900 sm:text-4xl">
-              Choose your plan or access pass and pay your way
-            </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-gray-500">
-              Plans come in Standard, Pro and Pro+ (90, 180 or 365 days). Access passes give you one configured bundle
-              for a fixed number of days. Pay from your MCOM Wallet, by card through Stripe, or with PayPal — all
-              processed securely by MCOM Central Hub.
+        {embedded ? (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <p className="max-w-2xl text-xs leading-relaxed text-gray-500">
+              Plans come in Standard, Pro and Pro+ (90, 180 or 365 days). Pay from your MCOM Wallet, by card through
+              Stripe, or with PayPal — all processed securely by MCOM Central Hub.
             </p>
+            <div className="flex flex-wrap gap-2">
+              <TrustChip icon={<LockIcon className="h-3.5 w-3.5 text-emerald-500" />}>PCI-DSS</TrustChip>
+              <TrustChip icon={<ShieldIcon className="h-3.5 w-3.5 text-blue-500" />}>3-D Secure</TrustChip>
+              <TrustChip icon={<CheckIcon className="h-3.5 w-3.5 text-emerald-500" />}>Instant activation</TrustChip>
+            </div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <TrustChip icon={<LockIcon className="h-3.5 w-3.5 text-emerald-500" />}>PCI-DSS</TrustChip>
-            <TrustChip icon={<ShieldIcon className="h-3.5 w-3.5 text-blue-500" />}>3-D Secure</TrustChip>
-            <TrustChip icon={<CheckIcon className="h-3.5 w-3.5 text-emerald-500" />}>Instant activation</TrustChip>
+        ) : (
+          <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-600">MCOM VCard access</p>
+              <h1 className="mt-2 text-3xl font-black tracking-tight text-gray-900 sm:text-4xl">
+                Choose your plan or access pass and pay your way
+              </h1>
+              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-gray-500">
+                Plans come in Standard, Pro and Pro+ (90, 180 or 365 days). Access passes give you one configured bundle
+                for a fixed number of days. Pay from your MCOM Wallet, by card through Stripe, or with PayPal — all
+                processed securely by MCOM Central Hub.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <TrustChip icon={<LockIcon className="h-3.5 w-3.5 text-emerald-500" />}>PCI-DSS</TrustChip>
+              <TrustChip icon={<ShieldIcon className="h-3.5 w-3.5 text-blue-500" />}>3-D Secure</TrustChip>
+              <TrustChip icon={<CheckIcon className="h-3.5 w-3.5 text-emerald-500" />}>Instant activation</TrustChip>
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl border border-gray-200 bg-white px-4 py-3 shadow-sm sm:px-5">
           <StepBadge number={1} label="Choose access" done={Boolean(currentTarget)} />
@@ -1182,7 +1211,7 @@ export default function PlanCheckoutPage() {
             </p>
             <button
               type="button"
-              onClick={() => loginWithMcom({ redirect: '/plans' })}
+              onClick={() => loginWithMcom({ redirect: plansPath })}
               disabled={busy}
               className="mt-4 min-h-[44px] rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-bold text-white hover:bg-amber-600 disabled:opacity-50"
             >

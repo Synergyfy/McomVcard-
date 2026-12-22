@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useSearchParams, useNavigate, Link } from 'react-router-dom'
+import { useSearchParams, useNavigate, useLocation, Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import { useAuth } from '../../contexts/AuthContext'
 import { packagesService, type PlanVariantKey } from '../../services/packages'
@@ -72,6 +72,8 @@ type State = 'processing' | 'success' | 'error'
 export default function PaymentSuccessPage() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
+  const location = useLocation()
+  const plansPath = location.pathname.startsWith('/b/plans') ? '/b/plans' : '/plans'
   const { refreshMcomStatus } = useAuth()
   const [state, setState] = useState<State>('processing')
   const [error, setError] = useState('')
@@ -200,7 +202,7 @@ export default function PaymentSuccessPage() {
       <p className="mt-2 text-sm text-gray-500">{error}</p>
       <div className="mt-6 space-y-2">
         <Link
-          to="/plans"
+          to={plansPath}
           className="block min-h-[48px] w-full rounded-xl bg-gradient-to-r from-blue-600 to-indigo-700 px-4 py-3 text-sm font-bold text-white transition-all hover:opacity-95"
         >
           Back to plans
