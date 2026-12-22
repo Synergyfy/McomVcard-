@@ -566,9 +566,27 @@ function mergeStoredFace(face: Face, stored: CardSectionState[], isDup: boolean)
 
 function Toggle({ on, onClick }: { on: boolean; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className={`w-9 h-5 rounded-full transition-colors relative shrink-0 ${on ? 'bg-orange-500' : 'bg-gray-300 dark:bg-gray-600'}`}>
-      <span className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-all ${on ? 'left-[18px]' : 'left-0.5'}`} />
+    <button type="button" onClick={onClick} className={`w-7 h-4 rounded-full transition-colors relative shrink-0 ${on ? 'bg-orange-500' : 'bg-gray-300 dark:bg-gray-600'}`}>
+      <span className={`absolute top-0.5 w-3 h-3 bg-white rounded-full shadow transition-all ${on ? 'left-[14px]' : 'left-0.5'}`} />
     </button>
+  )
+}
+
+function DescTip({ text }: { text?: string }) {
+  const [open, setOpen] = useState(false)
+  if (!text) return null
+  return (
+    <span className="relative inline-flex items-center group/tip shrink-0" onMouseLeave={() => setOpen(false)}>
+      <span role="button" tabIndex={0} aria-label="More info"
+        onClick={e => { e.stopPropagation(); setOpen(o => !o) }}
+        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); setOpen(o => !o) } }}
+        className="w-4 h-4 rounded-full flex items-center justify-center text-gray-300 hover:text-orange-500 transition-colors cursor-pointer">
+        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+      </span>
+      <span className={`${open ? 'block' : 'hidden'} group-hover/tip:block absolute left-1/2 -translate-x-1/2 top-full mt-1 z-30 w-60 max-w-[70vw] rounded-lg bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 text-[10px] leading-snug px-2.5 py-1.5 shadow-lg pointer-events-none`}>
+        {text}
+      </span>
+    </span>
   )
 }
 
@@ -1049,6 +1067,7 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
 
   /* Assignment step */
   const [assignMemberships, setAssignMemberships] = useState<string[]>(['Gold', 'Platinum'])
+  const [openTierGroup, setOpenTierGroup] = useState<string | null>(null)
   const toggleMembership = (m: string) => {
     setAssignMemberships(prev => prev.includes(m) ? prev.filter(x => x !== m) : [...prev, m])
   }
@@ -1307,18 +1326,18 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
     <div className="space-y-6">
       <Helmet><title>Card Template Builder - Card Management - MCOM VCard</title></Helmet>
 
-      <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+      <div className="flex items-center gap-1.5 text-[10px] text-gray-500 dark:text-gray-400">
         <Link to={`/admin/card-management/${cardType}-card-templates`} className="hover:text-orange-600">Card Templates</Link>
         <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
         <span className="text-gray-900 dark:text-white font-medium">{templateName || 'Untitled Card Template'}</span>
       </div>
 
       {/* Helper strip */}
-      <div className="bg-gradient-to-r from-orange-50 to-amber-50 dark:from-orange-500/10 dark:to-amber-500/10 border border-orange-100 dark:border-orange-500/20 rounded-xl px-4 py-3 flex items-center gap-3">
-        <div className="w-8 h-8 rounded-lg bg-orange-500/10 flex items-center justify-center shrink-0">
-          <svg className="w-4 h-4 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+      <div className="bg-gradient-to-r from-orange-50 to-amber-50 dark:from-orange-500/10 dark:to-amber-500/10 border border-orange-100 dark:border-orange-500/20 rounded-xl px-3 py-2 flex items-start gap-2.5">
+        <div className="w-6 h-6 rounded-lg bg-orange-500/10 flex items-center justify-center shrink-0 mt-0.5">
+          <svg className="w-3.5 h-3.5 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
         </div>
-        <p className="text-xs text-orange-700 dark:text-orange-300">
+        <p className="text-[9px] text-orange-700 dark:text-orange-300 leading-relaxed">
           <span className="font-semibold">Short static card builder.</span> Design the front and back of a print-ready card at <span className="font-semibold">85 × 55 mm</span> with a <span className="font-semibold">3 mm bleed</span>. Turn sections on or off with the toggle, arrange them with the arrows, and edit any content directly. Click any component on the live preview to adjust its <span className="font-semibold">font size</span>.
         </p>
       </div>
@@ -1327,40 +1346,40 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
       <WizardStepper active={activeStep} onSelect={setActiveStep} onHelp={setStepHelp} />
 
       {/* Top bar */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-5">
-        <div className="flex flex-col lg:flex-row lg:items-center gap-4">
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
+        <div className="flex flex-col lg:flex-row lg:items-center gap-3">
           <div className="flex-1 min-w-0">
-            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Template Name</label>
+            <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">Template Name</label>
             <input value={templateName} onChange={e => setTemplateName(e.target.value)} placeholder="e.g. Gold Premium Member Card"
-              className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40 focus:border-orange-400" />
+              className="w-full border border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-1.5 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40 focus:border-orange-400" />
           </div>
           {forceType ? (
             <div>
-              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Card For</label>
-              <div className="px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-200 capitalize">{cardType} card</div>
+              <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">Card For</label>
+              <div className="px-2.5 py-1.5 rounded-lg bg-gray-50 dark:bg-gray-700 text-[11px] font-semibold text-gray-700 dark:text-gray-200 capitalize">{cardType} card</div>
             </div>
           ) : (
             <div>
-              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Card For</label>
+              <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">Card For</label>
               <select value={cardType} onChange={e => setCardType(e.target.value as 'business' | 'consumer')}
-                className="border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40">
+                className="border border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-1.5 text-[11px] bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40">
                 {CARD_TYPES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
               </select>
             </div>
           )}
           <div>
-            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Card Type</label>
+            <label className="block text-[10px] font-medium text-gray-500 dark:text-gray-400 mb-1">Card Type</label>
             <select value={category} onChange={e => setCategory(e.target.value)}
-              className="border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40">
+              className="border border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-1.5 text-[11px] bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40">
               {CARD_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
             </select>
           </div>
-          <div className="flex items-end gap-2">
+          <div className="flex items-end gap-1.5">
             <PlaceholderVisibilityToggle />
-            <button onClick={saveDraft} className="px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">Save Draft</button>
-            <button onClick={handleValidate} className="px-3 py-2 rounded-lg border border-orange-200 dark:border-orange-500/40 text-orange-500 text-xs font-medium hover:bg-orange-50 dark:hover:bg-orange-500/10">Validate</button>
-            <button onClick={() => setActiveStep('preview')} className="px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">Preview</button>
-            <button onClick={handlePublish} className="px-3 py-2 rounded-lg bg-green-500 text-white text-xs font-semibold hover:bg-green-600">Publish</button>
+            <button onClick={saveDraft} className="px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-[11px] font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">Save Draft</button>
+            <button onClick={handleValidate} className="px-2.5 py-1.5 rounded-lg border border-orange-200 dark:border-orange-500/40 text-orange-500 text-[11px] font-medium hover:bg-orange-50 dark:hover:bg-orange-500/10">Validate</button>
+            <button onClick={() => setActiveStep('preview')} className="px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-[11px] font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">Preview</button>
+            <button onClick={handlePublish} className="px-2.5 py-1.5 rounded-lg bg-green-500 text-white text-[11px] font-semibold hover:bg-green-600">Publish</button>
           </div>
         </div>
       </div>
@@ -1378,7 +1397,7 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
               </span>
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-semibold text-gray-900 dark:text-white">Friends &amp; Family</p>
-                <p className="text-xs text-gray-400 leading-snug">
+                <p className="text-[10px] text-gray-400 leading-snug">
                   {ff.enabled
                     ? 'Members can share this card\u2019s benefits with allocated friends & family. Configure how it behaves on the configuration page.'
                     : 'Allow members to share this card\u2019s benefits \u2014 rewards, wallet, gift cards \u2014 with friends & family. Enable to configure.'}
@@ -1390,15 +1409,15 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
             {ff.enabled && (
               <div className="px-3.5 pb-3.5 border-t border-gray-50 dark:border-gray-700/50 pt-3">
                 <div className="flex flex-wrap gap-1.5 mb-3">
-                  <span className="px-2 py-1 rounded-md bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 text-xs font-semibold">Enabled</span>
+                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 text-[10px] font-semibold">Enabled</span>
                   {ff.tiers.length > 0 && (
-                    <span className="px-2 py-1 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-xs font-medium">
+                    <span className="px-1.5 py-0.5 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-[10px] font-medium">
                       Tiers: {summarizeFfTiers(ff.tiers)}
                     </span>
                   )}
-                  {ff.walletEnabled && <span className="px-2 py-1 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-xs font-medium">Wallet: On</span>}
-                  {ff.giftCardsEnabled && <span className="px-2 py-1 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-xs font-medium">Gift cards: On</span>}
-                  {ff.cashbackEnabled && <span className="px-2 py-1 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-xs font-medium">Cashback: On</span>}
+                  {ff.walletEnabled && <span className="px-1.5 py-0.5 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-[10px] font-medium">Wallet: On</span>}
+                  {ff.giftCardsEnabled && <span className="px-1.5 py-0.5 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-[10px] font-medium">Gift cards: On</span>}
+                  {ff.cashbackEnabled && <span className="px-1.5 py-0.5 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-[10px] font-medium">Cashback: On</span>}
                 </div>
                 <button onClick={openFriendsFamilyConfig}
                   className="px-3 py-2 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600 transition-colors flex items-center gap-1.5">
@@ -1414,18 +1433,18 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
               activities={CORE_ACTIVITIES.map(a => ({ id: a.id, enabled: faces.back.find(s => s.schemaId === a.id)?.enabled ?? false }))}
               onToggle={toggleCoreActivity}
             />
-            <p className="text-xs text-gray-400 mt-1.5 px-1">These render on the card back — scan, tap or share to act.</p>
+            <p className="text-[10px] text-gray-400 mt-1.5 px-1">These render on the card back — scan, tap or share to act.</p>
           </div>
 
-          <div className="flex gap-1.5 mb-3">
+          <div className="flex gap-1.5 mb-2">
             {(['front', 'back'] as const).map(f => (
-              <button key={f} onClick={() => setActiveFace(f)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors capitalize ${activeFace === f ? 'bg-orange-500 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'}`}>
+              <button key={f} onClick={() => setActiveFace(f)} className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors capitalize ${activeFace === f ? 'bg-orange-500 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'}`}>
                 {f === 'front' ? 'Front Face' : 'Back Face'}
-                <span className="ml-1.5 text-xs opacity-70">{faces[f].filter(s => s.enabled).length} on</span>
+                <span className="ml-1.5 text-[10px] opacity-70">{faces[f].filter(s => s.enabled).length} on</span>
               </button>
             ))}
           </div>
-          <p className="text-xs text-gray-400 mb-3">
+          <p className="text-[10px] text-gray-400 mb-3">
             {activeFace === 'front' ? 'Design the card front — what the cardholder sees.' : 'Design the card back — stripe, signature, terms and support details.'}
           </p>
 
@@ -1435,12 +1454,12 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
               const open = expanded === section.uid
               return (
                 <div key={section.uid} className={`bg-white dark:bg-gray-800 rounded-xl border transition-colors ${section.enabled ? 'border-gray-100 dark:border-gray-700' : 'border-dashed border-gray-200 dark:border-gray-600 opacity-70'}`}>
-                  <div className="flex items-center gap-2 px-3 py-2.5">
+                  <div className="flex items-center gap-2 px-3 py-2">
                     <button onClick={() => setExpanded(open ? null : section.uid)} className="flex items-center gap-2 flex-1 min-w-0 text-left">
-                      <span className="w-7 h-7 rounded-lg bg-orange-50 dark:bg-orange-500/10 text-orange-500 flex items-center justify-center shrink-0">
+                      <span className="w-6 h-6 rounded-lg bg-orange-50 dark:bg-orange-500/10 text-orange-500 flex items-center justify-center shrink-0">
                         <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={def.icon} /></svg>
                       </span>
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex items-center gap-1">
                         {renaming?.face === activeFace && renaming.uid === section.uid ? (
                           <input autoFocus value={renaming.value} onChange={e => setRenaming({ face: activeFace, uid: section.uid, value: e.target.value })}
                             onBlur={() => { if (renaming?.value.trim()) renameSection(activeFace, section.uid, renaming.value.trim()); setRenaming(null) }}
@@ -1448,25 +1467,13 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
                             className="text-xs font-semibold text-gray-900 dark:text-white bg-white dark:bg-gray-700 border border-orange-300 dark:border-orange-500/40 rounded px-1.5 py-0.5 w-40" />
                         ) : (
                           <>
-                            <p className="text-xs font-semibold text-gray-900 dark:text-white">{section.name}</p>
-                            <p className="text-xs text-gray-400 truncate">{def.desc}</p>
+                            <p className="text-xs font-semibold text-gray-900 dark:text-white truncate">{section.name}</p>
+                            <DescTip text={def.desc} />
                           </>
                         )}
                       </div>
                     </button>
-                    {!section.enabled && <span className="text-xs uppercase font-semibold text-gray-400">Hidden</span>}
-                    <button title="Rename" onClick={() => setRenaming({ face: activeFace, uid: section.uid, value: section.name })} className="p-1 rounded text-gray-400 hover:text-orange-500 hover:bg-gray-100 dark:hover:bg-gray-700">
-                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
-                    </button>
-                    <button title="Move up" onClick={() => moveSection(activeFace, section.uid, -1)} className="p-1 rounded text-gray-400 hover:text-orange-500 hover:bg-gray-100 dark:hover:bg-gray-700">
-                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" /></svg>
-                    </button>
-                    <button title="Move down" onClick={() => moveSection(activeFace, section.uid, 1)} className="p-1 rounded text-gray-400 hover:text-orange-500 hover:bg-gray-100 dark:hover:bg-gray-700">
-                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
-                    </button>
-                    <button title="Duplicate" onClick={() => duplicateSection(activeFace, section.uid)} className="p-1 rounded text-gray-400 hover:text-orange-500 hover:bg-gray-100 dark:hover:bg-gray-700">
-                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
-                    </button>
+                    {!section.enabled && <span className="text-[9px] uppercase font-semibold text-gray-400 px-1 py-0.5 rounded bg-gray-100 dark:bg-gray-700">Hidden</span>}
                     <Toggle on={section.enabled} onClick={() => patchFace(activeFace, list => list.map(s => (s.uid === section.uid ? { ...s, enabled: !s.enabled } : s)))} />
                     <button onClick={() => setExpanded(open ? null : section.uid)} className="p-1 rounded text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
                       <svg className={`w-3 h-3 transition-transform ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
@@ -1474,9 +1481,32 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
                   </div>
 
                   {open && (
-                    <div className="px-3 pb-3 space-y-3 border-t border-gray-50 dark:border-gray-700/50 pt-3">
+                    <div className="px-4 pb-4 pt-3 space-y-4 border-t border-gray-100 dark:border-gray-700">
+                      {/* Section toolbar — rename, reorder, duplicate */}
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <button onClick={() => setRenaming({ face: activeFace, uid: section.uid, value: section.name })}
+                          className="flex items-center gap-1 px-2 py-1 rounded-md border border-gray-200 dark:border-gray-600 text-[10px] font-semibold text-gray-500 dark:text-gray-400 hover:border-orange-300 hover:text-orange-600">
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                          Rename
+                        </button>
+                        <button onClick={() => moveSection(activeFace, section.uid, -1)} title="Move up"
+                          className="flex items-center gap-1 px-2 py-1 rounded-md border border-gray-200 dark:border-gray-600 text-[10px] font-semibold text-gray-500 dark:text-gray-400 hover:border-orange-300 hover:text-orange-600">
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" /></svg>
+                          Up
+                        </button>
+                        <button onClick={() => moveSection(activeFace, section.uid, 1)} title="Move down"
+                          className="flex items-center gap-1 px-2 py-1 rounded-md border border-gray-200 dark:border-gray-600 text-[10px] font-semibold text-gray-500 dark:text-gray-400 hover:border-orange-300 hover:text-orange-600">
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+                          Down
+                        </button>
+                        <button onClick={() => duplicateSection(activeFace, section.uid)} title="Duplicate"
+                          className="flex items-center gap-1 px-2 py-1 rounded-md border border-gray-200 dark:border-gray-600 text-[10px] font-semibold text-gray-500 dark:text-gray-400 hover:border-orange-300 hover:text-orange-600">
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
+                          Duplicate
+                        </button>
+                      </div>
                       {sectionHasTokenFields(def.id) && (
-                        <div className="flex items-start gap-2 rounded-lg border border-orange-100 dark:border-orange-500/20 bg-orange-50/50 dark:bg-orange-500/5 px-2.5 py-2 text-[11px] text-orange-700 dark:text-orange-300">
+                        <div className="flex items-start gap-2 rounded-lg border border-orange-100 dark:border-orange-500/20 bg-orange-50/50 dark:bg-orange-500/5 px-2.5 py-2 text-[10px] text-orange-700 dark:text-orange-300">
                           <svg className="w-3.5 h-3.5 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                           <span>Use personalisation tokens like <code className="font-mono font-semibold">{'{business_name}'}</code>, <code className="font-mono font-semibold">{'{fullname}'}</code> and <code className="font-mono font-semibold">{'{logo}'}</code>. They fill in with each cardholder&apos;s own details when the template is claimed.</span>
                         </div>
@@ -1525,7 +1555,7 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
                         <div className="flex items-center justify-between mb-2">
                           <div>
                             <label className="text-xs font-semibold text-gray-600 dark:text-gray-300">Custom Content</label>
-                            <p className="text-xs text-gray-400">Add any block — they stack here in order (image up + text below, etc.)</p>
+                            <p className="text-[10px] text-gray-400">Add any block — they stack here in order (image up + text below, etc.)</p>
                           </div>
                           <span className="text-xs font-semibold px-1.5 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600">{section.blocks.length}</span>
                         </div>
@@ -1757,20 +1787,29 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
                   const onCount = tier.variants.filter(v => assignMemberships.includes(v)).length
                   const allOn = onCount === tier.variants.length
                   const someOn = onCount > 0 && !allOn
+                  const isOpen = openTierGroup === tier.name
                   return (
-                    <div key={tier.name} className={`rounded-xl border p-3 transition-colors ${allOn ? 'border-orange-400 bg-orange-50/50 dark:bg-orange-500/5' : 'border-gray-200 dark:border-gray-600'}`}>
-                      <button onClick={() => toggleTier(tier.variants)} className="w-full flex items-center justify-between gap-2">
+                    <div key={tier.name} className={`rounded-xl border transition-colors ${allOn ? 'border-orange-400 bg-orange-50/50 dark:bg-orange-500/5' : 'border-gray-200 dark:border-gray-600'}`}>
+                      <button onClick={() => setOpenTierGroup(isOpen ? null : tier.name)} className="w-full flex items-center justify-between gap-2 p-3">
                         <span className="flex items-center gap-2 min-w-0">
                           <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${tier.dot}`} />
                           <span className="text-[12px] font-bold text-gray-800 dark:text-white">{tier.name}</span>
                           <span className="text-xs text-gray-400 shrink-0">{onCount}/{tier.variants.length}</span>
                         </span>
-                        <span className={`w-[18px] h-[18px] rounded border-2 flex items-center justify-center transition-colors ${allOn ? 'bg-orange-500 border-orange-500' : someOn ? 'border-orange-400 bg-orange-100 dark:bg-orange-500/20' : 'border-gray-300 dark:border-gray-600'}`}>
-                          {allOn && <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>}
-                          {someOn && <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />}
+                        <span className="flex items-center gap-2 shrink-0">
+                          <button
+                            onClick={(e) => { e.stopPropagation(); toggleTier(tier.variants) }}
+                            title={allOn ? 'Deselect all variants' : 'Select all variants'}
+                            className={`w-[18px] h-[18px] rounded border-2 flex items-center justify-center transition-colors ${allOn ? 'bg-orange-500 border-orange-500' : someOn ? 'border-orange-400 bg-orange-100 dark:bg-orange-500/20' : 'border-gray-300 dark:border-gray-600'}`}
+                          >
+                            {allOn && <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>}
+                            {someOn && <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />}
+                          </button>
+                          <svg className={`w-3.5 h-3.5 text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
                         </span>
                       </button>
-                      <div className="mt-2.5 flex gap-1.5 flex-wrap">
+                      {isOpen && (
+                      <div className="px-3 pb-3 flex gap-1.5 flex-wrap">
                         {tier.variants.map(v => {
                           const on = assignMemberships.includes(v)
                           return (
@@ -1781,6 +1820,7 @@ export default function CardTemplateBuilderPage({ forceType }: { forceType?: 'bu
                           )
                         })}
                       </div>
+                      )}
                     </div>
                   )
                 })}
