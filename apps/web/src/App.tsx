@@ -219,6 +219,7 @@ function AppContent() {
                 <Route element={<RequireBusiness />}>
                   <Route path="/plans" element={<PlanCheckoutPage />} />
                   <Route path="/plans/success" element={<PaymentSuccessPage />} />
+                  <Route path="/b/plans/success" element={<PaymentSuccessPage />} />
                 </Route>
                 <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                 <Route path="/reset-password" element={<ResetPasswordPage />} />
