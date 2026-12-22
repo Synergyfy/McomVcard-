@@ -84,8 +84,7 @@ const BusinessVCardContentEditorPage = lazy(() => import('./pages/business/vcard
 const BusinessMyCardsPage = lazy(() => import('./pages/business/CardsPage'))
 const BusinessCardDetailPage = lazy(() => import('./pages/business/CardDetailPage'))
 const BusinessCardContentEditorPage = lazy(() => import('./pages/business/card/CardContentEditorPage'))
-const BusinessMembershipPage = lazy(() => import('./pages/business/MembershipPage'))
-const BusinessMembershipPlansPage = lazy(() => import('./pages/business/MembershipPlansPage'))
+const BusinessPlansPage = lazy(() => import('./pages/business/PlansPage'))
 const BusinessMembershipConfirmationPage = lazy(() => import('./pages/business/MembershipConfirmationPage'))
 const PlanCheckoutPage = lazy(() => import('./pages/business/PlanCheckoutPage'))
 const PaymentSuccessPage = lazy(() => import('./pages/business/PaymentSuccessPage'))
@@ -256,10 +255,12 @@ function AppContent() {
                   <Route path="/b/cards" element={<BusinessMyCardsPage />} />
                   <Route path="/b/cards/:id" element={<BusinessCardDetailPage />} />
                   <Route path="/b/cards/:id/edit" element={<CapabilityGate capability="content"><BusinessCardContentEditorPage /></CapabilityGate>} />
-                  <Route path="/b/membership" element={<BusinessMembershipPage />} />
-                  <Route path="/b/membership/plans" element={<BusinessMembershipPlansPage />} />
+                  <Route path="/b/plans" element={<BusinessPlansPage />} />
+                  <Route path="/b/plans/confirmation" element={<BusinessMembershipConfirmationPage />} />
+                  <Route path="/b/membership" element={<Navigate to="/b/plans" replace />} />
+                  <Route path="/b/membership/plans" element={<Navigate to="/b/plans" replace />} />
                   <Route path="/b/membership/payment" element={<Navigate to="/plans" replace />} />
-                  <Route path="/b/membership/confirmation" element={<BusinessMembershipConfirmationPage />} />
+                  <Route path="/b/membership/confirmation" element={<Navigate to="/b/plans/confirmation" replace />} />
                   <Route path="/b/reports" element={<CapabilityGate capability="reports"><BusinessReportsPage /></CapabilityGate>} />
                   <Route path="/b/integrations" element={<CapabilityGate capability="integrations"><BusinessIntegrationsPage /></CapabilityGate>} />
                   <Route path="/b/help" element={<BusinessHelpSupportPage />} />

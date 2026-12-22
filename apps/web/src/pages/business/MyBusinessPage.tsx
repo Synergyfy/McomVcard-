@@ -277,7 +277,7 @@ export default function BusinessHomePage() {
                                         ? 'Plan dates unavailable'
                                         : `${membershipDaysLeft} of ${membershipTotalDays} days left`}
                             </span>
-                            <Link to="/b/membership" className="shrink-0 font-semibold text-orange-700 hover:underline dark:text-orange-400">
+                            <Link to="/b/plans" className="shrink-0 font-semibold text-orange-700 hover:underline dark:text-orange-400">
                                 View membership
                             </Link>
                         </div>

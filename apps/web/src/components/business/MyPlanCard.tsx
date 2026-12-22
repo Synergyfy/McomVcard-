@@ -261,7 +261,7 @@ export default function MyPlanCard() {
             {isMembership || isTrial ? 'Add a plan' : 'Upgrade'}
           </Link>
           <Link
-            to="/b/membership"
+            to="/b/plans"
             className="flex-1 py-3 min-h-[44px] rounded-xl bg-orange-800/40 border border-white/30 text-white text-sm font-bold text-center hover:opacity-95 transition-all"
           >
             Details
