@@ -117,13 +117,18 @@ export function CountdownSectionBody({ values, setValue }: {
   return (
     <div className="space-y-3">
       <div>
-        <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1.5">Upcoming seasons to count down</label>
-        {seasons.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-gray-200 dark:border-gray-600 px-3 py-2 text-xs text-gray-400">
-            No upcoming seasons yet — create a future season under{' '}
-            <span className="font-semibold text-orange-500">Settings → Seasons</span> to enable a countdown.
-          </p>
-        ) : (
+        <label className="flex items-center gap-1 text-xs font-medium text-gray-500 dark:text-gray-400 mb-1.5">
+          Upcoming seasons to count down
+          <span className="relative group/tip inline-flex">
+            <svg className="w-3.5 h-3.5 text-gray-300 group-hover/tip:text-orange-500 cursor-help" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+            <span className="hidden group-hover/tip:block absolute left-1/2 -translate-x-1/2 top-full mt-1 z-30 w-60 rounded-lg bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 text-[10px] leading-snug px-2.5 py-1.5 shadow-lg pointer-events-none">
+              {seasons.length === 0
+                ? 'No upcoming seasons yet — create a future season under Settings → Seasons to enable a countdown.'
+                : 'Running and ended seasons can’t be selected. Upcoming seasons count down to their start date.'}
+            </span>
+          </span>
+        </label>
+        {seasons.length === 0 ? null : (
           <div className="flex flex-wrap gap-1.5">
             {seasons.map(s => {
               const on = selected.includes(s.id)
@@ -132,7 +137,7 @@ export function CountdownSectionBody({ values, setValue }: {
                   key={s.id}
                   type="button"
                   onClick={() => toggle(s.id)}
-                  title={s.description || `${s.name} · ${new Date(s.startDate).toLocaleDateString()} → ${new Date(s.endDate).toLocaleDateString()}`}
+                  title={s.description || `${s.name} · ${new Date(s.startDate).toLocaleDateString('en-GB')} → ${new Date(s.endDate).toLocaleDateString('en-GB')}`}
                   className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${on ? 'text-white border-transparent' : 'bg-gray-50 dark:bg-gray-700/50 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-600 hover:border-orange-300'}`}
                   style={on ? { backgroundColor: s.color } : undefined}
                 >
@@ -143,7 +148,6 @@ export function CountdownSectionBody({ values, setValue }: {
             })}
           </div>
         )}
-        <p className="text-xs text-gray-400 mt-1.5">Running and ended seasons can’t be selected. Upcoming seasons count down to their start date.</p>
       </div>
 
       <div>

@@ -85,7 +85,7 @@ export function PlaceholderSuggestionChips({ tokens, onInsert }: {
           onMouseDown={e => e.preventDefault()}
           onClick={() => onInsert(token)}
           title={`Insert ${token} at the cursor`}
-          className="px-1.5 py-0.5 rounded-md border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700/50 text-xs font-mono text-gray-600 dark:text-gray-300 hover:border-orange-300 hover:text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-500/10"
+          className="px-1.5 py-0.5 rounded-md border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700/50 text-[10px] font-mono text-gray-600 dark:text-gray-300 hover:border-orange-300 hover:text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-500/10"
         >
           {token}
         </button>
