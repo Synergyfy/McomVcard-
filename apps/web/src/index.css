@@ -395,61 +395,72 @@
 }
 
 /* ================================================================ */
-/*  Admin dashboard font-size bump                                  */
-/*  Every admin page renders inside .admin-app. These rules raise   */
-/*  the smallest text sizes (near-illegible on desktop) while       */
-/*  keeping the rest proportionate. Un-layered rules override       */
-/*  Tailwind's layered utilities, so they also beat responsive      */
-/*  variants such as md:text-sm. Miniature phone-mockup text        */
-/*  (text-[6px]/[7px]) gets only a mild bump so card previews keep  */
-/*  their proportions.                                              */
+/*  Admin dashboard font-size adjustments                           */
+/*  Keep admin utility text slightly larger than the default scale, */
+/*  while reducing its previous size bump in line with app typography.*/
 /* ================================================================ */
 .admin-app .text-\[6px\] {
-  font-size: 9px;
+  font-size: 8.1px;
+}
+
+.admin-app {
+  --text-xs: 0.675rem;
+  --text-sm: 0.7875rem;
+  --text-base: 0.9rem;
+  --text-lg: 1.0125rem;
+  --text-xl: 1.125rem;
+  --text-2xl: 1.35rem;
+  --text-3xl: 1.6875rem;
+  --text-4xl: 2.025rem;
+  --text-5xl: 2.7rem;
+  --text-6xl: 3.375rem;
+  --text-7xl: 4.05rem;
+  --text-8xl: 5.4rem;
+  --text-9xl: 7.2rem;
 }
 
 .admin-app .text-\[7px\] {
-  font-size: 10px;
+  font-size: 9px;
 }
 
 .admin-app .text-\[8px\] {
-  font-size: 12px;
+  font-size: 10.8px;
 }
 
 .admin-app .text-\[9px\] {
-  font-size: 12px;
+  font-size: 10.8px;
 }
 
 .admin-app .text-\[10px\] {
-  font-size: 13px;
+  font-size: 11.7px;
 }
 
 .admin-app .text-\[11px\] {
-  font-size: 14px;
+  font-size: 12.6px;
 }
 
 .admin-app .text-\[12px\] {
-  font-size: 14px;
+  font-size: 12.6px;
 }
 
 .admin-app .text-xs {
-  font-size: 14px;
+  font-size: 12.6px;
 }
 
 .admin-app .text-sm {
-  font-size: 16px;
+  font-size: 14.4px;
 }
 
 .admin-app .text-base {
-  font-size: 17px;
+  font-size: 15.3px;
 }
 
 .admin-app .text-lg {
-  font-size: 19px;
+  font-size: 17.1px;
 }
 
 .admin-app .text-xl {
-  font-size: 21px;
+  font-size: 18.9px;
 }
 /* ================================================================ */
 /*  Printable cards                                                 */

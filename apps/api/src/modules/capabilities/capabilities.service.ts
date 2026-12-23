@@ -1,4 +1,5 @@
 import { ForbiddenException, Injectable } from '@nestjs/common'
+import { isUUID } from 'class-validator'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import {
@@ -576,7 +577,7 @@ export class CapabilitiesService {
     planId: string | null,
     planNames: Array<string | null | undefined>,
   ): Promise<Plan | null> {
-    if (planId) {
+    if (planId && isUUID(planId)) {
       const byId = await this.plansRepo.findOne({ where: { id: planId } })
       if (byId) return byId
     }

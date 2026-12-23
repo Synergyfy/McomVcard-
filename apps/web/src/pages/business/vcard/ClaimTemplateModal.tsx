@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import ScrollingVCard, { type ScrollingVCardHandle } from '../../../components/common/ScrollingVCard'
-import { businessService } from '../../../services/businessApi'
+import { businessService, type VCard as ApiVCard } from '../../../services/businessApi'
 import { buildBusinessCentres, BIZ_SECTIONS, type BizSectionState, type BizCustomBlock, type BizCustomBlockType } from '../../../services/businessVCardEditorStore'
 import { useAuth } from '../../../contexts/AuthContext'
 import { SectionCard, countEditableFields, findInvalidBusinessHours, nextHoursDay } from './VCardContentEditorPage'
@@ -78,7 +78,7 @@ function toEditorSections(t: BizVCardTemplate): BizSectionState[] {
 export default function ClaimTemplateModal({ template, onClose, onClaimed }: {
   template: BizVCardTemplate
   onClose: () => void
-  onClaimed: (id: string) => void
+  onClaimed: (card: ApiVCard) => void
 }) {
   const { user } = useAuth()
   const [sections, setSections] = useState<BizSectionState[]>(() => toEditorSections(template))
@@ -299,7 +299,7 @@ export default function ClaimTemplateModal({ template, onClose, onClaimed }: {
       })))
 
       toast.success(`"${template.name}" claimed — added to your VCards`)
-      onClaimed(claimed.id)
+      onClaimed(claimed)
     } catch (error) {
       fail(error instanceof Error ? error.message : 'Failed to claim template')
     } finally {

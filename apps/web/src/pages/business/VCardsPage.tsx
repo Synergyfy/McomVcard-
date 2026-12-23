@@ -230,6 +230,10 @@ export default function VCardsPage() {
 
     /* ── Templates available to claim from Admin ── */
     const allTemplates = apiTemplates
+    const claimedTemplateIds = useMemo(
+        () => new Set(apiCards.map(card => card.template_id).filter((id): id is string => Boolean(id))),
+        [apiCards],
+    )
     const effectiveMembershipTier = membershipTier || capabilities?.planName || (perms?.has_membership ? perms.plan_level : '')
     const isEligible = (t: BizVCardTemplate) => {
         if (!t.requiresMembership) return true
@@ -245,15 +249,15 @@ export default function VCardsPage() {
         return t.membershipSupport.some((minimumTier) => tierRank(minimumTier) <= tierRank(effectiveMembershipTier))
     }
     const publishedTemplates = useMemo(() => allTemplates.filter(t => t.status === 'Published'), [allTemplates])
-    const availableTemplates = publishedTemplates.filter(t => isEligible(t))
+    const availableTemplates = publishedTemplates.filter(t => isEligible(t) && !claimedTemplateIds.has(t.id))
 
     const categories = [...new Set(publishedTemplates.map((t) => t.category))]
 
-    const filteredTemplates = useMemo(() => publishedTemplates.filter((t) => {
+    const filteredTemplates = useMemo(() => publishedTemplates.filter(t => !claimedTemplateIds.has(t.id)).filter((t) => {
         const matchSearch = t.name.toLowerCase().includes(search.toLowerCase()) || t.category.toLowerCase().includes(search.toLowerCase()) || t.description.toLowerCase().includes(search.toLowerCase())
         const matchCategory = categoryFilter === 'all' || t.category === categoryFilter
         return matchSearch && matchCategory
-    }), [publishedTemplates, search, categoryFilter])
+    }), [publishedTemplates, search, categoryFilter, claimedTemplateIds])
 
     const sectionsFor = (t: BizVCardTemplate) => {
         return t.features.map(f => ({ uid: f, schemaId: f, name: f, enabled: true, locked: true, values: {}, items: {}, blocks: [], blocksAllowed: false }))
@@ -702,9 +706,14 @@ export default function VCardsPage() {
                 <ClaimTemplateModal
                     template={claimTemplate}
                     onClose={() => setClaimTemplate(null)}
-                    onClaimed={(id) => {
+                    onClaimed={(card) => {
                         setClaimTemplate(null)
-                        navigate(`/b/vcards/${id}`)
+                        setApiCards(current => (
+                            current.some(existing => existing.id === card.id)
+                                ? current.map(existing => existing.id === card.id ? card : existing)
+                                : [...current, card]
+                        ))
+                        setMainTab('vcards')
                     }}
                 />
             )}
