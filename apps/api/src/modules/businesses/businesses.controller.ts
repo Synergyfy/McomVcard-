@@ -19,6 +19,7 @@ import { CurrentUser } from '../auth/current-user.decorator'
 import { UserResponseDto } from '../../lib/utils/dto/user-response.dto'
 import { ApiResponse } from '../../lib/utils/api-response'
 import { BusinessesService } from './businesses.service'
+import { CentralCatalogService } from '../catalog/central-catalog.service'
 import { BusinessResponseDto, PublicBusinessResponseDto, BusinessLocationResponseDto, BusinessHourResponseDto, BrandResponseDto, BusinessCategoryResponseDto } from './dto/business-response.dto'
 import { CreateBusinessDto } from './dto/create-business.dto'
 import { UpdateBusinessDto } from './dto/update-business.dto'
@@ -34,7 +35,10 @@ import { UpdateBrandDto } from './dto/update-brand.dto'
 @ApiExtraModels(ApiResponse, BusinessResponseDto, PublicBusinessResponseDto, BusinessLocationResponseDto, BusinessHourResponseDto, BrandResponseDto, BusinessCategoryResponseDto)
 @Controller()
 export class BusinessesController {
-  constructor(private readonly businessesService: BusinessesService) {}
+  constructor(
+    private readonly businessesService: BusinessesService,
+    private readonly centralCatalog: CentralCatalogService,
+  ) {}
 
 
   @Get('businesses/directory')
@@ -159,9 +163,9 @@ export class BusinessesController {
   @Get('business-categories')
   @UseGuards(JwtAuthGuard, BusinessAccessGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'List business categories', description: 'Returns the system-defined business categories, for populating the category dropdown. Read-only.' })
+  @ApiOperation({ summary: 'List business categories', description: 'Returns the live categories from MCOM Central Hub Solution for populating category dropdowns. Read-only.' })
   @ApiOkResponse({
-    description: 'Business categories',
+    description: 'Business categories from MCOM Central Hub Solution',
     schema: {
       allOf: [
         { $ref: getSchemaPath(ApiResponse) },
@@ -175,7 +179,12 @@ export class BusinessesController {
   })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
   async listCategories() {
-    return this.businessesService.listCategories()
+    const categories = await this.centralCatalog.getCategories()
+    return ApiResponse.success(
+      categories.map((category) => ({ id: category.id, name: category.name, description: null })),
+      'Business categories retrieved from MCOM Central Hub Solution',
+      200,
+    )
   }
 
 

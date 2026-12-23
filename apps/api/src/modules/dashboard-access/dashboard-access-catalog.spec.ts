@@ -36,6 +36,7 @@ describe('dashboard-access catalog', () => {
       'My Card',
       'Appointments',
       'My Wallet',
+      'Plans',
       'Notices & Updates',
       'Settings',
     ])
@@ -53,13 +54,14 @@ describe('dashboard-access catalog', () => {
   it('keeps business-only plan/subscription pages out of the customer catalog', () => {
     expect(getDashboardCatalog('customer').sections.some((section) => section.key === 'business.billing')).toBe(false)
     expect(findPageDefinition('customer', 'business.membership')).toBeNull()
-    expect(findPageDefinition('customer', 'business.membership.plans')).toBeNull()
+    expect(findPageDefinition('customer', 'business.membership.confirmation')).toBeNull()
     expect(resolveRoute('customer', '/b/membership')).toBeNull()
-    expect(resolveRoute('customer', '/b/membership/plans')).toBeNull()
+    expect(resolveRoute('customer', '/b/plans')).toBeNull()
     expect(resolveRoute('customer', '/user/vcards')).toBeNull()
     // Business plan/subscription pages exist for business.
-    expect(findPageDefinition('business', 'business.membership')?.page.label).toBe('Membership')
-    expect(resolveRoute('business', '/b/membership/plans')?.page.key).toBe('business.membership.plans')
+    expect(findPageDefinition('business', 'business.membership')?.page.label).toBe('Plans')
+    expect(resolveRoute('business', '/b/plans')?.page.key).toBe('business.membership')
+    expect(resolveRoute('business', '/b/membership/plans')?.page.key).toBe('business.membership')
   })
 
   it('keeps shared routes such as /profile present for both audiences as core pages', () => {
@@ -149,6 +151,8 @@ describe('dashboard-access catalog', () => {
     expect(resolveRoute('business', '/b/vcards/123/edit/?centre=share#section')?.params).toEqual({ id: '123' })
     expect(resolveRoute('business', '/b/cards/abc')?.page.key).toBe('business.cards.detail')
     expect(resolveRoute('business', '/b/membership/payment')?.page.key).toBe('business.membership')
+    expect(resolveRoute('business', '/b/plans')?.page.key).toBe('business.membership')
+    expect(resolveRoute('business', '/b/plans/confirmation')?.page.key).toBe('business.membership.confirmation')
     expect(resolveRoute('business', '/user/vcards')?.page.key).toBe('business.vcards')
     expect(resolveRoute('business', '/user/cards/9/edit')?.page.key).toBe('business.cards')
     expect(resolveRoute('business', '/dashboard')?.page.key).toBe('business.dashboard')

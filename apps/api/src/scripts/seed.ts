@@ -6,7 +6,6 @@ import crypto from 'crypto'
 import { User } from '../modules/users/entities/user.entity'
 import { Role } from '../modules/roles/entities/role.entity'
 import { UserRole } from '../modules/roles/entities/user-role.entity'
-import { BusinessCategory } from '../modules/businesses/entities/business-category.entity'
 import { Template } from '../modules/cards/entities/template.entity'
 import { TemplateField } from '../modules/cards/entities/template-field.entity'
 import { Plan, PlanLevel, PlanTierPricingMap, PlanFeature, PricingSections, AnnualDiscount, PlanConfiguration } from '../modules/plans/entities/plan.entity'
@@ -20,17 +19,6 @@ const DEFAULT_ROLES = [
   { name: 'ADMIN', description: 'Administrator with full access' },
   { name: 'BUSINESS_OWNER', description: 'Owns and manages a business on the platform' },
   { name: 'STAFF', description: 'Staff member with limited business access' },
-]
-
-const DEFAULT_CATEGORIES = [
-  { name: 'Restaurant', description: 'Restaurants, cafes, and food services' },
-  { name: 'Retail', description: 'Retail stores and shops' },
-  { name: 'Health & Fitness', description: 'Gyms, clinics, and wellness services' },
-  { name: 'Beauty & Salon', description: 'Hair, nails, and beauty services' },
-  { name: 'Services', description: 'Professional and home services' },
-  { name: 'Entertainment', description: 'Events, venues, and leisure' },
-  { name: 'Education', description: 'Schools, tutors, and training' },
-  { name: 'Other', description: 'Anything else' },
 ]
 
 const DEFAULT_TEMPLATES: Array<Record<string, unknown>> = []
@@ -251,11 +239,6 @@ async function seed() {
     // Upsert default roles
     for (const role of DEFAULT_ROLES) {
       await queryRunner.manager.upsert(Role, role, ['name'])
-    }
-
-    // Upsert default business categories
-    for (const category of DEFAULT_CATEGORIES) {
-      await queryRunner.manager.upsert(BusinessCategory, category, ['name'])
     }
 
     // Upsert default templates + their fields (idempotent by template slug)

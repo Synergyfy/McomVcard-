@@ -35,7 +35,7 @@ export default function BusinessSidebar() {
     }, [])
 
     const displayName = business?.name || user?.company_name || 'Your Business'
-    const categoryName = business?.category?.name || user?.company_industry || 'Business'
+    const categoryName = business?.sector || business?.category?.name || user?.company_industry || 'Business'
     const tierName = membership?.tier?.name || capabilities?.planName || 'No membership'
 
     return (

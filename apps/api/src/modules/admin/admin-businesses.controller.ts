@@ -26,6 +26,7 @@ import { Business } from '../businesses/entities/business.entity'
 import { User } from '../users/entities/user.entity'
 import { ActivityService } from '../activity/activity.service'
 import { AdminPaginatedQueryDto } from './dto/admin-paginated-query.dto'
+import { resolveBusinessTaxonomy } from '../../lib/utils/business-taxonomy.util'
 
 const VALID_BUSINESS_STATUSES = ['active', 'suspended', 'deactivated', 'pending'] as const
 
@@ -92,21 +93,25 @@ export class AdminBusinessesController {
     const total = await qb.getCount()
     const data = await qb.skip((page - 1) * limit).take(limit).getMany()
 
-    const mapped = data.map((b) => ({
-      id: b.id,
-      name: b.name,
-      slug: b.slug,
-      description: b.description,
-      email: b.email,
-      phone: b.phone,
-      website: b.website,
-      status: b.status,
-      is_featured: Boolean(b.isFeatured),
-      owner: b.owner ? { id: b.owner.id, first_name: b.owner.firstName, last_name: b.owner.lastName, email: b.owner.email } : null,
-      category: b.category ? { id: b.category.id, name: b.category.name } : null,
-      created_at: b.createdAt,
-      updated_at: b.updatedAt,
-    }))
+    const mapped = data.map((b) => {
+      const taxonomy = resolveBusinessTaxonomy(b.owner, b.category?.name ?? null)
+      return {
+        id: b.id,
+        name: b.name,
+        slug: b.slug,
+        description: b.description,
+        email: b.email,
+        phone: b.phone,
+        website: b.website,
+        status: b.status,
+        is_featured: Boolean(b.isFeatured),
+        owner: b.owner ? { id: b.owner.id, first_name: b.owner.firstName, last_name: b.owner.lastName, email: b.owner.email } : null,
+        category: b.category ? { id: b.category.id, name: b.category.name } : null,
+        ...taxonomy,
+        created_at: b.createdAt,
+        updated_at: b.updatedAt,
+      }
+    })
 
     return ApiResponse.success({ data: mapped, meta: { total, page, limit, totalPages: Math.ceil(total / limit) } }, 'Businesses retrieved', 200)
   }
@@ -119,6 +124,7 @@ export class AdminBusinessesController {
     const b = await this.businessRepo.findOne({ where: { id }, relations: ['owner', 'category', 'locations', 'hours', 'brands'] })
     if (!b) throw new NotFoundException('Business not found')
 
+    const taxonomy = resolveBusinessTaxonomy(b.owner, b.category?.name ?? null)
     return ApiResponse.success(
       {
         id: b.id,
@@ -132,6 +138,7 @@ export class AdminBusinessesController {
         is_featured: Boolean(b.isFeatured),
         owner: b.owner ? { id: b.owner.id, first_name: b.owner.firstName, last_name: b.owner.lastName, email: b.owner.email } : null,
         category: b.category ? { id: b.category.id, name: b.category.name } : null,
+        ...taxonomy,
         locations: b.locations,
         hours: b.hours,
         brands: b.brands,

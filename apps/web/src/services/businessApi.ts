@@ -59,6 +59,10 @@ export interface Business {
   owner_id: string
   category_id: string | null
   category: BusinessCategory | null
+  /** Central Hub taxonomy labels (canonical source of truth). */
+  sector?: string | null
+  category_name?: string | null
+  sub_category?: string | null
   name: string
   slug: string
   description: string | null
@@ -793,6 +797,9 @@ export interface PublicBusinessItem {
   status: string
   is_featured?: boolean
   category: BusinessCategory | null
+  sector?: string | null
+  category_name?: string | null
+  sub_category?: string | null
   locations: BusinessLocation[]
   hours?: BusinessHour[]
   brands?: Brand[]
@@ -836,8 +843,15 @@ export const businessService = {
   },
 
   async getCategories(): Promise<BusinessCategory[]> {
-    const res = await api.get('/business-categories')
-    return unwrap<BusinessCategory[]>(res)
+    const res = await api.get('/catalog/categories')
+    const rows = unwrap<Array<{ id: string; name: string; description?: string | null }>>(res)
+    return Array.isArray(rows)
+      ? rows.map((category) => ({
+          id: category.id,
+          name: category.name,
+          description: category.description ?? null,
+        }))
+      : []
   },
 
   // ── Notifications ──

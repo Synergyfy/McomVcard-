@@ -233,7 +233,7 @@ describe('BusinessesService', () => {
       expect(result.id).toBe('biz-1')
       expect(businessesRepo.findOne).toHaveBeenCalledWith({
         where: { id: 'biz-1' },
-        relations: { category: true, locations: true, hours: true, brands: true },
+        relations: { owner: true, category: true, locations: true, hours: true, brands: true },
       })
     })
 
@@ -273,16 +273,6 @@ describe('BusinessesService', () => {
       businessesRepo.findOne!.mockResolvedValue(null)
 
       await expect(service.findBySlug('missing')).rejects.toThrow(NotFoundException)
-    })
-  })
-
-  describe('listCategories', () => {
-    it('returns categories', async () => {
-      categoriesRepo.find!.mockResolvedValue([])
-
-      const result = await service.listCategories()
-
-      expect(result.success).toBe(true)
     })
   })
 
@@ -517,7 +507,7 @@ describe('BusinessesService', () => {
       expect(businessesRepo.find).toHaveBeenCalledWith({
         where: { ownerId: 'u1' },
         order: { createdAt: 'DESC' },
-        relations: { category: true, locations: true, hours: true, brands: true },
+        relations: { owner: true, category: true, locations: true, hours: true, brands: true },
       })
     })
 

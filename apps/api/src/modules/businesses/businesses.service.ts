@@ -16,7 +16,7 @@ import { CreateBrandDto } from './dto/create-brand.dto'
 import { UpdateBrandDto } from './dto/update-brand.dto'
 import { ApiResponse } from '../../lib/utils/api-response'
 import { slugify } from '../../lib/utils/slug.util'
-import { BusinessResponseDto, PublicBusinessResponseDto, BusinessLocationResponseDto, BusinessHourResponseDto, BrandResponseDto, BusinessCategoryResponseDto } from './dto/business-response.dto'
+import { BusinessResponseDto, PublicBusinessResponseDto, BusinessLocationResponseDto, BusinessHourResponseDto, BrandResponseDto } from './dto/business-response.dto'
 import { Membership } from '../memberships/entities/membership.entity'
 import { MembershipTier } from '../memberships/entities/membership-tier.entity'
 import { Card, CardType } from '../cards/entities/card.entity'
@@ -554,7 +554,7 @@ export class BusinessesService {
   async findOne(id: string) {
     const business = await this.businessesRepo.findOne({
       where: { id },
-      relations: { category: true, locations: true, hours: true, brands: true },
+      relations: { owner: true, category: true, locations: true, hours: true, brands: true },
     })
 
     if (!business) throw new NotFoundException('Business not found')
@@ -598,7 +598,7 @@ export class BusinessesService {
   async getPublicBySlug(slug: string) {
     const business = await this.businessesRepo.findOne({
       where: { slug, status: 'active' },
-      relations: { category: true, locations: true, hours: true, brands: true },
+      relations: { owner: true, category: true, locations: true, hours: true, brands: true },
     })
 
     if (!business) throw new NotFoundException('Business not found')
@@ -677,7 +677,7 @@ export class BusinessesService {
   async findBySlug(slug: string) {
     const business = await this.businessesRepo.findOne({
       where: { slug },
-      relations: { category: true, locations: true, hours: true, brands: true },
+      relations: { owner: true, category: true, locations: true, hours: true, brands: true },
     })
 
     if (!business) throw new NotFoundException('Business not found')
@@ -685,15 +685,10 @@ export class BusinessesService {
     return business
   }
 
-  async listCategories() {
-    const categories = await this.categoriesRepo.find({ order: { name: 'ASC' } })
-
-    return ApiResponse.success(categories.map(BusinessCategoryResponseDto.fromEntity), 'Business categories retrieved', 200)
-  }
-
   async listDirectory(search?: string, category?: string, featured?: boolean) {
     const qb = this.businessesRepo
       .createQueryBuilder('b')
+      .leftJoinAndSelect('b.owner', 'owner')
       .leftJoinAndSelect('b.category', 'category')
       .leftJoinAndSelect('b.locations', 'locations')
       .where('b.status = :status', { status: 'active' })
@@ -730,7 +725,7 @@ export class BusinessesService {
     const businesses = await this.businessesRepo.find({
       where: { ownerId },
       order: { createdAt: 'DESC' },
-      relations: { category: true, locations: true, hours: true, brands: true },
+      relations: { owner: true, category: true, locations: true, hours: true, brands: true },
     })
 
     return ApiResponse.success(businesses.map(BusinessResponseDto.fromEntity), 'Businesses retrieved', 200)

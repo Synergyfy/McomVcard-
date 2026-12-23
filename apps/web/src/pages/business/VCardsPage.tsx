@@ -498,7 +498,7 @@ export default function VCardsPage() {
                                             <span className="px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-900/20 text-purple-600 dark:text-purple-400 text-xs font-medium">{t.membershipSupport.slice(0, 2).join(', ')}{t.membershipSupport.length > 2 ? ' +' : ''} plans</span>
                                         </div>
                                         <button
-                                            onClick={() => isEligible(t) ? setClaimTemplate(t) : navigate('/b/membership/plans')}
+                                            onClick={() => isEligible(t) ? setClaimTemplate(t) : navigate('/b/plans')}
                                             disabled={atLimit && isEligible(t)}
                                             className={`mt-3 w-full py-2 rounded-lg text-xs font-semibold transition-colors ${
                                                 isEligible(t)

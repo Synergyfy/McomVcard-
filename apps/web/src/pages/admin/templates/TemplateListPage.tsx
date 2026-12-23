@@ -4,13 +4,8 @@ import { Link, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import StatsCard from '../../../components/admin/StatsCard'
 import { adminService } from '../../../services/admin'
+import { fetchCategories, type CatalogCategory } from '../../../services/catalogStore'
 import type { AdminTemplate } from '../../../types'
-
-const CATEGORIES = [
-  'Restaurant', 'Café', 'Barber', 'Beauty Salon', 'Accountant', 'Estate Agent',
-  'Solicitor', 'Consultant', 'Coach', 'Retail Store', 'Service Provider', 'Healthcare',
-  'Fitness', 'Hotel', 'Events', 'Photography',
-]
 
 const TABS = [
   { key: 'business' as const, label: 'Business Templates', icon: 'M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4' },
@@ -22,6 +17,7 @@ export default function TemplateListPage() {
   const [data, setData] = useState<AdminTemplate[]>([])
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('All')
+  const [categories, setCategories] = useState<CatalogCategory[]>([])
   const [preview, setPreview] = useState<AdminTemplate | null>(null)
   const [tab, setTab] = useState<'business' | 'consumer'>('business')
 
@@ -49,6 +45,14 @@ export default function TemplateListPage() {
         }
       })
       .catch(() => {})
+    return () => { cancelled = true }
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    fetchCategories().then((list) => {
+      if (!cancelled) setCategories(list)
+    })
     return () => { cancelled = true }
   }, [])
 
@@ -108,7 +112,7 @@ export default function TemplateListPage() {
           </div>
           <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/50">
             <option value="All">All Categories</option>
-            {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            {categories.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
           </select>
         </div>
         <Link

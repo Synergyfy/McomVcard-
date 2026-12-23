@@ -157,11 +157,10 @@ const BUSINESS_CATALOG = {
                 page('business.wallet', 'My Wallet', 'wallet', '/b/wallet', ['/b/wallet'], {
                     nav: primaryNav,
                 }),
-                page('business.membership', 'Membership', 'sparkles', '/b/membership', ['/b/membership', '/b/membership/payment', '/user/subscription'], {
-                    hiddenInNav: true,
+                page('business.membership', 'Plans', 'sparkles', '/b/plans', ['/b/plans', '/b/plans/success', '/b/membership', '/b/membership/plans', '/b/membership/payment', '/user/subscription'], {
+                    nav: primaryNav,
                     children: [
-                        page('business.membership.plans', 'Plans & Pricing', 'sparkles', undefined, ['/b/membership/plans'], { hiddenInNav: true }),
-                        page('business.membership.confirmation', 'Membership Confirmation', 'check', undefined, ['/b/membership/confirmation'], { hiddenInNav: true }),
+                        page('business.membership.confirmation', 'Membership Confirmation', 'check', undefined, ['/b/plans/confirmation', '/b/membership/confirmation'], { hiddenInNav: true }),
                     ],
                 }),
             ],

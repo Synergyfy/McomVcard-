@@ -138,7 +138,7 @@ export default function BusinessProfilePage() {
             {business.is_featured && <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-600">Featured</span>}
           </div>
           <p className="text-xs text-gray-500 mt-0.5">
-            {business.category?.name || 'General'} · {business.email || 'No email'} · {business.city || business.country || business.locations?.[0]?.city || business.locations?.[0]?.country || 'Location unset'}
+            {[business.sector, business.category_name, business.sub_category].filter(Boolean).join(' · ') || business.category?.name || 'General'} · {business.email || 'No email'} · {business.city || business.country || business.locations?.[0]?.city || business.locations?.[0]?.country || 'Location unset'}
           </p>
         </div>
 
@@ -187,6 +187,9 @@ export default function BusinessProfilePage() {
           <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-5 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div><span className="text-gray-400">Business ID:</span> <span className="font-mono">#{business.id}</span></div>
             <div><span className="text-gray-400">Slug:</span> <span className="font-mono">{business.slug}</span></div>
+            <div><span className="text-gray-400">Sector:</span> {business.sector || '—'}</div>
+            <div><span className="text-gray-400">Category:</span> {business.category_name || '—'}</div>
+            <div><span className="text-gray-400">Subcategory:</span> {business.sub_category || '—'}</div>
             <div><span className="text-gray-400">Phone:</span> {business.phone || '—'}</div>
             <div><span className="text-gray-400">Website:</span> {business.website || '—'}</div>
             <div><span className="text-gray-400">Address:</span> {business.address || business.locations?.[0]?.address || '—'}</div>

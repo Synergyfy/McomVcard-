@@ -141,7 +141,7 @@ export default function BusinessHomePage() {
     }, [loading, membershipDaysLeft, membershipExpired])
 
     const businessName = business?.name || user?.company_name || 'Your Business'
-    const categoryName = business?.category?.name || user?.company_industry || 'Business'
+    const categoryName = business?.sector || business?.category?.name || user?.company_industry || 'Business'
 
     const membershipName = activeMembership?.tier?.name ?? capabilities?.planName ?? 'No membership level'
     const planExpiryLabel = formatDate(planExpiresAt)
@@ -277,7 +277,7 @@ export default function BusinessHomePage() {
                                         ? 'Plan dates unavailable'
                                         : `${membershipDaysLeft} of ${membershipTotalDays} days left`}
                             </span>
-                            <Link to="/b/membership" className="shrink-0 font-semibold text-orange-700 hover:underline dark:text-orange-400">
+                            <Link to="/b/plans" className="shrink-0 font-semibold text-orange-700 hover:underline dark:text-orange-400">
                                 View membership
                             </Link>
                         </div>

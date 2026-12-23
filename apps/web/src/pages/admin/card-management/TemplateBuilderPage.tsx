@@ -988,7 +988,7 @@ const PLACEHOLDER_SAMPLES: Record<string, string> = {
   business_phone: '+1 234 567 890',
   business_email: 'hello@mcom.example',
   website: 'mcom.example',
-  sector: 'Retail & Shop',
+  sector: 'Retail & Fashion',
   season: 'Holiday Season 2026',
   card_url: 'vcard.mcom/b/this-card',
 }
@@ -2088,13 +2088,14 @@ function bumpVersion(v: string): string {
 /*  Wizard stepper + step help popup                                   */
 /* ------------------------------------------------------------------ */
 
-/* Colour-chip multi-select for admin-managed catalogues (Sectors /       */
-/* Seasons). Displays item names, stores item ids.                        */
-function CatalogMultiSelect({ items, value, onChange, width = 'w-52' }: {
+/* Colour-chip multi-select for Central Hub sectors and local seasons.     */
+/* Displays item names, stores item ids.                                   */
+function CatalogMultiSelect({ items, value, onChange, width = 'w-52', emptyText = 'Nothing here yet — manage under Settings.' }: {
   items: { id: string; name: string; color: string }[]
   value: string[]
   onChange: (v: string[]) => void
   width?: string
+  emptyText?: string
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -2127,7 +2128,7 @@ function CatalogMultiSelect({ items, value, onChange, width = 'w-52' }: {
       {open && (
         <div className="absolute z-30 mt-1 max-h-64 overflow-y-auto rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 shadow-xl p-1.5" style={{ width }}>
           {items.length === 0 ? (
-            <p className="px-2.5 py-2 text-xs text-gray-400">Nothing here yet — manage under Settings.</p>
+            <p className="px-2.5 py-2 text-xs text-gray-400">{emptyText}</p>
           ) : items.map(it => {
             const on = value.includes(it.id)
             return (
@@ -2292,14 +2293,18 @@ export default function TemplateBuilderPage() {
   )
   const [sectors, setSectors] = useState<string[]>([])
 
-  const [catalogSectors, setCatalogSectors] = useState<Sector[]>([])
+  const [catalogSectors, setCatalogSectors] = useState<Sector[]>(() => loadSectors())
+  const [catalogLoading, setCatalogLoading] = useState(loadSectors().length === 0)
+  const [catalogError, setCatalogError] = useState<string | null>(null)
   useEffect(() => {
     /* The admin portal signs in with its own bearer token, so fetch the
-       central sector catalogue through the admin API client. */
-    setCatalogSectors(loadSectors())
+       Central Hub sector catalogue through the admin API client. */
     let cancelled = false
     fetchSectors(adminApi).then(list => {
-      if (!cancelled) setCatalogSectors([...list])
+      if (cancelled) return
+      setCatalogSectors([...list])
+      setCatalogError(list.length === 0 ? getCatalogError() : null)
+      setCatalogLoading(false)
     })
     return () => { cancelled = true }
   }, [])
@@ -2528,6 +2533,7 @@ export default function TemplateBuilderPage() {
       templateCategory: templateUses[0] ?? 'General',
       templateUses,
       seasons,
+      sectors,
       assignment: {
         audience: templateType,
         requiredTierNames: assignMemberships,
