@@ -23,6 +23,7 @@ import { UserResponseDto } from '../../lib/utils/dto/user-response.dto'
 import { ApiResponse } from '../../lib/utils/api-response'
 import { PlansService } from '../plans/plans.service'
 import { CreatePlanDto, UpdatePlanDto, PlanLevel, PlanAudience } from '../plans/dto/plan.dto'
+import { PLAN_ORDER_MODES, ReorderPlansDto, UpdatePlanOrderDto } from '../plans/dto/plan-order.dto'
 import { PlanResponseDto } from '../plans/dto/plan-response.dto'
 import { ActivityService } from '../activity/activity.service'
 
@@ -75,6 +76,53 @@ export class AdminPlansController {
   async seedDefaults() {
     const plans = await this.plansService.seedDefaults()
     return ApiResponse.success(plans, 'Default plans seeded', 200)
+  }
+
+  @Get('order')
+  @ApiOperation({ summary: 'Get the global plan display order setting' })
+  @ApiOkResponse({ description: 'Plan order mode' })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
+  @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN)' })
+  async getOrderMode() {
+    const mode = await this.plansService.getOrderMode()
+    return ApiResponse.success({ mode, options: PLAN_ORDER_MODES }, 'Plan order setting retrieved', 200)
+  }
+
+  @Patch('order')
+  @ApiOperation({ summary: 'Update the global plan display order setting' })
+  @ApiBody({ type: UpdatePlanOrderDto })
+  @ApiOkResponse({ description: 'Plan order mode updated' })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
+  @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN)' })
+  @ApiBadRequestResponse({ description: 'Invalid order mode' })
+  async updateOrderMode(@CurrentUser() admin: UserResponseDto, @Body() dto: UpdatePlanOrderDto) {
+    const mode = await this.plansService.setOrderMode(dto.mode)
+    await this.activityService?.logAdminAction({
+      userId: admin?.id ?? null,
+      type: 'plan',
+      title: `Set plan display order to "${mode}"`,
+      metadata: { orderMode: mode },
+    })
+    return ApiResponse.success({ mode }, 'Plan order updated', 200)
+  }
+
+  @Patch('reorder')
+  @ApiOperation({ summary: 'Save a custom drag-and-drop plan order' })
+  @ApiBody({ type: ReorderPlansDto })
+  @ApiOkResponse({ description: 'Custom plan order saved' })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid token' })
+  @ApiForbiddenResponse({ description: 'Insufficient permissions (not ADMIN)' })
+  @ApiBadRequestResponse({ description: 'Invalid plan order payload' })
+  @ApiNotFoundResponse({ description: 'Plan not found' })
+  async reorder(@CurrentUser() admin: UserResponseDto, @Body() dto: ReorderPlansDto) {
+    await this.plansService.reorder(dto.planIds)
+    await this.activityService?.logAdminAction({
+      userId: admin?.id ?? null,
+      type: 'plan',
+      title: 'Updated custom plan display order',
+      metadata: { planIds: dto.planIds },
+    })
+    return ApiResponse.success({ planIds: dto.planIds }, 'Plan order saved', 200)
   }
 
   @Get(':id')

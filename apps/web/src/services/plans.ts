@@ -3,6 +3,7 @@ import api from './api'
 
 export type PlanVariantKey = 'standard' | 'pro' | 'pro_plus'
 export type PlanAudience = 'business' | 'consumer'
+export type PlanOrderMode = 'price_asc' | 'created_at' | 'updated_at' | 'custom'
 export type RuleScope = 'All' | 'Admin setup' | 'Business usage' | 'Consumer usage' | 'Public page'
 
 export interface PlanFeature {
@@ -122,6 +123,21 @@ export const plansService = {
         return []
       }
     }
+  },
+
+  async getOrderMode(): Promise<PlanOrderMode> {
+    const res = await adminClient.get('/admin/plans/order')
+    const mode = (res.data as { mode?: PlanOrderMode } | null)?.mode
+    return mode ?? 'custom'
+  },
+
+  async setOrderMode(mode: PlanOrderMode): Promise<PlanOrderMode> {
+    const res = await adminClient.patch('/admin/plans/order', { mode })
+    return (res.data as { mode?: PlanOrderMode } | null)?.mode ?? mode
+  },
+
+  async reorder(planIds: string[]): Promise<void> {
+    await adminClient.patch('/admin/plans/reorder', { planIds })
   },
 
   async get(id: string): Promise<Plan> {

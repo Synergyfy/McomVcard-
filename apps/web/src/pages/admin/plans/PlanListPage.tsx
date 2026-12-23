@@ -3,11 +3,35 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import { useTranslation } from 'react-i18next'
 import ActionDropdown from '../../../components/common/ActionDropdown'
-import { plansService, type Plan, type PlanPayload } from '../../../services/plans'
+import { plansService, type Plan, type PlanOrderMode, type PlanPayload } from '../../../services/plans'
 
 function currencySymbol(currency?: string): string {
   return currency === 'USD' ? '$' : currency === 'EUR' ? '€' : '£'
 }
+
+
+const ORDER_OPTIONS: { value: PlanOrderMode; label: string; hint: string }[] = [
+  {
+    value: 'price_asc',
+    label: 'Standard price: lowest to highest',
+    hint: 'Sorted by each plan’s Standard (90-day) variant price, lowest first.',
+  },
+  {
+    value: 'created_at',
+    label: 'Created date: newest first',
+    hint: 'Newest created plans appear first.',
+  },
+  {
+    value: 'updated_at',
+    label: 'Updated date: recently updated first',
+    hint: 'Most recently updated plans appear first.',
+  },
+  {
+    value: 'custom',
+    label: 'Custom order (drag plans)',
+    hint: 'Drag plans using the handle to set the order shown on the public page and everywhere MCOM VCard fetches plans.',
+  },
+]
 
 export default function PlanListPage() {
   const { t } = useTranslation()
@@ -16,13 +40,22 @@ export default function PlanListPage() {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [audience, setAudience] = useState<'all' | 'business' | 'consumer'>('all')
+  const [orderMode, setOrderMode] = useState<PlanOrderMode>('custom')
+  const [orderSaving, setOrderSaving] = useState(false)
+  const [draggedId, setDraggedId] = useState<string | null>(null)
+  const [dragOverId, setDragOverId] = useState<string | null>(null)
   const [error, setError] = useState('')
 
   const load = () => {
     setLoading(true)
-    plansService
-      .list()
-      .then(setPlans)
+    Promise.all([
+      plansService.list(),
+      plansService.getOrderMode().catch(() => 'custom' as PlanOrderMode),
+    ])
+      .then(([list, mode]) => {
+        setPlans(Array.isArray(list) ? list : [])
+        setOrderMode(mode)
+      })
       .catch(() => setError('Could not load plans. Please try again.'))
       .finally(() => setLoading(false))
   }
@@ -86,6 +119,64 @@ export default function PlanListPage() {
     }
   }
 
+  const handleOrderModeChange = async (mode: PlanOrderMode) => {
+    if (mode === orderMode || orderSaving) return
+    const previous = orderMode
+    setOrderMode(mode)
+    setOrderSaving(true)
+    setError('')
+    try {
+      if (mode === 'custom') {
+        // Preserve the currently displayed sequence as the starting custom order.
+        const currentIds = plans.map((plan) => plan.id)
+        if (currentIds.length > 0) await plansService.reorder(currentIds)
+        else await plansService.setOrderMode('custom')
+      } else {
+        await plansService.setOrderMode(mode)
+        const refreshed = await plansService.list()
+        setPlans(Array.isArray(refreshed) ? refreshed : [])
+      }
+    } catch (err: any) {
+      setOrderMode(previous)
+      setError(err?.response?.data?.message || 'Could not update plan order.')
+    } finally {
+      setOrderSaving(false)
+    }
+  }
+
+  const handleReorderDrop = async (sourceId: string, targetId: string) => {
+    if (!sourceId || sourceId === targetId || orderSaving || orderMode !== 'custom') return
+    const visibleIds = filtered.map((plan) => plan.id)
+    const from = visibleIds.indexOf(sourceId)
+    const to = visibleIds.indexOf(targetId)
+    if (from === -1 || to === -1) return
+
+    const nextVisible = [...visibleIds]
+    const [moved] = nextVisible.splice(from, 1)
+    nextVisible.splice(to, 0, moved)
+
+    const visibleSet = new Set(visibleIds)
+    let cursor = 0
+    const nextOrderIds = plans.map((plan) => (visibleSet.has(plan.id) ? nextVisible[cursor++] : plan.id))
+    const byId = new Map(plans.map((plan) => [plan.id, plan]))
+    const nextPlans = nextOrderIds.map((id) => byId.get(id)).filter((plan): plan is Plan => Boolean(plan))
+    const previousPlans = plans
+
+    setPlans(nextPlans)
+    setOrderSaving(true)
+    setError('')
+    try {
+      await plansService.reorder(nextOrderIds)
+    } catch (err: any) {
+      setPlans(previousPlans)
+      setError(err?.response?.data?.message || 'Could not save custom plan order.')
+    } finally {
+      setOrderSaving(false)
+      setDraggedId(null)
+      setDragOverId(null)
+    }
+  }
+
   const filtered = plans.filter((plan) => {
     const q = search.trim().toLowerCase()
     const matchSearch =
@@ -96,6 +187,7 @@ export default function PlanListPage() {
     return matchSearch && matchAudience
   })
 
+  const activeOrderOption = ORDER_OPTIONS.find((option) => option.value === orderMode) ?? ORDER_OPTIONS[3]
   const activeCount = plans.filter((plan) => plan.status === 'active').length
   const businessCount = plans.filter((plan) => plan.audience === 'business').length
   const consumerCount = plans.filter((plan) => plan.audience === 'consumer').length
@@ -123,6 +215,37 @@ export default function PlanListPage() {
           {error}
         </div>
       )}
+
+      <div className="mb-6 bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-sm font-bold text-gray-900 dark:text-white flex flex-wrap items-center gap-2">
+              Plan display order
+              <span className="px-2 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600 dark:text-orange-400 text-[10px] font-semibold uppercase tracking-wider">
+                Applies everywhere
+              </span>
+            </h2>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 max-w-2xl">{activeOrderOption.hint}</p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <label htmlFor="plan-order-mode" className="text-xs font-semibold text-gray-500 dark:text-gray-400">
+              Order by
+            </label>
+            <select
+              id="plan-order-mode"
+              value={orderMode}
+              disabled={orderSaving || loading}
+              onChange={(e) => void handleOrderModeChange(e.target.value as PlanOrderMode)}
+              className="px-3 py-2 border border-gray-200 dark:border-gray-600 rounded-lg text-xs font-medium bg-white dark:bg-gray-700 text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-orange-500 disabled:opacity-60"
+            >
+              {ORDER_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+            {orderSaving && <span className="text-xs text-gray-400">Saving…</span>}
+          </div>
+        </div>
+      </div>
 
       <div className="grid grid-cols-3 gap-4 mb-6">
         <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
@@ -183,14 +306,64 @@ export default function PlanListPage() {
               <tbody className="divide-y divide-gray-50 dark:divide-gray-700/50">
                 {filtered.map((plan) => {
                   const symbol = currencySymbol(plan.currency)
+                  const isDropTarget = orderMode === 'custom' && dragOverId === plan.id && draggedId !== plan.id && Boolean(draggedId)
                   return (
                     <tr
                       key={plan.id}
-                      className="hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors cursor-pointer"
-                      onClick={() => navigate(`/admin/plans/${plan.id}`)}
+                      draggable={false}
+                      onDragOver={(e) => {
+                        if (orderMode !== 'custom' || !draggedId || draggedId === plan.id) return
+                        e.preventDefault()
+                        e.dataTransfer.dropEffect = 'move'
+                        setDragOverId(plan.id)
+                      }}
+                      onDragLeave={() => {
+                        if (dragOverId === plan.id) setDragOverId(null)
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault()
+                        if (orderMode !== 'custom') return
+                        const sourceId = draggedId || e.dataTransfer.getData('text/plain')
+                        if (sourceId) void handleReorderDrop(sourceId, plan.id)
+                      }}
+                      className={`transition-colors ${
+                        isDropTarget
+                          ? 'bg-orange-50 dark:bg-orange-500/10 ring-1 ring-inset ring-orange-300 dark:ring-orange-500/40'
+                          : 'hover:bg-gray-50 dark:hover:bg-gray-700/30'
+                      } ${orderMode === 'custom' ? '' : 'cursor-pointer'}`}
+                      onClick={() => {
+                        if (!draggedId) navigate(`/admin/plans/${plan.id}`)
+                      }}
                     >
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3">
+                          {orderMode === 'custom' && (
+                            <span
+                              draggable={!orderSaving}
+                              onDragStart={(e) => {
+                                e.stopPropagation()
+                                setDraggedId(plan.id)
+                                e.dataTransfer.effectAllowed = 'move'
+                                e.dataTransfer.setData('text/plain', plan.id)
+                              }}
+                              onDragEnd={() => {
+                                setDraggedId(null)
+                                setDragOverId(null)
+                              }}
+                              onClick={(e) => e.stopPropagation()}
+                              title="Drag to reorder"
+                              aria-label={`Drag ${plan.name} to reorder`}
+                              className={`inline-flex items-center justify-center w-6 h-8 -ml-1 shrink-0 text-gray-400 hover:text-orange-500 ${
+                                orderSaving ? 'cursor-not-allowed opacity-50' : 'cursor-grab active:cursor-grabbing'
+                              }`}
+                            >
+                              <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <circle cx="9" cy="6" r="1.5" /><circle cx="15" cy="6" r="1.5" />
+                                <circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" />
+                                <circle cx="9" cy="18" r="1.5" /><circle cx="15" cy="18" r="1.5" />
+                              </svg>
+                            </span>
+                          )}
                           <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-orange-400 to-orange-600 flex items-center justify-center text-white font-bold text-xs shrink-0">
                             {plan.name.charAt(0).toUpperCase()}
                           </div>
