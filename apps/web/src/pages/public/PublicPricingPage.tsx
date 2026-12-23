@@ -2,10 +2,10 @@ import { useState, useEffect } from 'react'
 import { Helmet } from 'react-helmet-async'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  LevelDropdown,
-  AccessCards,
-  AccessComparison,
-  BILLING_BY_TIER,
+  PlanTierToggle,
+  PlanCards,
+  PlanComparison,
+  TIER_LABEL,
   usePublicBusinessPlans,
   type PlanLevel,
   type PlanTier,
@@ -27,9 +27,7 @@ export default function PublicPricingPage() {
   const audienceParam = searchParams.get('audience') as PricingAudience | null
   const [audience, setAudience] = useState<PricingAudience>(audienceParam === 'consumer' ? 'consumer' : 'business')
   const { state, loading } = usePublicBusinessPlans()
-  const [level, setLevel] = useState<PlanLevel>('Gold')
   const [tier, setTier] = useState<PlanTier>('Normal')
-  const billing = BILLING_BY_TIER[tier]
 
   useEffect(() => {
     setSearchParams({ audience }, { replace: true })
@@ -135,33 +133,22 @@ export default function PublicPricingPage() {
                 </div>
               ) : (
                 <>
-                  {/* Step 1 */}
+                  {/* Step 1 — access variant toggle */}
                   <div className="mb-8">
-                    <p className="text-center text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-3">Step 1 · Choose your plan</p>
-                    <LevelDropdown state={state} level={level} onChange={setLevel} />
+                    <p className="text-center text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-3">Step 1 · Choose your access</p>
+                    <PlanTierToggle tier={tier} onChange={setTier} />
                   </div>
 
-                  {/* Step 2 */}
+                  {/* Step 2 — every plan for the selected access variant */}
                   <div className="mb-6">
-                    <div className="flex flex-col items-center gap-4">
-                      <p className="text-center text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Step 2 · Choose your access</p>
-                      <div className="flex flex-wrap items-center justify-center gap-2">
-                        <span className="text-xs text-gray-500 dark:text-gray-400 font-semibold">Business Plan</span>
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 text-xs font-semibold">
-                          Standard 90 days · Pro 180 days · Pro+ 1 year
-                        </span>
-                      </div>
+                    <div className="flex flex-col items-center gap-2 mb-5">
+                      <p className="text-center text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Step 2 · Choose your plan</p>
+                      <p className="text-center text-xs text-gray-500 dark:text-gray-400">
+                        Showing {TIER_LABEL[tier]} access across all business plans.
+                      </p>
                     </div>
+                    <PlanCards state={state} tier={tier} onChoose={choose} />
                   </div>
-
-                  <AccessCards
-                    state={state}
-                    level={level}
-                    tier={tier}
-                    billing={billing}
-                    onSelect={setTier}
-                    onChoose={choose}
-                  />
 
                   <p className="text-center text-xs text-gray-500 dark:text-gray-400 mt-6">
                     Standard gives access. Pro is the upgrade. Pro+ is the annual plan with the highest access and benefits.
@@ -174,11 +161,11 @@ export default function PublicPricingPage() {
           {/* Comparison table */}
           <div className="px-4 pb-16">
             <div className="max-w-5xl mx-auto rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-8">
-              <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-1">Compare {level} access</h2>
+              <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-1">Compare {TIER_LABEL[tier]} across all plans</h2>
               <p className="text-xs text-gray-500 dark:text-gray-400 mb-6">
-                Standard · Pro · Pro+ — what each access level includes for {level}. Pro+ is an annual plan and provides the highest level of access and benefits.
+                Bronze · Silver · Gold · Platinum — what each plan includes with {TIER_LABEL[tier]} access. Pro+ is an annual plan and provides the highest level of access and benefits.
               </p>
-              <AccessComparison state={state} level={level} />
+              <PlanComparison state={state} tier={tier} />
             </div>
           </div>
         </>

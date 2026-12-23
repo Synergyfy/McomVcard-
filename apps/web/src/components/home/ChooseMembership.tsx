@@ -1,12 +1,11 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
-  LevelDropdown,
-  AccessCards,
-  AccessComparison,
-  BILLING_BY_TIER,
+  PlanTierToggle,
+  PlanCards,
+  PlanComparison,
+  TIER_LABEL,
   usePublicBusinessPlans,
-  type PlanLevel,
   type PlanTier,
 } from '../public/PricingCards'
 
@@ -30,9 +29,7 @@ export default function ChooseMembership() {
   const navigate = useNavigate()
   const { state } = usePublicBusinessPlans()
   const [audience, setAudience] = useState<Audience>('Business')
-  const [level, setLevel] = useState<PlanLevel>('Gold')
   const [tier, setTier] = useState<PlanTier>('Normal')
-  const billing = BILLING_BY_TIER[tier]
 
   return (
     <section id="pricing" className="py-16 md:py-20 bg-white dark:bg-gray-950">
@@ -78,30 +75,30 @@ export default function ChooseMembership() {
         {audience === 'Business' ? (
           <>
             <div className="max-w-5xl mx-auto">
-              {/* Step 1 — level dropdown */}
+              {/* Step 1 — access variant toggle */}
               <div className="mb-8">
-                <p className="text-center text-xs font-bold uppercase tracking-wider text-gray-400 mb-3">Step 1 · Choose your membership level</p>
-                <LevelDropdown state={state} level={level} onChange={setLevel} />
+                <p className="text-center text-xs font-bold uppercase tracking-wider text-gray-400 mb-3">Step 1 · Choose your access</p>
+                <PlanTierToggle tier={tier} onChange={setTier} />
               </div>
 
-              {/* Step 2 — access */}
+              {/* Step 2 — all plans for the selected access variant */}
               <div className="mb-6">
-                <div className="flex flex-col items-center gap-3 mb-6">
-                  <p className="text-center text-xs font-bold uppercase tracking-wider text-gray-400">Step 2 · Choose your access</p>
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 text-xs font-semibold">
-                    Standard 90 days · Pro 180 days · Pro+ 1 year
-                  </span>
+                <div className="flex flex-col items-center gap-2 mb-5">
+                  <p className="text-center text-xs font-bold uppercase tracking-wider text-gray-400">Step 2 · Choose your plan</p>
+                  <p className="text-center text-xs text-gray-500 dark:text-gray-400">
+                    Showing {TIER_LABEL[tier]} access across all business plans.
+                  </p>
                 </div>
-                <AccessCards state={state} level={level} tier={tier} billing={billing} onSelect={setTier} onChoose={() => navigate('/login')} />
+                <PlanCards state={state} tier={tier} onChoose={() => navigate('/login')} />
               </div>
 
               {/* Comparison */}
               <div className="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-6">
-                <h3 className="text-base font-bold text-gray-900 dark:text-white mb-1">Compare {level} access</h3>
+                <h3 className="text-base font-bold text-gray-900 dark:text-white mb-1">Compare {TIER_LABEL[tier]} across all plans</h3>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
-                  Pro+ is an annual membership and provides the highest level of access and benefits.
+                  Pro+ is an annual plan and provides the highest level of access and benefits.
                 </p>
-                <AccessComparison state={state} level={level} />
+                <PlanComparison state={state} tier={tier} />
               </div>
             </div>
 
@@ -121,7 +118,7 @@ export default function ChooseMembership() {
               </Link>
             </div>
             <p className="text-xs text-gray-400 dark:text-gray-500 text-center mt-6">
-              Standard gives access. Pro is the upgrade. Pro+ is the annual membership. Prices and durations are configured by MCOM and update automatically.
+              Standard gives access. Pro is the upgrade. Pro+ is the annual plan. Prices and durations are configured by MCOM and update automatically.
             </p>
           </>
         ) : (

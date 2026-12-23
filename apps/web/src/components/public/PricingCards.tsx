@@ -250,158 +250,68 @@ export function AudienceSwitch({ audience, onChange }: { audience: PricingAudien
   )
 }
 
-/* ── Step 1 — choose the plan level ──────────────────────────────── */
 
-export function LevelSelector({ state, level, onChange }: {
-  state: MembershipPricingState
-  level: PlanLevel
-  onChange: (l: PlanLevel) => void
-}) {
-  return (
-    <div className="flex flex-wrap justify-center gap-2.5">
-      {state.plans.map(plan => {
-        const st = planStyle(plan.id)
-        const active = level === plan.id
-        return (
-          <button
-            key={plan.id}
-            onClick={() => onChange(plan.id)}
-            className={`relative px-5 py-3 min-h-[52px] rounded-2xl text-sm font-bold transition-all duration-200 border bg-white dark:bg-gray-800 ${
-              active
-                ? `${st.selected} text-gray-900 dark:text-white shadow-md`
-                : 'border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600'
-            }`}
-          >
-            <span className={`inline-flex items-center gap-2`}>
-              <span className={`w-2.5 h-2.5 rounded-full ${active ? `bg-gradient-to-r ${st.badge}` : 'bg-gray-300 dark:bg-gray-600'}`} />
-              {plan.name}
-            </span>
-            {plan.popular && (
-              <span className={`absolute -top-2 right-2 px-1.5 py-0.5 rounded-full bg-gradient-to-r ${st.badge} text-white text-xs font-bold`}>
-                Popular
-              </span>
-            )}
-          </button>
-        )
-      })}
-    </div>
-  )
-}
+/* ── Access variant toggle (Standard / Pro / Pro+) ───────────────── */
 
-/* ── Step 1 alt — plan level as a dropdown selector ───────────────── */
+export const TIER_ORDER: PlanTier[] = ['Normal', 'Pro', 'Pro+']
 
-export function LevelDropdown({ state, level, onChange }: {
-  state: MembershipPricingState
-  level: PlanLevel
-  onChange: (l: PlanLevel) => void
-}) {
-  const [open, setOpen] = useState(false)
-  if (!state.plans.length) {
-    return (
-      <div className="w-full max-w-sm mx-auto px-4 py-3 rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-center text-xs text-gray-500 dark:text-gray-400">
-        Loading business plans…
-      </div>
-    )
-  }
-  const selected = state.plans.find(p => p.id === level) ?? state.plans[0]
-  const st = planStyle(selected.id)
-
-  const choose = (l: PlanLevel) => {
-    onChange(l)
-    setOpen(false)
-  }
-
-  return (
-    <div className="relative w-full max-w-sm mx-auto">
-      <button
-        type="button"
-        onClick={() => setOpen(o => !o)}
-        aria-expanded={open}
-        className={`w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[52px] rounded-2xl border bg-white dark:bg-gray-800 text-sm font-bold transition-all duration-200 shadow-sm ${
-          open
-            ? 'border-transparent ring-2 ring-orange-300'
-            : 'border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600'
-        }`}
-      >
-        <span className="flex items-center gap-2.5">
-          <span className={`w-3 h-3 rounded-full bg-gradient-to-r ${st.badge}`} />
-          <span className="text-gray-900 dark:text-white">{selected.name}</span>
-          <span className="hidden sm:inline text-xs font-semibold text-gray-400 truncate max-w-[200px]">{selected.tagline}</span>
-        </span>
-        <svg
-          className={`w-4 h-4 text-gray-400 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-        </svg>
-      </button>
-
-      {open && (
-        <>
-          <button type="button" className="fixed inset-0 z-10 cursor-default" aria-label="Close" onClick={() => setOpen(false)} />
-          <div className="absolute z-20 mt-2 w-full rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-xl overflow-hidden animate-fadeIn">
-            {state.plans.map(plan => {
-              const pst = planStyle(plan.id)
-              const active = plan.id === level
-              return (
-                <button
-                  key={plan.id}
-                  type="button"
-                  onClick={() => choose(plan.id)}
-                  className={`w-full flex items-center gap-3 px-4 py-3 text-left transition-colors ${
-                    active
-                      ? 'bg-orange-50 dark:bg-orange-500/10'
-                      : 'hover:bg-gray-50 dark:hover:bg-gray-700/50'
-                  }`}
-                >
-                  <span className={`w-3 h-3 rounded-full bg-gradient-to-r ${pst.badge}`} />
-                  <span className="flex-1 min-w-0">
-                    <span className={`block text-sm font-bold ${active ? 'text-orange-600 dark:text-orange-400' : 'text-gray-900 dark:text-white'}`}>
-                      {plan.name}
-                    </span>
-                    <span className="block text-xs text-gray-400 truncate">{plan.tagline}</span>
-                  </span>
-                  {plan.popular && (
-                    <span className={`shrink-0 px-1.5 py-0.5 rounded-full bg-gradient-to-r ${pst.badge} text-white text-xs font-bold`}>
-                      Popular
-                    </span>
-                  )}
-                  {active && (
-                    <svg className="w-4 h-4 text-orange-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
-                    </svg>
-                  )}
-                </button>
-              )
-            })}
-          </div>
-        </>
-      )}
-    </div>
-  )
-}
-
-/* ── Step 2 — choose the access level (Standard / Pro / Pro+) ────── */
-
-function accessPrice(plan: MembershipPricingState['plans'][number], tier: PlanTier): { price: number; periodLabel: string; annual: boolean; cycle: BillingCycle } {
-  // Duration is fixed by the variant — Standard 90d, Pro 180d, Pro+ 1 year.
-  const cycle = BILLING_BY_TIER[tier]
-  const price = plan.tiers[tier][cycle]
-  const periodLabel = cycle === 'quarterly' ? '/90 days' : cycle === 'semiannual' ? '/180 days' : cycle === 'annual' ? '/year' : '/month'
-  return { price, periodLabel, annual: tier === 'Pro+', cycle }
-}
-
-export function AccessCards({ state, level, tier, onSelect, onChoose, selectedOnly }: {
-  state: MembershipPricingState
-  level: PlanLevel
+export function PlanTierToggle({ tier, onChange }: {
   tier: PlanTier
-  /** @deprecated duration is fixed by the variant; kept for call-site compat. */
-  billing?: BillingCycle
-  onSelect?: (t: PlanTier) => void
+  onChange: (t: PlanTier) => void
+}) {
+  return (
+    <div className="flex flex-col items-center gap-3">
+      <div className="inline-flex flex-wrap justify-center items-center gap-1 p-1 rounded-2xl bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
+        {TIER_ORDER.map((t) => {
+          const active = tier === t
+          return (
+            <button
+              key={t}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onChange(t)}
+              className={`relative min-w-[108px] sm:min-w-[148px] px-4 py-2.5 rounded-xl text-sm font-bold transition-all duration-200 ${
+                active
+                  ? 'bg-white dark:bg-gray-900 text-orange-600 dark:text-orange-400 shadow-sm ring-1 ring-orange-200 dark:ring-orange-500/30'
+                  : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+              }`}
+            >
+              <span className="flex items-center justify-center gap-1.5">
+                {TIER_LABEL[t]}
+                {t === 'Pro+' && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[10px] font-extrabold uppercase tracking-wide">
+                    Best value
+                  </span>
+                )}
+              </span>
+              <span className={`mt-0.5 block text-xs font-semibold ${active ? 'text-gray-500 dark:text-gray-400' : 'text-gray-400'}`}>
+                {VARIANT_DURATION[t]}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      <p className="text-xs text-gray-500 dark:text-gray-400 max-w-xl text-center">
+        {ACCESS_META[tier].blurb}
+      </p>
+    </div>
+  )
+}
+
+function monthlyEquivalentFor(price: number, cycle: BillingCycle): number {
+  if (cycle === 'annual') return Math.round(price / 12)
+  if (cycle === 'quarterly') return Math.round(price / 3)
+  if (cycle === 'semiannual') return Math.round(price / 6)
+  return price
+}
+
+/* ── All plans for the selected access variant ───────────────────── */
+
+export function PlanCards({ state, tier, onChoose, currentPlan }: {
+  state: MembershipPricingState
+  tier: PlanTier
   onChoose?: (level: PlanLevel, tier: PlanTier) => void
-  selectedOnly?: PlanTier
+  currentPlan?: string
 }) {
   if (!state.plans.length) {
     return (
@@ -410,86 +320,105 @@ export function AccessCards({ state, level, tier, onSelect, onChoose, selectedOn
       </div>
     )
   }
-  const plan = state.plans.find(p => p.id === level) ?? state.plans[0]
-  const st = planStyle(plan.id)
-  const tiers: PlanTier[] = ['Normal', 'Pro', 'Pro+']
 
-  const rules = plan.rules.filter(r => r.scope === 'All' || r.scope === 'Public page')
+  const meta = ACCESS_META[tier]
+  const gridClass =
+    state.plans.length <= 2
+      ? 'grid-cols-1 md:grid-cols-2'
+      : state.plans.length === 3
+        ? 'grid-cols-1 md:grid-cols-3'
+        : 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-4'
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-      {tiers.map(t => {
-        const meta = ACCESS_META[t]
-        const { price, periodLabel, annual, cycle } = accessPrice(plan, t)
-        const active = (selectedOnly ?? tier) === t
-        const monthlyEquivalent =
-          cycle === 'annual'
-            ? Math.round(price / 12)
-            : cycle === 'quarterly'
-              ? Math.round(price / 3)
-              : cycle === 'semiannual'
-                ? Math.round(price / 6)
-                : price
+    <div className={`grid ${gridClass} gap-5`}>
+      {state.plans.map((plan) => {
+        const st = planStyle(plan.id)
+        const { price, periodLabel, annual, cycle } = accessPrice(plan, tier)
+        const monthlyEquivalent = monthlyEquivalentFor(price, cycle)
+        const rules = plan.rules.filter((r) => r.scope === 'All' || r.scope === 'Public page')
+        const features = plan.features.filter((f) => f.scope === 'All' || f.scope === 'Public page')
+        const isCurrent = Boolean(currentPlan && currentPlan === plan.id)
 
         return (
           <div
-            key={t}
+            key={plan.id}
             className={`relative flex flex-col rounded-2xl border bg-white dark:bg-gray-800 shadow-sm hover:shadow-lg transition-all duration-200 overflow-hidden ${
-              active ? `border-transparent ring-2 ${st.ring}` : 'border-gray-200 dark:border-gray-700'
+              isCurrent
+                ? `border-transparent ring-2 ${st.ring}`
+                : plan.popular
+                  ? `border-transparent ring-2 ${st.ring}`
+                  : 'border-gray-200 dark:border-gray-700'
             }`}
           >
-            {annual && (
-              <span className={`absolute top-0 left-1/2 -translate-x-1/2 w-full text-center py-1 bg-gradient-to-r ${st.badge} text-white text-xs font-bold`}>
-                Annual Plan
+            {(plan.popular || isCurrent) && (
+              <span className={`absolute top-3 right-3 z-10 px-2.5 py-1 rounded-full bg-gradient-to-r ${st.badge} text-white text-[10px] font-bold uppercase tracking-wider shadow`}>
+                {isCurrent ? 'Current plan' : 'Most popular'}
               </span>
             )}
 
-            <button
-              type="button"
-              onClick={() => onSelect?.(t)}
-              className={`text-left p-5 ${annual ? 'pt-8' : 'pt-5'} bg-gradient-to-br ${st.gradient}`}
-            >
-              <div className="flex items-center justify-between">
-                <span className={`px-2.5 py-1 rounded-full text-xs font-extrabold ${st.chip}`}>{meta.label}</span>
-                <span className="text-xs uppercase tracking-wider text-gray-400">{meta.sub}</span>
+            <div className={`p-5 bg-gradient-to-br ${st.gradient}`}>
+              <div className="flex items-center justify-between gap-2 pr-20">
+                <span className={`px-2.5 py-1 rounded-full text-xs font-extrabold ${st.chip}`}>
+                  {plan.name}
+                </span>
               </div>
-              <p className="mt-2 text-xs text-gray-500 dark:text-gray-400 leading-relaxed min-h-[32px]">{meta.blurb}</p>
+              <p className="mt-2 text-xs text-gray-500 dark:text-gray-400 leading-relaxed min-h-[32px]">
+                {plan.tagline}
+              </p>
 
               <div className="mt-3 flex items-end gap-1">
-                <span className="text-3xl font-extrabold text-gray-900 dark:text-white">{formatPounds(price)}</span>
+                <span className="text-3xl font-extrabold text-gray-900 dark:text-white">
+                  {formatPounds(price)}
+                </span>
                 <span className="text-xs text-gray-400 mb-1">{periodLabel}</span>
               </div>
               <p className="text-xs text-emerald-600 mt-0.5">
-                {annual ? '12 months access · ' : ''}{formatPounds(monthlyEquivalent)}/mo equivalent
+                {annual ? '12 months access · ' : ''}
+                {formatPounds(monthlyEquivalent)}/mo equivalent
               </p>
-            </button>
+            </div>
 
             <div className="p-5 pt-4 flex-1 flex flex-col">
-              {t !== 'Normal' && (
-                <p className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">
-                  Everything in {t === 'Pro' ? 'Standard' : 'Pro'}, plus
-                </p>
+              <p className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">
+                {meta.label} · {VARIANT_DURATION[tier]}
+              </p>
+
+              {rules.length > 0 ? (
+                <ul className="space-y-2 flex-1">
+                  {rules.map((r) => (
+                    <li key={r.label} className="flex items-center justify-between gap-2 text-xs">
+                      <span className="text-gray-600 dark:text-gray-300">{r.label}</span>
+                      <span className="font-bold text-gray-800 dark:text-white">{r.values[tier]}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : features.length > 0 ? (
+                <ul className="space-y-2 flex-1">
+                  {features.map((f, i) => (
+                    <li key={`${f.text}-${i}`} className="flex items-start gap-2 text-xs text-gray-600 dark:text-gray-300">
+                      <svg className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                      </svg>
+                      <span>{f.text}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-gray-400 flex-1">Plan details are configured by MCOM Admin.</p>
               )}
-              <ul className="space-y-2 flex-1">
-                {rules.map(r => (
-                  <li key={r.label} className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-gray-600 dark:text-gray-300">{r.label}</span>
-                    <span className="font-bold text-gray-800 dark:text-white">{r.values[t]}</span>
-                  </li>
-                ))}
-              </ul>
+
               <button
                 type="button"
-                onClick={() => onChoose?.(plan.id, t)}
+                onClick={() => onChoose?.(plan.id, tier)}
                 className={`mt-5 w-full py-2.5 rounded-xl text-xs font-bold transition-all duration-200 ${
-                  annual
+                  annual || plan.popular || isCurrent
                     ? `bg-gradient-to-r ${st.badge} text-white hover:opacity-90 shadow-md`
-                    : active
-                      ? `bg-gradient-to-r ${st.badge} text-white hover:opacity-90 shadow-md`
-                      : 'border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700'
+                    : 'border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700'
                 }`}
               >
-                {annual ? `Get ${plan.name} ${meta.label} — Annual` : active ? `Choose ${plan.name} ${meta.label}` : `Select ${meta.label}`}
+                {annual
+                  ? `Get ${plan.name} ${meta.label} — Annual`
+                  : `Choose ${plan.name} ${meta.label}`}
               </button>
             </div>
           </div>
@@ -499,47 +428,74 @@ export function AccessCards({ state, level, tier, onSelect, onChoose, selectedOn
   )
 }
 
-/* ── Step 2 alt — comparison of the three access levels for a level ── */
+/* ── Compare all plans for the selected access variant ───────────── */
 
-export function AccessComparison({ state, level }: { state: MembershipPricingState; level: PlanLevel }) {
+export function PlanComparison({ state, tier }: { state: MembershipPricingState; tier: PlanTier }) {
   if (!state.plans.length) {
     return <p className="text-xs text-gray-500 dark:text-gray-400">Plan comparison details are loaded from the public plan catalogue.</p>
   }
-  const plan = state.plans.find(p => p.id === level) ?? state.plans[0]
-  const rules = plan.rules.filter(r => r.scope === 'All' || r.scope === 'Public page')
-  const tiers: PlanTier[] = ['Normal', 'Pro', 'Pro+']
-  const annualRow = { label: 'Annual plan', values: { Normal: '—', Pro: '—', 'Pro+': '✓' } as Record<PlanTier, string> }
-  const rows = [...rules.map(r => ({ label: r.label, values: r.values })), annualRow]
+
+  const labelSet: string[] = []
+  for (const plan of state.plans) {
+    for (const rule of plan.rules) {
+      if ((rule.scope === 'All' || rule.scope === 'Public page') && !labelSet.includes(rule.label)) {
+        labelSet.push(rule.label)
+      }
+    }
+  }
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-xs min-w-[520px]">
+      <table className="w-full text-xs min-w-[640px]">
         <thead>
           <tr className="text-left border-b border-gray-200 dark:border-gray-700">
-            <th className="py-2.5 pr-4 font-semibold text-gray-700 dark:text-gray-200">Access</th>
-            {tiers.map(t => (
-              <th key={t} className={`py-2.5 pr-4 font-semibold ${t === 'Pro+' ? 'text-orange-600 dark:text-orange-400' : 'text-gray-700 dark:text-gray-200'}`}>
-                {TIER_LABEL[t]}
-                <span className="block text-xs font-medium text-gray-400">{ACCESS_META[t].sub}</span>
-              </th>
-            ))}
+            <th className="py-2.5 pr-4 font-semibold text-gray-700 dark:text-gray-200">
+              {ACCESS_META[tier].label} · {VARIANT_DURATION[tier]}
+            </th>
+            {state.plans.map((plan) => {
+              const st = planStyle(plan.id)
+              const { price } = accessPrice(plan, tier)
+              return (
+                <th key={plan.id} className="py-2.5 pr-4 font-semibold text-gray-700 dark:text-gray-200">
+                  <span className={`inline-flex items-center gap-2`}>
+                    <span className={`px-2 py-0.5 rounded-full text-xs font-extrabold ${st.chip}`}>{plan.name}</span>
+                    <span className="font-bold text-gray-900 dark:text-white">{formatPounds(price)}</span>
+                  </span>
+                </th>
+              )
+            })}
           </tr>
         </thead>
         <tbody>
-          {rows.map((row, ri) => (
-            <tr key={ri} className="border-b border-gray-100 dark:border-gray-700/50 last:border-0">
-              <td className="py-2.5 pr-4 text-gray-500 dark:text-gray-400">{row.label}</td>
-              {tiers.map(t => (
-                <td key={t} className={`py-2.5 pr-4 font-medium ${row.label === 'Annual plan' && row.values[t] === '✓' ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-800 dark:text-gray-200'}`}>
-                  {row.values[t] ?? '—'}
-                </td>
-              ))}
+          {labelSet.map((label) => (
+            <tr key={label} className="border-b border-gray-100 dark:border-gray-700/50 last:border-0">
+              <td className="py-2.5 pr-4 text-gray-500 dark:text-gray-400">{label}</td>
+              {state.plans.map((plan) => {
+                const rule = plan.rules.find(
+                  (r) => r.label === label && (r.scope === 'All' || r.scope === 'Public page'),
+                )
+                return (
+                  <td key={plan.id} className="py-2.5 pr-4 font-medium text-gray-800 dark:text-gray-200">
+                    {rule?.values[tier] ?? '—'}
+                  </td>
+                )
+              })}
             </tr>
           ))}
         </tbody>
       </table>
     </div>
   )
+}
+
+/* ── Selected variant pricing helper ─────────────────────────────── */
+
+function accessPrice(plan: MembershipPricingState['plans'][number], tier: PlanTier): { price: number; periodLabel: string; annual: boolean; cycle: BillingCycle } {
+  // Duration is fixed by the variant — Standard 90d, Pro 180d, Pro+ 1 year.
+  const cycle = BILLING_BY_TIER[tier]
+  const price = plan.tiers[tier][cycle]
+  const periodLabel = cycle === 'quarterly' ? '/90 days' : cycle === 'semiannual' ? '/180 days' : cycle === 'annual' ? '/year' : '/month'
+  return { price, periodLabel, annual: tier === 'Pro+', cycle }
 }
 
 /* ── Billing toggle (Standard / Pro only) ────────────────────────── */

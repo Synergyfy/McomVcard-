@@ -3,10 +3,11 @@ import { Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import toast from 'react-hot-toast'
 import {
-  LevelDropdown,
-  AccessCards,
-  AccessComparison,
+  PlanTierToggle,
+  PlanCards,
+  PlanComparison,
   BILLING_BY_TIER,
+  TIER_LABEL,
   formatPounds,
   usePublicBusinessPlans,
   type PlanLevel,
@@ -27,7 +28,6 @@ export default function SubscriptionPage() {
   const [membership, setMembership] = useState<Membership | null>(null)
   const planName = membership?.tier?.name || user?.membership_level || 'Bronze'
   const planLevel = getPlanLevelFromName(planName)
-  const [level, setLevel] = useState<PlanLevel>(planLevel)
   const businessRules = rulesForContext(pricingState, planLevel, 'business')
   const currentPlan = pricingState.plans.find((p) => p.id === planLevel)
   const [myVcards, setMyVcards] = useState<VCard[]>([])
@@ -122,26 +122,26 @@ export default function SubscriptionPage() {
         </p>
 
         <div className="mb-8">
-          <p className="text-xs font-bold uppercase tracking-wider text-gray-400 mb-3">Step 1 · Choose your membership level</p>
-          <LevelDropdown state={pricingState} level={level} onChange={setLevel} />
+          <p className="text-xs font-bold uppercase tracking-wider text-gray-400 mb-3">Step 1 · Choose your access</p>
+          <PlanTierToggle tier={tier} onChange={setTier} />
         </div>
 
         <div className="mb-6">
-          <div className="flex flex-col items-center gap-3 mb-6">
-            <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Step 2 · Choose your access</p>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 text-xs font-semibold">
-              Standard 90 days · Pro 180 days · Pro+ 1 year
-            </span>
+          <div className="flex flex-col items-center gap-2 mb-5">
+            <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Step 2 · Choose your plan</p>
+            <p className="text-center text-xs text-gray-500 dark:text-gray-400">
+              Showing {TIER_LABEL[tier]} access across all business plans.
+            </p>
           </div>
-          <AccessCards state={pricingState} level={level} tier={tier} billing={billing} onSelect={setTier} onChoose={choose} />
+          <PlanCards state={pricingState} tier={tier} onChoose={choose} currentPlan={planLevel} />
         </div>
 
         <div className="rounded-2xl border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 p-5">
-          <h3 className="text-sm font-bold text-gray-900 dark:text-white mb-1">Compare {level} access</h3>
+          <h3 className="text-sm font-bold text-gray-900 dark:text-white mb-1">Compare {TIER_LABEL[tier]} across all plans</h3>
           <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
-            Pro+ is an annual membership and provides the highest level of access and benefits.
+            Pro+ is an annual plan and provides the highest level of access and benefits.
           </p>
-          <AccessComparison state={pricingState} level={level} />
+          <PlanComparison state={pricingState} tier={tier} />
         </div>
       </div>
     </div>
