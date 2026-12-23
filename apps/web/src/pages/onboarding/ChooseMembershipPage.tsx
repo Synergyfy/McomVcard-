@@ -5,11 +5,12 @@ import OnboardingLayout from '../../components/onboarding/OnboardingLayout'
 import { useAuth } from '../../contexts/AuthContext'
 import { buildSelection, saveOnboardingSelection, type OnboardingSelection } from '../../services/onboardingStore'
 import {
-  LevelDropdown,
-  AccessCards,
-  AccessComparison,
+  PlanTierToggle,
+  PlanCards,
+  PlanComparison,
   AudienceSwitch,
   BILLING_BY_TIER,
+  TIER_LABEL,
   usePublicBusinessPlans,
   type BillingCycle,
   type PlanLevel,
@@ -32,9 +33,7 @@ export default function ChooseMembershipPage() {
   const ctx = inviteQuery(searchParams.get('card'), searchParams.get('business'))
   const { state } = usePublicBusinessPlans()
   const [audience, setAudience] = useState<PricingAudience>('business')
-  const [level, setLevel] = useState<PlanLevel>('Gold')
   const [tier, setTier] = useState<PlanTier>('Normal')
-  const billing = BILLING_BY_TIER[tier]
 
   const businessName = user?.company_name || user?.name || 'your business'
 
@@ -94,38 +93,35 @@ export default function ChooseMembershipPage() {
         </div>
       ) : (
         <>
-          {/* Step 1 — level */}
+          {/* Step 1 — access variant toggle */}
           <div className="mb-8">
-            <p className="text-center text-xs font-bold uppercase tracking-wider text-gray-500 mb-3">Step 1 · Choose your membership level</p>
-            <LevelDropdown state={state} level={level} onChange={setLevel} />
+            <p className="text-center text-xs font-bold uppercase tracking-wider text-gray-500 mb-3">Step 1 · Choose your access</p>
+            <PlanTierToggle tier={tier} onChange={setTier} />
           </div>
 
-          {/* Step 2 — access */}
+          {/* Step 2 — all plans for the selected access variant */}
           <div className="mb-6">
-            <div className="flex flex-col items-center gap-3 mb-6">
-              <p className="text-center text-xs font-bold uppercase tracking-wider text-gray-500">Step 2 · Choose your access</p>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 text-xs font-semibold">
-                Standard 90 days · Pro 180 days · Pro+ 1 year
-              </span>
+            <div className="flex flex-col items-center gap-2 mb-5">
+              <p className="text-center text-xs font-bold uppercase tracking-wider text-gray-500">Step 2 · Choose your plan</p>
+              <p className="text-center text-xs text-gray-500 dark:text-gray-400">
+                Showing {TIER_LABEL[tier]} access across all business plans.
+              </p>
             </div>
 
-            <AccessCards
+            <PlanCards
               state={state}
-              level={level}
               tier={tier}
-              billing={billing}
-              onSelect={setTier}
               onChoose={choose}
             />
           </div>
 
           {/* Comparison */}
           <div className="mb-8 rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-6">
-            <h2 className="text-base font-bold text-gray-900 dark:text-white mb-1">Compare {level} access</h2>
+            <h2 className="text-base font-bold text-gray-900 dark:text-white mb-1">Compare {TIER_LABEL[tier]} across all plans</h2>
             <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
-              Pro+ is an annual membership and provides the highest level of access and benefits.
+              Pro+ is an annual plan and provides the highest level of access and benefits.
             </p>
-            <AccessComparison state={state} level={level} />
+            <PlanComparison state={state} tier={tier} />
           </div>
         </>
       )}
