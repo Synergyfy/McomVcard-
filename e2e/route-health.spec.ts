@@ -20,8 +20,6 @@ const ADMIN_ROUTES = [
   '/admin/engagement',
   '/admin/shareable-content',
   '/admin/membership/consumer-memberships',
-  '/admin/membership/memberships',
-  '/admin/membership/pricing',
   '/admin/membership/subcards',
   '/admin/notices',
   '/admin/plans',

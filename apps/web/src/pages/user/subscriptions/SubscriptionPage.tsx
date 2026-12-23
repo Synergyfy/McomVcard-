@@ -10,7 +10,6 @@ import {
   TIER_LABEL,
   formatPounds,
   usePublicBusinessPlans,
-  type PlanLevel,
   type PlanTier,
 } from '../../../components/public/PricingCards'
 import { MembershipLimitCard } from '../../../components/membership/MembershipLimitCard'
@@ -42,7 +41,7 @@ export default function SubscriptionPage() {
   const businessDisplayName = user?.company_name || user?.name || 'Your Business'
   const tierDisplay = tier === 'Normal' ? 'Standard' : tier
 
-  const choose = (lvl: PlanLevel, t: PlanTier) =>
+  const choose = (lvl: string, t: PlanTier) =>
     toast.success(`${lvl} ${t === 'Normal' ? 'Standard' : t} selected — our team will contact you to confirm`)
 
   return (

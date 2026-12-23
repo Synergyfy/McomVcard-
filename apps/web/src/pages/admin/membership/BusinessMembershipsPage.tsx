@@ -54,7 +54,7 @@ export default function BusinessMembershipsPage() {
           <h1 className="text-base font-bold text-gray-900 dark:text-white">Business Memberships &amp; Plan Subscriptions</h1>
           <p className="text-xs text-gray-500 dark:text-gray-400">Live business accounts, configured plans ({plans.length}), and active memberships ({memberships.length}).</p>
         </div>
-        <Link to="/admin/membership/pricing" className="px-4 py-2 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600">
+        <Link to="/admin/plans" className="px-4 py-2 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600">
           Edit Business Plans &amp; Pricing
         </Link>
       </div>

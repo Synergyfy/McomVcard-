@@ -44,8 +44,8 @@ export interface PlanRule {
 }
 
 export interface PlanCard {
-  id: PlanLevel
-  name: PlanLevel
+  id: string
+  name: string
   tagline: string
   popular?: boolean
   features: PlanFeature[]
@@ -83,6 +83,13 @@ export function emptyMembershipPricingState(): MembershipPricingState {
   }
 }
 
+/** Match a known level token anywhere in the plan's level/name (e.g. "Platinum Plan"). */
+function matchPlanLevel(...values: Array<string | null | undefined>): PlanLevel | null {
+  const haystack = values.filter(Boolean).join(' ').toLowerCase()
+  if (!haystack) return null
+  return PLAN_LEVELS.find((level) => haystack.includes(level.toLowerCase())) ?? null
+}
+
 export function plansToPricingState(rows: Plan[]): MembershipPricingState {
   const plans: PlanCard[] = rows.map((p) => {
     const variants = Array.isArray(p.variants) ? p.variants : []
@@ -101,7 +108,14 @@ export function plansToPricingState(rows: Plan[]): MembershipPricingState {
         scope: 'All',
       }
     }
-    const matchedLevel = PLAN_LEVELS.find((l) => l.toLowerCase() === String(p.level || p.name || '').toLowerCase()) ?? 'Bronze'
+    const rawName = String(p.name ?? '').trim()
+    const rawLevel = String(p.level ?? '').trim()
+    const matchedLevel = matchPlanLevel(rawLevel, rawName)
+    // Keep normalized level ids for the known Bronze/Silver/Gold/Platinum
+    // plans so rule lookups work; fall back to the API id for custom names so
+    // two unmatched plans can never collide as duplicate "Bronze" cards.
+    const planId = matchedLevel ?? String(p.id ?? rawName ?? 'plan')
+    const displayName = rawName || matchedLevel || planId
     const rawRules = Array.isArray(p.rules) ? p.rules : []
     const mappedRules: PlanRule[] = rawRules.map((r) => ({
       label: r.label,
@@ -114,8 +128,8 @@ export function plansToPricingState(rows: Plan[]): MembershipPricingState {
       },
     }))
     return {
-      id: matchedLevel,
-      name: matchedLevel,
+      id: planId,
+      name: displayName,
       tagline: p.description ?? '',
       popular: Boolean(p.popular),
       features: Array.isArray(p.features) ? p.features : [],
@@ -221,7 +235,7 @@ const PLAN_STYLES: Record<string, { chip: string; ring: string; badge: string; g
   },
 }
 
-export function planStyle(level: PlanLevel) {
+export function planStyle(level: string) {
   return PLAN_STYLES[level] ?? PLAN_STYLES.Bronze
 }
 
@@ -310,7 +324,7 @@ function monthlyEquivalentFor(price: number, cycle: BillingCycle): number {
 export function PlanCards({ state, tier, onChoose, currentPlan }: {
   state: MembershipPricingState
   tier: PlanTier
-  onChoose?: (level: PlanLevel, tier: PlanTier) => void
+  onChoose?: (level: string, tier: PlanTier) => void
   currentPlan?: string
 }) {
   if (!state.plans.length) {

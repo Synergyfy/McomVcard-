@@ -54,8 +54,6 @@ const navGroups: NavGroup[] = [
         sub: [
           { to: '/admin/plans', label: 'Plans & Variants' },
           { to: '/admin/access-passes', label: 'Access Passes' },
-          { to: '/admin/membership/pricing', label: 'Pricing Display' },
-          { to: '/admin/membership/memberships', label: 'Memberships' },
           { to: '/admin/membership/consumer-memberships', label: 'Consumer Levels & Rules' },
           { to: '/admin/membership/subcards', label: 'Subcard Unlock Queue' },
           { to: '/admin/ecards', label: 'eCards & Vouchers' },

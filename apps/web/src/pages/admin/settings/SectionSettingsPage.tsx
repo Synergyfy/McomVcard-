@@ -29,7 +29,7 @@ const SECTION_META: Record<SettingsSectionKey, { title: string; subtitle: string
   membership: {
     title: 'Membership Plan Settings',
     subtitle: 'Single source of truth for Business plans and Consumer VCard levels.',
-    primaryLink: { label: 'Manage Business Plans', to: '/admin/membership/pricing' },
+    primaryLink: { label: 'Manage Business Plans', to: '/admin/plans' },
   },
   allocation: {
     title: 'Allocation & Subcard Rules',
@@ -197,7 +197,7 @@ export default function SectionSettingsPage({ section }: { section: SettingsSect
               <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <h2 className="text-sm font-bold text-gray-900 dark:text-white">Business Plans ({plans.length})</h2>
-                  <Link to="/admin/membership/pricing" className="text-xs text-orange-600 hover:underline">Edit Plans →</Link>
+                  <Link to="/admin/plans" className="text-xs text-orange-600 hover:underline">Edit Plans →</Link>
                 </div>
                 {plans.length === 0 ? (
                   <p className="text-xs text-gray-500">No business plans configured.</p>
