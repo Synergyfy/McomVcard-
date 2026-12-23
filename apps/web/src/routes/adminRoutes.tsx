@@ -58,8 +58,6 @@ const VM_BizVCardTemplates = lazy(() => import('../pages/admin/card-management/B
 const VM_ConVCardTemplates = lazy(() => import('../pages/admin/card-management/ConsumerVCardTemplatesPage'))
 const VM_TemplateBuilder = lazy(() => import('../pages/admin/card-management/TemplateBuilderPage'))
 const VM_QrCustomizer = lazy(() => import('../pages/admin/vcard-management/QrCustomizerPage'))
-const MembershipPricing = lazy(() => import('../pages/admin/membership/MembershipPricingPage'))
-const MembershipMembershipsHub = lazy(() => import('../pages/admin/membership/MembershipsHubPage'))
 const MembershipBusinessMemberships = lazy(() => import('../pages/admin/membership/BusinessMembershipsPage'))
 const MembershipConsumerMemberships = lazy(() => import('../pages/admin/membership/ConsumerMembershipsPage'))
 const QR_Dashboard = lazy(() => import('../pages/admin/qr-management/QRDashboardPage'))
@@ -132,13 +130,13 @@ export const adminRouteElements = (
         <Route path="/admin/vcard-management/dynamic-qr" element={<Navigate to="/admin/vcard-management/template-builder?tab=qr" replace />} />
         <Route path="/admin/vcard-management/activity" element={<Navigate to="/admin/vcard-management/template-builder?tab=activity" replace />} />
         <Route path="/admin/vcard-management/version-history" element={<Navigate to="/admin/vcard-management/template-builder?tab=history" replace />} />
-        <Route path="/admin/membership" element={<Navigate to="/admin/membership/pricing" replace />} />
-        <Route path="/admin/membership/plans" element={<Navigate to="/admin/membership/pricing" replace />} />
-        <Route path="/admin/membership/activity" element={<Navigate to="/admin/membership/pricing" replace />} />
-        <Route path="/admin/membership/pricing" element={<MembershipPricing />} />
-        <Route path="/admin/membership/memberships" element={<MembershipMembershipsHub />} />
-        <Route path="/admin/membership/plan-builder" element={<Navigate to="/admin/membership/pricing" replace />} />
-        <Route path="/admin/membership/entitlements" element={<Navigate to="/admin/membership/pricing?section=entitlements" replace />} />
+        <Route path="/admin/membership" element={<Navigate to="/admin/plans" replace />} />
+        <Route path="/admin/membership/plans" element={<Navigate to="/admin/plans" replace />} />
+        <Route path="/admin/membership/activity" element={<Navigate to="/admin/plans" replace />} />
+        <Route path="/admin/membership/pricing" element={<Navigate to="/admin/plans" replace />} />
+        <Route path="/admin/membership/memberships" element={<Navigate to="/admin/plans" replace />} />
+        <Route path="/admin/membership/plan-builder" element={<Navigate to="/admin/plans" replace />} />
+        <Route path="/admin/membership/entitlements" element={<Navigate to="/admin/plans" replace />} />
         <Route path="/admin/membership/business-memberships" element={<MembershipBusinessMemberships />} />
         <Route path="/admin/membership/consumer-memberships" element={<MembershipConsumerMemberships />} />
         <Route path="/admin/membership/subcards" element={<SubcardsPage />} />
@@ -147,9 +145,9 @@ export const adminRouteElements = (
         <Route path="/admin/vouchers" element={<ECardsPage />} />
         <Route path="/admin/engagement" element={<EngagementPage />} />
         <Route path="/admin/shareable-content" element={<ShareableContentPage />} />
-        <Route path="/admin/membership/upgrades" element={<Navigate to="/admin/membership/pricing?section=upgrades" replace />} />
-        <Route path="/admin/membership/promotions" element={<Navigate to="/admin/membership/pricing?section=promotions" replace />} />
-        <Route path="/admin/membership/settings" element={<Navigate to="/admin/membership/pricing?section=settings" replace />} />
+        <Route path="/admin/membership/upgrades" element={<Navigate to="/admin/membership/consumer-memberships" replace />} />
+        <Route path="/admin/membership/promotions" element={<Navigate to="/admin/plans" replace />} />
+        <Route path="/admin/membership/settings" element={<Navigate to="/admin/settings/membership" replace />} />
         <Route path="/admin/qr/dashboard" element={<QR_Dashboard />} />
         <Route path="/admin/qr/codes" element={<QR_Codes />} />
         <Route path="/admin/qr/dynamic" element={<QR_Codes />} />

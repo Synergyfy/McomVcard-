@@ -7,7 +7,6 @@ import {
   PlanComparison,
   TIER_LABEL,
   usePublicBusinessPlans,
-  type PlanLevel,
   type PlanTier,
   type PricingAudience,
 } from '../../components/public/PricingCards'
@@ -33,7 +32,7 @@ export default function PublicPricingPage() {
     setSearchParams({ audience }, { replace: true })
   }, [audience, setSearchParams])
 
-  const choose = (_lvl: PlanLevel, _t: PlanTier) => {
+  const choose = (_lvl: string, _t: PlanTier) => {
     navigate('/login')
   }
 

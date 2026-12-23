@@ -13,7 +13,6 @@ import {
   TIER_LABEL,
   usePublicBusinessPlans,
   type BillingCycle,
-  type PlanLevel,
   type PlanTier,
   type PricingAudience,
 } from '../../components/public/PricingCards'
@@ -37,7 +36,7 @@ export default function ChooseMembershipPage() {
 
   const businessName = user?.company_name || user?.name || 'your business'
 
-  const choose = (lvl: PlanLevel, t: PlanTier) => {
+  const choose = (lvl: string, t: PlanTier) => {
     const effectiveBilling: BillingCycle = BILLING_BY_TIER[t]
     const sel: OnboardingSelection = buildSelection(state, lvl, t, effectiveBilling)
     saveOnboardingSelection(sel)

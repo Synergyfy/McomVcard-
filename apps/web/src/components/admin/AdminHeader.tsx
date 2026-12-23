@@ -15,7 +15,6 @@ const pageTitles: Record<string, string> = {
   '/admin': 'Dashboard', '/admin/businesses': 'Businesses', '/admin/consumers': 'Consumers',
   '/admin/vcards': 'VCards', '/admin/cards': 'Cards', '/admin/plans': 'Pricing & Membership',
   '/admin/access-passes': 'Access Passes',
-  '/admin/membership/pricing': 'Pricing & Plans', '/admin/membership/memberships': 'Memberships',
   '/admin/content-sharing': 'Content & Sharing', '/admin/integrations': 'Integrations',
   '/admin/analytics': 'Reports & Analytics', '/admin/settings': 'Settings',
 }
@@ -40,7 +39,7 @@ function relativeTime(value: string): string {
 function notificationLink(type: string): string {
   if (type === 'business') return '/admin/businesses'
   if (type === 'card' || type === 'vcard') return '/admin/cards'
-  if (type === 'membership') return '/admin/membership/memberships'
+  if (type === 'membership') return '/admin/plans'
   return '/admin/activity-logs'
 }
 

@@ -1,4 +1,4 @@
-import type { BillingCycle, MembershipPricingState, PlanLevel, PlanTier } from '../types/business'
+import type { BillingCycle, MembershipPricingState, PlanTier } from '../types/business'
 import { loadSeasons, seasonStatus, type Season } from './catalogStore'
 
 export function formatPounds(value: number): string {
@@ -12,7 +12,7 @@ export function formatPounds(value: number): string {
 /* ------------------------------------------------------------------ */
 
 export interface OnboardingSelection {
-  level: PlanLevel
+  level: string
   tier: PlanTier
   billing: BillingCycle
   planName: string
@@ -48,7 +48,7 @@ export function onboardingSeason(now = new Date()): Season | undefined {
 
 export function buildSelection(
   state: MembershipPricingState,
-  level: PlanLevel,
+  level: string,
   tier: PlanTier,
   billing: BillingCycle,
   now = new Date(),

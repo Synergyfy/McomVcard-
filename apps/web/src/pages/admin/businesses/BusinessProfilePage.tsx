@@ -235,7 +235,7 @@ export default function BusinessProfilePage() {
         <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-gray-900 dark:text-white">Available Business Plans ({plans.length})</h2>
-            <Link to="/admin/membership/pricing" className="text-xs text-orange-600 hover:underline">Manage Plans →</Link>
+            <Link to="/admin/plans" className="text-xs text-orange-600 hover:underline">Manage Plans →</Link>
           </div>
           {plans.length === 0 ? (
             <p className="text-xs text-gray-500 py-6 text-center">No business plans configured in PostgreSQL.</p>

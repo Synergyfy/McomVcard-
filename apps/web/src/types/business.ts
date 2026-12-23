@@ -34,8 +34,8 @@ export interface PlanRule {
 }
 
 export interface PlanCard {
-    id: PlanLevel
-    name: PlanLevel
+    id: string
+    name: string
     tagline: string
     popular?: boolean
     features: PlanFeature[]
