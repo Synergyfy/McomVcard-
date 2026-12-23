@@ -3,13 +3,13 @@ import type { Plan } from '../../services/plans'
 import { plansService } from '../../services/plans'
 
 /* ------------------------------------------------------------------ */
-/*  Membership pricing primitives — backed by /api/plans/public.        */
+/*  Plan pricing primitives — backed by /api/plans/public.               */
 /*                                                                     */
 /*  Hierarchy used everywhere:                                         */
 /*    Level   — Bronze / Silver / Gold / Platinum                      */
 /*    Access  — Standard (Normal) / Pro / Pro+                         */
 /*                                                                     */
-/*  Pro+ is presented as the annual membership option, so its card     */
+/*  Pro+ is presented as the annual plan option, so its card          */
 /*  always quotes the annual price regardless of the billing toggle.   */
 /* ------------------------------------------------------------------ */
 
@@ -162,9 +162,9 @@ export function usePublicBusinessPlans() {
 export type PricingAudience = 'business' | 'consumer'
 
 export const ACCESS_META: Record<PlanTier, { label: string; sub: string; annual?: boolean; blurb: string }> = {
-  Normal: { label: 'Standard', sub: 'Access', blurb: 'The entry access membership for this level.' },
+  Normal: { label: 'Standard', sub: 'Access', blurb: 'The entry access plan for this level.' },
   Pro: { label: 'Pro', sub: 'Enhanced Access', blurb: 'Everything in Standard, plus additional Pro benefits.' },
-  'Pro+': { label: 'Pro+', sub: 'Annual Membership', annual: true, blurb: 'The full Pro+ membership for the year — strongest value and highest access.' },
+  'Pro+': { label: 'Pro+', sub: 'Annual Plan', annual: true, blurb: 'The full Pro+ plan for the year — strongest value and highest access.' },
 }
 
 export const TIER_LABEL: Record<PlanTier, string> = {
@@ -250,7 +250,7 @@ export function AudienceSwitch({ audience, onChange }: { audience: PricingAudien
   )
 }
 
-/* ── Step 1 — choose the membership level ────────────────────────── */
+/* ── Step 1 — choose the plan level ──────────────────────────────── */
 
 export function LevelSelector({ state, level, onChange }: {
   state: MembershipPricingState
@@ -288,7 +288,7 @@ export function LevelSelector({ state, level, onChange }: {
   )
 }
 
-/* ── Step 1 alt — membership level as a dropdown selector ─────────── */
+/* ── Step 1 alt — plan level as a dropdown selector ───────────────── */
 
 export function LevelDropdown({ state, level, onChange }: {
   state: MembershipPricingState
@@ -299,7 +299,7 @@ export function LevelDropdown({ state, level, onChange }: {
   if (!state.plans.length) {
     return (
       <div className="w-full max-w-sm mx-auto px-4 py-3 rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-center text-xs text-gray-500 dark:text-gray-400">
-        Loading business membership plans…
+        Loading business plans…
       </div>
     )
   }
@@ -406,7 +406,7 @@ export function AccessCards({ state, level, tier, onSelect, onChoose, selectedOn
   if (!state.plans.length) {
     return (
       <div className="rounded-2xl border border-dashed border-gray-200 dark:border-gray-700 p-8 text-center text-sm text-gray-500 dark:text-gray-400">
-        Business membership plans will appear here once configured by Admin.
+        Business plans will appear here once configured by Admin.
       </div>
     )
   }
@@ -440,7 +440,7 @@ export function AccessCards({ state, level, tier, onSelect, onChoose, selectedOn
           >
             {annual && (
               <span className={`absolute top-0 left-1/2 -translate-x-1/2 w-full text-center py-1 bg-gradient-to-r ${st.badge} text-white text-xs font-bold`}>
-                Annual Membership
+                Annual Plan
               </span>
             )}
 
@@ -508,7 +508,7 @@ export function AccessComparison({ state, level }: { state: MembershipPricingSta
   const plan = state.plans.find(p => p.id === level) ?? state.plans[0]
   const rules = plan.rules.filter(r => r.scope === 'All' || r.scope === 'Public page')
   const tiers: PlanTier[] = ['Normal', 'Pro', 'Pro+']
-  const annualRow = { label: 'Annual membership', values: { Normal: '—', Pro: '—', 'Pro+': '✓' } as Record<PlanTier, string> }
+  const annualRow = { label: 'Annual plan', values: { Normal: '—', Pro: '—', 'Pro+': '✓' } as Record<PlanTier, string> }
   const rows = [...rules.map(r => ({ label: r.label, values: r.values })), annualRow]
 
   return (
@@ -530,7 +530,7 @@ export function AccessComparison({ state, level }: { state: MembershipPricingSta
             <tr key={ri} className="border-b border-gray-100 dark:border-gray-700/50 last:border-0">
               <td className="py-2.5 pr-4 text-gray-500 dark:text-gray-400">{row.label}</td>
               {tiers.map(t => (
-                <td key={t} className={`py-2.5 pr-4 font-medium ${row.label === 'Annual membership' && row.values[t] === '✓' ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-800 dark:text-gray-200'}`}>
+                <td key={t} className={`py-2.5 pr-4 font-medium ${row.label === 'Annual plan' && row.values[t] === '✓' ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-800 dark:text-gray-200'}`}>
                   {row.values[t] ?? '—'}
                 </td>
               ))}

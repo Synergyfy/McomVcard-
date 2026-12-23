@@ -7,6 +7,7 @@ import { Roles } from '../roles/decorators/roles.decorator'
 import { PlansService } from './plans.service'
 import { CreatePlanDto, UpdatePlanDto, PlanLevel, PlanAudience } from './dto/plan.dto'
 import { PlanResponseDto } from './dto/plan-response.dto'
+import { ApiResponse as ApiEnvelope } from '../../lib/utils/api-response'
 
 @ApiTags('Plans')
 @Controller('plans')
@@ -84,9 +85,9 @@ export class PlansController {
   @ApiResponse({ status: 400, description: 'Invalid input or duplicate plan' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiResponse({ status: 403, description: 'Forbidden - Admin role required' })
-  async create(@Body() dto: CreatePlanDto): Promise<{ success: boolean; message: string; data: PlanResponseDto; statusCode: number }> {
+  async create(@Body() dto: CreatePlanDto): Promise<ApiEnvelope<PlanResponseDto>> {
     const plan = await this.plansService.create(dto)
-    return { success: true, message: 'Plan created', data: plan, statusCode: 201 }
+    return ApiEnvelope.success(plan, 'Plan created', 201)
   }
 
   @Get()
@@ -98,19 +99,19 @@ export class PlansController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async findAll(
     @Query('audience') audience?: PlanAudience,
-  ): Promise<{ success: boolean; message: string; data: PlanResponseDto[]; statusCode: number }> {
+  ): Promise<ApiEnvelope<PlanResponseDto[]>> {
     const plans = await this.plansService.findAll(audience)
-    return { success: true, message: 'Plans retrieved', data: plans, statusCode: 200 }
+    return ApiEnvelope.success(plans, 'Plans retrieved', 200)
   }
 
   @Public()
   @Get('public')
   @ApiOperation({ summary: 'List active business plans (public)' })
   @ApiResponse({ status: 200, description: 'List of active business plans', type: [PlanResponseDto] })
-  async findPublicBusinessPlans(): Promise<{ success: boolean; message: string; data: PlanResponseDto[]; statusCode: number }> {
+  async findPublicBusinessPlans(): Promise<ApiEnvelope<PlanResponseDto[]>> {
     const plans = await this.plansService.findAll('business')
     const active = plans.filter((plan) => plan.status === 'active')
-    return { success: true, message: 'Public business plans retrieved', data: active, statusCode: 200 }
+    return ApiEnvelope.success(active, 'Public business plans retrieved', 200)
   }
 
   @Get('seed')
@@ -121,9 +122,9 @@ export class PlansController {
   @ApiResponse({ status: 200, description: 'Default plans seeded', type: [PlanResponseDto] })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiResponse({ status: 403, description: 'Forbidden - Admin role required' })
-  async seedDefaults(): Promise<{ success: boolean; message: string; data: PlanResponseDto[]; statusCode: number }> {
+  async seedDefaults(): Promise<ApiEnvelope<PlanResponseDto[]>> {
     const plans = await this.plansService.seedDefaults()
-    return { success: true, message: 'Default plans seeded', data: plans, statusCode: 200 }
+    return ApiEnvelope.success(plans, 'Default plans seeded', 200)
   }
 
   @Get('level/:level/audience/:audience')
@@ -138,9 +139,9 @@ export class PlansController {
   async findByLevelAndAudience(
     @Param('level') level: PlanLevel,
     @Param('audience') audience: PlanAudience,
-  ): Promise<{ success: boolean; message: string; data: PlanResponseDto; statusCode: number }> {
+  ): Promise<ApiEnvelope<PlanResponseDto>> {
     const plan = await this.plansService.findByLevelAndAudience(level, audience)
-    return { success: true, message: 'Plan retrieved', data: plan, statusCode: 200 }
+    return ApiEnvelope.success(plan, 'Plan retrieved', 200)
   }
 
   @Get(':id')
@@ -153,9 +154,9 @@ export class PlansController {
   @ApiResponse({ status: 404, description: 'Plan not found' })
   async findOne(
     @Param('id', new ParseUUIDPipe()) id: string,
-  ): Promise<{ success: boolean; message: string; data: PlanResponseDto; statusCode: number }> {
+  ): Promise<ApiEnvelope<PlanResponseDto>> {
     const plan = await this.plansService.findOne(id)
-    return { success: true, message: 'Plan retrieved', data: plan, statusCode: 200 }
+    return ApiEnvelope.success(plan, 'Plan retrieved', 200)
   }
 
   @Patch(':id')
@@ -172,9 +173,9 @@ export class PlansController {
   async update(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: UpdatePlanDto,
-  ): Promise<{ success: boolean; message: string; data: PlanResponseDto; statusCode: number }> {
+  ): Promise<ApiEnvelope<PlanResponseDto>> {
     const plan = await this.plansService.update(id, dto)
-    return { success: true, message: 'Plan updated', data: plan, statusCode: 200 }
+    return ApiEnvelope.success(plan, 'Plan updated', 200)
   }
 
   @Delete(':id')
@@ -189,8 +190,8 @@ export class PlansController {
   @ApiResponse({ status: 404, description: 'Plan not found' })
   async remove(
     @Param('id', new ParseUUIDPipe()) id: string,
-  ): Promise<{ success: boolean; message: string; data: null; statusCode: number }> {
+  ): Promise<ApiEnvelope<null>> {
     await this.plansService.remove(id)
-    return { success: true, message: 'Plan deleted', data: null, statusCode: 200 }
+    return ApiEnvelope.message('Plan deleted', 200)
   }
 }

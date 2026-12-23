@@ -94,20 +94,30 @@ export interface PlanPayload {
   isDefault?: boolean
 }
 
+/** Extract the plan list from either a bare array or a nested API envelope. */
+function toPlanArray(payload: unknown): Plan[] {
+  if (Array.isArray(payload)) return payload as Plan[]
+  if (payload && typeof payload === 'object') {
+    const nested = (payload as { data?: unknown }).data
+    if (Array.isArray(nested)) return nested as Plan[]
+  }
+  return []
+}
+
 export const plansService = {
   async list(audience?: PlanAudience): Promise<Plan[]> {
     const res = await adminClient.get('/admin/plans', { params: audience ? { audience } : undefined })
-    return res.data as Plan[]
+    return toPlanArray(res.data)
   },
 
   async listPublic(audience?: PlanAudience): Promise<Plan[]> {
     try {
       const res = await api.get('/plans/public', { params: audience ? { audience } : undefined })
-      return Array.isArray(res.data) ? (res.data as Plan[]) : []
+      return toPlanArray(res.data)
     } catch {
       try {
         const res = await api.get('/plans', { params: audience ? { audience } : undefined })
-        return Array.isArray(res.data) ? (res.data as Plan[]) : []
+        return toPlanArray(res.data)
       } catch {
         return []
       }

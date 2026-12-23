@@ -41,22 +41,22 @@ export default function PublicPricingPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-gray-50 to-white dark:from-gray-900 dark:to-gray-950">
-      <Helmet><title>Membership Pricing - MCOM VCard</title></Helmet>
+      <Helmet><title>Plan Pricing - MCOM VCard</title></Helmet>
 
       {/* Hero */}
       <div className="pt-14 pb-10 px-4 text-center">
         <div className="max-w-3xl mx-auto">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600 text-xs font-semibold mb-4">
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
-            Membership &amp; Acquisition
+            Plans &amp; Acquisition
           </span>
           <h1 className="text-3xl md:text-5xl font-extrabold text-gray-900 dark:text-white tracking-tight">
             {audience === 'business' ? 'Pricing that grows with your business' : 'How Consumers Get an MCOM VCard'}
           </h1>
           <p className="mt-4 text-sm md:text-base text-gray-500 dark:text-gray-400 max-w-2xl mx-auto">
             {audience === 'business'
-              ? 'Business memberships across Bronze, Silver, Gold, and Platinum with Standard, Pro, and Pro+ access — configured by MCOM Admin.'
-              : 'Consumers never purchase a VCard directly. Your Consumer VCard and membership level are issued through participating businesses, promotional campaigns, loyalty milestones, or Family & Friends invitations.'}
+              ? 'Business plans across Bronze, Silver, Gold, and Platinum with Standard, Pro, and Pro+ access — configured by MCOM Admin.'
+              : 'Consumers never purchase a VCard directly. Your Consumer VCard and plan level are issued through participating businesses, promotional campaigns, loyalty milestones, or Family & Friends invitations.'}
           </p>
 
           {/* Audience switch */}
@@ -90,7 +90,7 @@ export default function PublicPricingPage() {
                   Issued by Participating Businesses &amp; Campaigns
                 </h2>
                 <p className="mt-2 text-sm text-gray-600 dark:text-gray-300 leading-relaxed max-w-xl">
-                  MCOM VCard is designed so consumers never buy a membership card. Connect with a participating business, claim an offer or loyalty milestone, or accept a Family &amp; Friends subcard invitation to unlock your Consumer VCard, Central Wallet, eCards, and level progression.
+                  MCOM VCard is designed so consumers never buy a plan directly. Connect with a participating business, claim an offer or loyalty milestone, or accept a Family &amp; Friends subcard invitation to unlock your Consumer VCard, Central Wallet, eCards, and level progression.
                 </p>
               </div>
               <div className="flex flex-col gap-2.5 shrink-0">
@@ -113,7 +113,7 @@ export default function PublicPricingPage() {
               {[
                 { title: 'Business Issuance', desc: 'Scan or claim a Consumer VCard directly from a participating local business.' },
                 { title: 'Campaigns & Offers', desc: 'Join seasonal or promotional campaigns to receive cards and eCards.' },
-                { title: 'Loyalty & Rewards', desc: 'Progress automatically through membership levels via scans, shares, and redemptions.' },
+                { title: 'Loyalty & Rewards', desc: 'Progress automatically through plan levels via scans, shares, and redemptions.' },
                 { title: 'Family & Friends', desc: 'Receive locked Family or Friend subcards and attached eCards from cardholders.' },
               ].map((item) => (
                 <div key={item.title} className="rounded-2xl bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-700 p-4">
@@ -137,7 +137,7 @@ export default function PublicPricingPage() {
                 <>
                   {/* Step 1 */}
                   <div className="mb-8">
-                    <p className="text-center text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-3">Step 1 · Choose your membership level</p>
+                    <p className="text-center text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-3">Step 1 · Choose your plan</p>
                     <LevelDropdown state={state} level={level} onChange={setLevel} />
                   </div>
 
@@ -146,7 +146,7 @@ export default function PublicPricingPage() {
                     <div className="flex flex-col items-center gap-4">
                       <p className="text-center text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Step 2 · Choose your access</p>
                       <div className="flex flex-wrap items-center justify-center gap-2">
-                        <span className="text-xs text-gray-500 dark:text-gray-400 font-semibold">Business Membership</span>
+                        <span className="text-xs text-gray-500 dark:text-gray-400 font-semibold">Business Plan</span>
                         <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 text-xs font-semibold">
                           Standard 90 days · Pro 180 days · Pro+ 1 year
                         </span>
@@ -164,7 +164,7 @@ export default function PublicPricingPage() {
                   />
 
                   <p className="text-center text-xs text-gray-500 dark:text-gray-400 mt-6">
-                    Standard gives access. Pro is the upgrade. Pro+ is the annual membership with the highest access and benefits.
+                    Standard gives access. Pro is the upgrade. Pro+ is the annual plan with the highest access and benefits.
                   </p>
                 </>
               )}
@@ -176,7 +176,7 @@ export default function PublicPricingPage() {
             <div className="max-w-5xl mx-auto rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-8">
               <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-1">Compare {level} access</h2>
               <p className="text-xs text-gray-500 dark:text-gray-400 mb-6">
-                Standard · Pro · Pro+ — what each access level includes for {level}. Pro+ is an annual membership and provides the highest level of access and benefits.
+                Standard · Pro · Pro+ — what each access level includes for {level}. Pro+ is an annual plan and provides the highest level of access and benefits.
               </p>
               <AccessComparison state={state} level={level} />
             </div>
