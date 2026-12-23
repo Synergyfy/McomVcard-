@@ -2294,17 +2294,12 @@ export default function TemplateBuilderPage() {
   const [sectors, setSectors] = useState<string[]>([])
 
   const [catalogSectors, setCatalogSectors] = useState<Sector[]>(() => loadSectors())
-  const [catalogLoading, setCatalogLoading] = useState(loadSectors().length === 0)
-  const [catalogError, setCatalogError] = useState<string | null>(null)
   useEffect(() => {
     /* The admin portal signs in with its own bearer token, so fetch the
        Central Hub sector catalogue through the admin API client. */
     let cancelled = false
     fetchSectors(adminApi).then(list => {
-      if (cancelled) return
-      setCatalogSectors([...list])
-      setCatalogError(list.length === 0 ? getCatalogError() : null)
-      setCatalogLoading(false)
+      if (!cancelled) setCatalogSectors([...list])
     })
     return () => { cancelled = true }
   }, [])
