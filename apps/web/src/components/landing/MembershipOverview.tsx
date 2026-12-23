@@ -14,7 +14,7 @@ import {
   TIER_LABEL,
   ACCESS_META,
   usePublicBusinessPlans,
-  type MembershipPricingState,
+  type PlanCard,
   type PlanLevel,
   type PlanTier,
 } from '../public/PricingCards'
@@ -41,9 +41,11 @@ export default function MembershipOverview({ ctaTo = '/membership', ctaLabel = '
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
-          {['Bronze', 'Silver', 'Gold', 'Platinum'].map((lv) => (
-            <LevelCard key={lv} level={lv as PlanLevel} state={state} />
-          ))}
+          {state.plans.length > 0
+            ? state.plans.map((plan) => <LevelCard key={plan.id} plan={plan} />)
+            : ['Bronze', 'Silver', 'Gold', 'Platinum'].map((lv) => (
+                <EmptyLevelCard key={lv} level={lv as PlanLevel} />
+              ))}
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-3">
@@ -60,21 +62,21 @@ export default function MembershipOverview({ ctaTo = '/membership', ctaLabel = '
   )
 }
 
-function LevelCard({ level, state }: { level: PlanLevel; state: MembershipPricingState }) {
-  const [hoverTier, setHoverTier] = useState<PlanTier>('Pro')
-  const plan = state.plans.find((p) => p.id === level) ?? state.plans[0]
-  const st = planStyle(plan?.id ?? level)
-
-  if (!plan) {
-    return (
-      <div className="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 overflow-hidden">
-        <div className={`h-14 bg-gradient-to-br ${st.gradient} flex items-center justify-center`}>
-          <span className={`px-3 py-1 rounded-full text-xs font-extrabold ${st.chip}`}>{level}</span>
-        </div>
-        <div className="p-5 text-xs text-gray-500 dark:text-gray-400">Configured by Admin via Business Plans.</div>
+function EmptyLevelCard({ level }: { level: PlanLevel }) {
+  const st = planStyle(level)
+  return (
+    <div className="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 overflow-hidden">
+      <div className={`h-14 bg-gradient-to-br ${st.gradient} flex items-center justify-center`}>
+        <span className={`px-3 py-1 rounded-full text-xs font-extrabold ${st.chip}`}>{level}</span>
       </div>
-    )
-  }
+      <div className="p-5 text-xs text-gray-500 dark:text-gray-400">Configured by Admin via Plans &amp; Variants.</div>
+    </div>
+  )
+}
+
+function LevelCard({ plan }: { plan: PlanCard }) {
+  const [hoverTier, setHoverTier] = useState<PlanTier>('Pro')
+  const st = planStyle(plan.id)
 
   const headline = plan.rules.filter((r) => r.scope === 'All' || r.scope === 'Public page')
   const topRules = headline.slice(0, 3)

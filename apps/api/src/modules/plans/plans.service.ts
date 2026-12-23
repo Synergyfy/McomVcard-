@@ -1,6 +1,6 @@
-import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common'
+import { Injectable, NotFoundException, BadRequestException, ForbiddenException, Optional } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Repository } from 'typeorm'
+import { In, Repository } from 'typeorm'
 import {
   Plan,
   PlanAudience,
@@ -16,18 +16,23 @@ import {
 } from './plan-variants'
 import { CreatePlanDto, UpdatePlanDto } from './dto/plan.dto'
 import { PlanResponseDto } from './dto/plan-response.dto'
+import { PLAN_ORDER_MODES, PlanOrderMode } from './dto/plan-order.dto'
+import { SettingsService } from '../settings/settings.service'
 
 export type PlanLevel = string
 export type { PlanAudience }
 export type PlanAccessTier = 'Normal' | 'Pro' | 'Pro+'
 
 const PLAN_AUDIENCES: PlanAudience[] = ['business', 'consumer']
+export const PLAN_ORDER_SETTING_KEY = 'plans_order_mode'
 
 @Injectable()
 export class PlansService {
   constructor(
     @InjectRepository(Plan)
     private readonly planRepository: Repository<Plan>,
+    @Optional()
+    private readonly settingsService?: SettingsService,
   ) {}
 
   async create(dto: CreatePlanDto): Promise<PlanResponseDto> {
@@ -93,7 +98,80 @@ export class PlansService {
       where,
       order: { audience: 'ASC', sortOrder: 'ASC', createdAt: 'ASC' },
     })
-    return plans.map(PlanResponseDto.fromEntity)
+    const dtos = plans.map(PlanResponseDto.fromEntity)
+    const mode = await this.getOrderMode()
+    return this.sortPlans(dtos, mode)
+  }
+
+  async getOrderMode(): Promise<PlanOrderMode> {
+    const raw = await this.settingsService?.get(PLAN_ORDER_SETTING_KEY)
+    return PLAN_ORDER_MODES.includes(raw as PlanOrderMode) ? (raw as PlanOrderMode) : 'custom'
+  }
+
+  async setOrderMode(mode: PlanOrderMode): Promise<PlanOrderMode> {
+    if (!PLAN_ORDER_MODES.includes(mode)) {
+      throw new BadRequestException(`Invalid plan order mode. Must be one of: ${PLAN_ORDER_MODES.join(', ')}`)
+    }
+    await this.settingsService?.set(PLAN_ORDER_SETTING_KEY, mode, 'plans')
+    return mode
+  }
+
+  /**
+   * Persist a manual plan order and switch the global order mode to custom so
+   * every plan fetch in MCOM VCard uses this sequence.
+   */
+  async reorder(planIds: string[]): Promise<void> {
+    const ids = [...new Set((planIds ?? []).map((id) => String(id).trim()).filter(Boolean))]
+    if (ids.length === 0) {
+      throw new BadRequestException('At least one plan ID is required')
+    }
+
+    const found = await this.planRepository.find({ where: { id: In(ids) } })
+    const byId = new Map(found.map((plan) => [plan.id, plan]))
+    const plans = ids.map((id, index) => {
+      const plan = byId.get(id)
+      if (!plan) throw new NotFoundException(`Plan not found: ${id}`)
+      plan.sortOrder = index
+      plan.displayOrder = index
+      return plan
+    })
+
+    await this.planRepository.save(plans)
+    await this.setOrderMode('custom')
+  }
+
+  private sortPlans(plans: PlanResponseDto[], mode: PlanOrderMode): PlanResponseDto[] {
+    const time = (value: Date | string | null | undefined): number => {
+      if (!value) return 0
+      const ms = new Date(value).getTime()
+      return Number.isFinite(ms) ? ms : 0
+    }
+    const standardPrice = (plan: PlanResponseDto): number => {
+      const variant = (plan.variants ?? []).find((v) => v.key === 'standard')
+      return Number(variant?.price ?? 0)
+    }
+
+    if (mode === 'price_asc') {
+      return [...plans].sort(
+        (a, b) =>
+          standardPrice(a) - standardPrice(b) ||
+          (a.sortOrder ?? 0) - (b.sortOrder ?? 0) ||
+          time(a.createdAt) - time(b.createdAt),
+      )
+    }
+    if (mode === 'created_at') {
+      return [...plans].sort((a, b) => time(b.createdAt) - time(a.createdAt))
+    }
+    if (mode === 'updated_at') {
+      return [...plans].sort((a, b) => time(b.updatedAt) - time(a.updatedAt))
+    }
+    // custom: sortOrder is the admin-defined rank. The repository query order
+    // above is stable, so ties keep the existing audience/created ordering.
+    return [...plans].sort(
+      (a, b) =>
+        (a.sortOrder ?? 0) - (b.sortOrder ?? 0) ||
+        (a.displayOrder ?? 0) - (b.displayOrder ?? 0),
+    )
   }
 
   async findOne(id: string): Promise<PlanResponseDto> {
