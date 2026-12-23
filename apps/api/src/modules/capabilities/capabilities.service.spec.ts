@@ -141,8 +141,9 @@ describe('CapabilitiesService enforcement', () => {
   })
 
   it('uses the local configuration of the VCard plan bundled with a Central membership', async () => {
+    const localPlanId = '11111111-1111-4111-8111-111111111111'
     const centralPlan = {
-      id: 'central-plan',
+      id: localPlanId,
       name: 'Gold',
       configuration: null,
       features: [],
@@ -179,7 +180,7 @@ describe('CapabilitiesService enforcement', () => {
           mcomMembershipTier: 'Pro',
           mcomAccess: {
             allowed: true,
-            planId: 'central-plan',
+            planId: localPlanId,
             planName: 'Gold Standard',
             membershipLevel: 'Gold',
             quotas: { maxVCards: 999 },
@@ -199,6 +200,38 @@ describe('CapabilitiesService enforcement', () => {
     expect(result.planName).toBe('Gold')
     expect(result.capabilities.maxVCards).toMatchObject({ mode: 'limited', limit: 50 })
     expect(result.capabilities.rewards?.mode).toBe('disabled')
+  })
+
+  it('does not query the local UUID plan table for an opaque Central plan id', async () => {
+    const plansRepo = {
+      findOne: jest.fn(),
+      createQueryBuilder: jest.fn(),
+    }
+    const serviceWithRepos = new CapabilitiesService(
+      plansRepo as any,
+      { find: jest.fn().mockResolvedValue([]) } as any,
+      {
+        findOne: jest.fn().mockResolvedValue({
+          id: 'user-1',
+          mcomCanAccessVcard: true,
+          mcomAccess: {
+            allowed: true,
+            planId: 'whitelabel_vcard',
+            quotas: { maxVCards: 4 },
+            limits: {},
+          },
+        }),
+      } as any,
+      { findOne: jest.fn() } as any,
+      { findOne: jest.fn() } as any,
+      { find: jest.fn().mockResolvedValue([]) } as any,
+    )
+
+    const result = await serviceWithRepos.resolveForUser('user-1')
+
+    expect(plansRepo.findOne).not.toHaveBeenCalled()
+    expect(result.source).toBe('central')
+    expect(result.quotas.maxVCards).toBe(4)
   })
 
   it('resolves a purchased access pass and enforces its configuration', async () => {
