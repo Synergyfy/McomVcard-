@@ -17,6 +17,9 @@ export class SeasonResponseDto {
   @ApiProperty({ example: 'active' })
   status!: string
 
+  @ApiProperty({ example: '#F97316' })
+  color!: string
+
   @ApiProperty({ example: '2026-01-01T00:00:00.000Z' })
   created_at!: Date
 
@@ -31,6 +34,7 @@ export class SeasonResponseDto {
     dto.starts_at = season.startsAt
     dto.ends_at = season.endsAt
     dto.status = season.status
+    dto.color = season.color ?? '#F97316'
     dto.created_at = season.createdAt
     dto.updated_at = season.updatedAt
 

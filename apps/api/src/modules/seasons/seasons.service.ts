@@ -23,6 +23,7 @@ export class SeasonsService {
         startsAt: new Date(dto.starts_at),
         endsAt: new Date(dto.ends_at),
         status: 'active',
+        color: dto.color ?? '#F97316',
       }),
     )
 
@@ -71,6 +72,7 @@ export class SeasonsService {
     if (dto.name !== undefined) patch.name = dto.name
     if (dto.starts_at !== undefined) patch.startsAt = new Date(dto.starts_at)
     if (dto.ends_at !== undefined) patch.endsAt = new Date(dto.ends_at)
+    if (dto.color !== undefined) patch.color = dto.color
 
     await this.seasonsRepo.update({ id }, patch)
 

@@ -4,7 +4,7 @@ import { DataSource, ILike, In, IsNull, Repository } from 'typeorm'
 import { UsersService } from '../users/users.service'
 import { User } from '../users/entities/user.entity'
 import { MembershipTier } from '../memberships/entities/membership-tier.entity'
-import { findDefaultTier, findTierByIdentity, isMembershipActive } from '../memberships/utils/tier-resolver'
+import { findDefaultTier, findTierByIdentity, isMembershipActive, resolveEffectiveLevel } from '../memberships/utils/tier-resolver'
 import { FamilyInvitation } from './entities/family-invitation.entity'
 import { CreateFamilyInvitationDto } from './dto/family-invitation.dto'
 import { randomBytes } from 'crypto'
@@ -347,27 +347,11 @@ export class ConsumerService {
     const required = template.requiredMembershipLevel?.trim()
     if (allowedNames.length === 0 && !required) return
 
-    const membership = await this.membershipsRepo.findOne({
-      where: { userId, status: 'active' },
-      relations: { tier: true },
-    })
-
-    let currentName = ''
-    if (membership?.tier) {
-      if (!isMembershipActive(membership)) {
-        throw new ForbiddenException(
-          allowedNames.length
-            ? `This template is available to ${allowedNames.join(', ')} memberships.`
-            : `This template requires a ${required} membership`,
-        )
-      }
-      currentName = membership.tier.name.trim()
-    } else {
-      /* Central Hub can carry a membership level before the local
-         membership record exists (e.g. a freshly linked account). */
-      const user = await this.usersService.findById(userId)
-      currentName = (user?.mcomMembershipTier || user?.mcomMembershipLevel || '').trim()
-    }
+    /* Level sources mirror the capabilities service: an active consumer plan
+       subscription wins, then a legacy membership tier, then the Central Hub
+       level mirrored onto the user record. */
+    const level = await resolveEffectiveLevel(this.membershipsRepo.manager, userId, 'consumer')
+    const currentName = level?.name.trim() ?? ''
 
     if (!currentName) {
       throw new ForbiddenException(
@@ -400,7 +384,7 @@ export class ConsumerService {
     if (!requiredTier) {
       throw new ForbiddenException(`This template is restricted to the ${required} membership tier`)
     }
-    const currentTier = membership?.tier ?? await this.membershipTiersRepo.findOne({
+    const currentTier = level?.tier ?? await this.membershipTiersRepo.findOne({
       where: { name: ILike(currentName) },
       order: { sortOrder: 'ASC' },
     })
