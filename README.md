@@ -1,6 +1,6 @@
-# McomVcard Application
+### McomVcard Application
 
-A monorepo containing both backend API (NestJS) and frontend (React/App Router) components for the Mcomvcard platform.
+A monorepo containing both backend API (NestJS) and frontend (React/App Router) components for the Mcomvcard platform.....
 
 ## Table of Contents
 
