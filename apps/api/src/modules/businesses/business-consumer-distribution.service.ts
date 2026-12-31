@@ -16,6 +16,7 @@ import { Membership } from '../memberships/entities/membership.entity'
 import { User } from '../users/entities/user.entity'
 import { ActivityLog } from '../activity/entities/activity-log.entity'
 import { CapabilitiesService } from '../capabilities/capabilities.service'
+import { resolveEffectiveLevel } from '../memberships/utils/tier-resolver'
 import { MailService } from '../mail/mail.service'
 import { escapeHtml } from '../mail/html-escape.util'
 
@@ -134,11 +135,11 @@ export class BusinessConsumerDistributionService {
     const user = await this.usersRepo.findOne({ where: { email: ILike(email) } })
     if (!user) return
 
-    const membership = await this.membershipsRepo.findOne({
-      where: { userId: user.id, status: 'active' },
-      relations: { tier: true },
-    })
-    const currentLevel = (membership?.tier?.name || user.mcomMembershipTier || user.mcomMembershipLevel || '').trim()
+    /* Level sources mirror the capabilities service: an active consumer plan
+       subscription wins, then a legacy membership tier, then the Central Hub
+       level mirrored onto the user record. */
+    const level = await resolveEffectiveLevel(this.usersRepo.manager, user.id, 'consumer')
+    const currentLevel = level?.name ?? ''
     if (!currentLevel) {
       throw new ForbiddenException(
         `This template is available to ${allowedNames.join(', ')} memberships. The customer has no active membership level.`,

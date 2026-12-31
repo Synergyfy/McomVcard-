@@ -17,7 +17,7 @@ import { Template } from './entities/template.entity'
 import { AnalyticsEvent } from '../analytics/entities/analytics-event.entity'
 import { ActivityLog } from '../activity/entities/activity-log.entity'
 import { Membership } from '../memberships/entities/membership.entity'
-import { isMembershipActive } from '../memberships/utils/tier-resolver'
+import { isMembershipActive, resolveEffectiveLevel } from '../memberships/utils/tier-resolver'
 import { MembershipTier } from '../memberships/entities/membership-tier.entity'
 import { MembershipBenefit } from '../memberships/entities/membership-benefit.entity'
 import { Benefit } from '../memberships/entities/benefit.entity'
@@ -1611,12 +1611,13 @@ export class CardsService {
     const allowedNames = this.templateAssignmentTiers(template)
     if (!required && allowedNames.length === 0) return null
 
-    const membership = await this.membershipsRepo.findOne({
-      where: { userId, status: 'active' },
-      relations: { tier: true },
-    })
+    /* The member's level can come from a purchased plan (the commercial
+       catalog), a legacy membership tier, or the Central Hub mirror — same
+       priority as the capabilities service. */
+    const audience = template.isConsumer ? 'consumer' : template.isBusiness ? 'business' : null
+    const level = await resolveEffectiveLevel(this.membershipsRepo.manager, userId, audience)
 
-    if (!membership?.tier || !isMembershipActive(membership)) {
+    if (!level) {
       throw new ForbiddenException(
         allowedNames.length
           ? `This template is available to ${allowedNames.join(', ')} memberships.`
@@ -1624,7 +1625,7 @@ export class CardsService {
       )
     }
 
-    const currentName = membership.tier.name.trim()
+    const currentName = level.name
     if (allowedNames.length) {
       const currentLower = currentName.toLowerCase()
       const currentBase = baseMembershipLevel(currentName)
@@ -1637,7 +1638,7 @@ export class CardsService {
           `This template is available to ${allowedNames.join(', ')} memberships. Your current level: ${currentName}`,
         )
       }
-      if (!required) return { membership, requiredTier: null, allowedNames }
+      if (!required) return { level, requiredTier: null, allowedNames }
     }
 
     const requiredTier = await this.tiersRepo.findOne({
@@ -1649,16 +1650,22 @@ export class CardsService {
       throw new ForbiddenException(`This template is restricted to the ${required} membership tier`)
     }
 
-    const userRank = Number(membership.tier.sortOrder ?? 0)
+    const currentTier =
+      level.tier ??
+      (await this.tiersRepo.findOne({
+        where: { name: ILike(currentName) },
+        order: { sortOrder: 'ASC' },
+      }))
+    const userRank = Number(currentTier?.sortOrder ?? 0)
     const requiredRank = Number(requiredTier.sortOrder ?? 0)
 
     if (userRank < requiredRank) {
       throw new ForbiddenException(
-        `This template requires ${requiredTier.name} membership or higher. Your current tier: ${membership.tier.name}`,
+        `This template requires ${requiredTier.name} membership or higher. Your current tier: ${currentName}`,
       )
     }
 
-    return { membership, requiredTier, allowedNames }
+    return { level, requiredTier, allowedNames }
   }
 
   private async assertTemplateClaimable(userId: string, template: Template, type: CardType) {
@@ -1677,7 +1684,7 @@ export class CardsService {
         ? {
             allowed: true,
             reason: 'membership_sufficient',
-            user_tier: gate.membership.tier.name,
+            user_tier: gate.level.name,
             required_tier: gate.requiredTier?.name ?? null,
             allowed_tiers: gate.allowedNames,
           }

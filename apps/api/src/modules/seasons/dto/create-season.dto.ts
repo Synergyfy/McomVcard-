@@ -1,4 +1,4 @@
-import { IsDateString, IsOptional, IsString, MaxLength, MinLength } from 'class-validator'
+import { IsDateString, IsHexColor, IsOptional, IsString, MaxLength, MinLength } from 'class-validator'
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
 
 export class CreateSeasonDto {
@@ -15,4 +15,9 @@ export class CreateSeasonDto {
   @ApiProperty({ example: '2026-11-30T23:59:59.000Z', description: 'Season end date' })
   @IsDateString()
   ends_at: string
+
+  @ApiPropertyOptional({ example: '#F97316', description: 'Season accent color used by countdowns' })
+  @IsOptional()
+  @IsHexColor()
+  color?: string
 }

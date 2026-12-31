@@ -355,7 +355,7 @@ export default function BusinessVCardTemplatesPage() {
             <p className="text-xs text-gray-500 dark:text-gray-400">Design master Business VCard experiences â€” commerce and growth tools for businesses across the platform.</p>
           </div>
           <div className="flex gap-2">
-            <button onClick={() => navigate('/admin/vcard-management/template-builder')} className="px-3 py-1.5 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600">Create Template</button>
+            <button onClick={() => navigate('/admin/vcard-management/template-builder?type=business')} className="px-3 py-1.5 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600">Create Template</button>
           </div>
         </div>
       </div>
@@ -597,7 +597,7 @@ export default function BusinessVCardTemplatesPage() {
             </div>
             <p className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-1">No Business VCard Templates Found</p>
             <p className="text-xs text-gray-400 mb-4">Try adjusting your search or filter criteria, or create your first template.</p>
-            <button onClick={() => navigate('/admin/vcard-management/template-builder')} className="px-4 py-2 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600">Create First Template</button>
+            <button onClick={() => navigate('/admin/vcard-management/template-builder?type=business')} className="px-4 py-2 rounded-lg bg-orange-500 text-white text-xs font-semibold hover:bg-orange-600">Create First Template</button>
           </div>
         )}
       </div>
@@ -607,7 +607,7 @@ export default function BusinessVCardTemplatesPage() {
         <h4 className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-3">Quick Actions</h4>
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
           {[
-            { label: 'Create Template', icon: 'M12 6v6m0 0v6m0-6h6m-6 0H6', action: () => navigate('/admin/vcard-management/template-builder') },
+            { label: 'Create Template', icon: 'M12 6v6m0 0v6m0-6h6m-6 0H6', action: () => navigate('/admin/vcard-management/template-builder?type=business') },
             { label: 'Assign to Business', icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857', action: () => navigate('/admin/vcard-management/assignment') },
             { label: 'Manage Dynamic QR', icon: 'M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z', action: () => navigate('/admin/vcard-management/dynamic-qr') },
             { label: 'Publish All Drafts', icon: 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z', action: async () => {

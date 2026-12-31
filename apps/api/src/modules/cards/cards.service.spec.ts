@@ -16,6 +16,8 @@ import { AnalyticsEvent } from '../analytics/entities/analytics-event.entity'
 import { ActivityLog } from '../activity/entities/activity-log.entity'
 import { Membership } from '../memberships/entities/membership.entity'
 import { MembershipTier } from '../memberships/entities/membership-tier.entity'
+import { SubscribedPlan } from '../subscriptions/entities/subscribed-plan.entity'
+import { User } from '../users/entities/user.entity'
 import { MembershipBenefit } from '../memberships/entities/membership-benefit.entity'
 import { Benefit } from '../memberships/entities/benefit.entity'
 import { Season } from '../seasons/entities/season.entity'
@@ -159,6 +161,21 @@ describe('CardsService', () => {
     analyticsRepo = createMockRepo()
     membershipsRepo = createMockRepo()
     tiersRepo = createMockRepo()
+    /* resolveEffectiveLevel reaches SubscribedPlan / Membership / User through
+       repo.manager — route those lookups back to the same mocks so the
+       membership-tier path stays exercised. */
+    const subscribedPlansRepo = createMockRepo()
+    subscribedPlansRepo.find!.mockResolvedValue([])
+    const usersLookupRepo = createMockRepo()
+    usersLookupRepo.findOne!.mockResolvedValue(null)
+    ;(membershipsRepo as any).manager = {
+      getRepository: (entity: unknown) =>
+        entity === Membership
+          ? membershipsRepo
+          : entity === SubscribedPlan
+            ? subscribedPlansRepo
+            : usersLookupRepo,
+    }
     businessesService = { findOwned: jest.fn(), findOne: jest.fn() }
     seasonsRepo = createMockRepo()
     ;(seasonsRepo as any).createQueryBuilder = jest.fn().mockReturnValue({

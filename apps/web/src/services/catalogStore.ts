@@ -321,6 +321,7 @@ export async function fetchSeasons(client: AxiosInstance = api): Promise<Season[
       description: s.description ?? '',
       createdAt: s.created_at ?? new Date().toISOString(),
     }))
+    notifySeasonsChange()
   } catch {
     // ignore
   }
@@ -329,6 +330,19 @@ export async function fetchSeasons(client: AxiosInstance = api): Promise<Season[
 
 export function loadSeasons(): Season[] {
   return seasonsMemory
+}
+
+/* Listeners notified whenever the season store changes (fetch, upsert,
+   delete) so components reading loadSeasons() can re-render. */
+const seasonListeners = new Set<() => void>()
+
+export function onSeasonsChange(fn: () => void): () => void {
+  seasonListeners.add(fn)
+  return () => { seasonListeners.delete(fn) }
+}
+
+function notifySeasonsChange() {
+  seasonListeners.forEach(fn => fn())
 }
 
 export function getSeason(id: string): Season | undefined {
@@ -345,6 +359,7 @@ export function upsertSeason(input: Season): Season {
   if (idx >= 0) list[idx] = input
   else list.unshift(input)
   seasonsMemory = list
+  notifySeasonsChange()
   return input
 }
 
@@ -354,6 +369,7 @@ export function newSeason(): Season {
 
 export function deleteSeason(id: string) {
   seasonsMemory = loadSeasons().filter((s) => s.id !== id)
+  notifySeasonsChange()
 }
 
 /* ------------------------------------------------------------------ */

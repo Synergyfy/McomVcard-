@@ -5,11 +5,10 @@ import toast from 'react-hot-toast'
 import { upsertTemplate, nextTemplateId, nextTemplateNumber, getUserTemplate, type StoredTemplate } from '../../../services/vcardTemplateStore'
 import ScrollingVCard from '../../../components/common/ScrollingVCard'
 import QrCodeSvg from '../../../components/admin/QrCodeSvg'
-import { CountdownSectionBody, SeasonCountdown } from '../../../components/admin/SeasonCountdown'
-import { loadSectors, fetchSectors, loadSeasons, fetchSeasons, seasonStatus, type Sector } from '../../../services/catalogStore'
+import { CountdownSectionBody, SeasonCountdown, chosenActiveSeason } from '../../../components/admin/SeasonCountdown'
+import { loadSectors, fetchSectors, fetchSeasons, type Sector } from '../../../services/catalogStore'
 import { adminApi } from '../../../services/adminAuth'
-import { adminService } from '../../../services/admin'
-import type { MembershipTierConfig } from '../../../types'
+import { plansService, type Plan } from '../../../services/plans'
 import { DEFAULT_QR_CUSTOMIZATION, setQrCustomization, consumeQrCustomization, saveBuilderDraft, loadBuilderDraft, clearBuilderDraft } from '../../../services/qrCustomizerStore'
 import { vcardTemplateApi } from '../../../services/vcardTemplateApi'
 import {
@@ -355,7 +354,7 @@ export const SECTIONS: SectionDef[] = [
     desc: 'Live countdown to an upcoming season — shown above the banner',
     fields: [
       { key: 'seasonIds', label: 'Seasons', type: 'text', optional: true },
-      { key: 'label', label: 'Label', type: 'text', placeholder: 'Season starts in', optional: true },
+      { key: 'label', label: 'Label', type: 'text', placeholder: 'Season ends in', optional: true },
     ],
   },
   {
@@ -1112,11 +1111,11 @@ const WIZARD_STEPS: WizardStepDef[] = [
     id: 'assignment',
     label: '2. Assignment',
     short: 'Assignment',
-    desc: 'Attach the template to membership levels.',
+    desc: 'Attach the template to plans.',
     helpTitle: 'Step 2 — Assignment',
     help: [
-      'Pick which business memberships or consumer levels can use this template.',
-      'Leave every level cleared to allow all memberships. Click a tier group to select all of its variants.',
+      'Pick which business or consumer plans can use this template.',
+      'Leave every plan cleared to allow all plans. Click a plan to select all of its variants.',
       'Save the assignment so it applies when the template is published.',
     ],
     icon: 'M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4',
@@ -1198,7 +1197,7 @@ const DEFAULT_ITEMS: Record<string, Record<string, string>[]> = {
 const DEFAULT_VALUES: Record<string, Record<string, string>> = {
   banner: { image: '' },
   profile: { avatar: '', name: '{fullname}', designation: '{designation}', description: 'Welcome to my {business_name}!' },
-  countdown: { label: 'Season starts in' },
+  countdown: { label: 'Season ends in' },
   appointment: { heading: 'Make an Appointment', button: 'Request Appointment' },
   qr: { qrMode: 'Generate by System', heading: 'Scan my QR Code', qrType: 'Open this VCard', qrDestination: 'https://vcard.mcom/b/this-card', qrPosition: 'Right', qrSize: 'Medium', qrDynamic: 'true', qrImage: '', qrColor: '#111827', qrBgColor: '#ffffff', qrLogo: '', qrStyle: 'square' },
   contactForm: { heading: 'Contact Us', button: 'Send Message' },
@@ -1223,14 +1222,9 @@ function buildInitialState(): SectionState[] {
         values[field.key] = DEFAULT_VALUES[section.id]?.[field.key] ?? ''
       }
     })
-    /* Season countdown sits above the banner by default and counts down to
-       the next upcoming season. Running and ended seasons are never used. */
-    if (section.id === 'countdown' && !values.seasonIds) {
-      values.seasonIds = loadSeasons()
-        .filter(s => seasonStatus(s) === 'upcoming')
-        .map(s => s.id)
-        .join(',')
-    }
+    /* Season countdown sits above the banner by default. Seasons are NOT
+       pre-selected — the admin picks them in the section editor so the
+       countdown (and its colour) only reflects chosen seasons. */
     /* Share Centre options are opt-in — the admin reveals them with the
        plus menu before they appear in the builder or on the card. */
     const enabled = (SECTION_CENTRES[section.id] ?? 'other') !== 'share'
@@ -2256,8 +2250,8 @@ function WizardStepper({ active, onSelect, onHelp }: {
   )
 }
 
-/* Palette used when rendering the live membership-tier groups in the
-   Assignment step. Tier names themselves come from the membership API. */
+/* Palette used when rendering the live plan groups in the Assignment step.
+   Plan names and variants come from the plans API, filtered by audience. */
 const TIER_ACCENTS = [
   { dot: 'bg-amber-500', chip: 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300' },
   { dot: 'bg-gray-400', chip: 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300' },
@@ -2267,23 +2261,15 @@ const TIER_ACCENTS = [
   { dot: 'bg-emerald-400', chip: 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' },
 ]
 
-function tierGroupLabel(groupKey: string): string {
-  return groupKey.replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
-}
-
-function tierGroupKey(tier: MembershipTierConfig): string {
-  return (tier.group_key || tier.slug?.split('-')[0] || tier.name).trim().toLowerCase()
-}
-
-function describeTierLoadError(err: unknown): string {
+function describePlanLoadError(err: unknown): string {
   const status = (err as { response?: { status?: number } } | null)?.response?.status
   if (!status) {
     return 'Could not reach the server. Check that the API is running and that VITE_API_URL points at it.'
   }
   if (status === 401) return 'Your session has expired. Sign in again, then retry.'
-  if (status === 403) return 'You do not have permission to view membership levels — an admin role is required.'
-  if (status === 404) return 'Membership tiers endpoint not found — the API may be running an older build that does not include it.'
-  return `Failed to load membership levels (HTTP ${status}). Try again, or check the API logs.`
+  if (status === 403) return 'You do not have permission to view plans — an admin role is required.'
+  if (status === 404) return 'Plans endpoint not found — the API may be running an older build that does not include it.'
+  return `Failed to load plans (HTTP ${status}). Try again, or check the API logs.`
 }
 
 export default function TemplateBuilderPage() {
@@ -2295,9 +2281,7 @@ export default function TemplateBuilderPage() {
     searchParams.get('type') === 'consumer' ? 'consumer' : 'business'
   )
   const [templateUses, setTemplateUses] = useState<string[]>(['General purpose'])
-  const [seasons, setSeasons] = useState<string[]>(() =>
-    loadSeasons().filter(s => seasonStatus(s) === 'upcoming').map(s => s.id)
-  )
+  const [seasons, setSeasons] = useState<string[]>([])
   const [sectors, setSectors] = useState<string[]>([])
 
   const [catalogSectors, setCatalogSectors] = useState<Sector[]>(() => loadSectors())
@@ -2357,40 +2341,45 @@ export default function TemplateBuilderPage() {
   /* Assignment step */
   const [assignMemberships, setAssignMemberships] = useState<string[]>([])
   const [openTierGroup, setOpenTierGroup] = useState<string | null>(null)
-  const [membershipTiers, setMembershipTiers] = useState<MembershipTierConfig[]>([])
-  const [tiersLoading, setTiersLoading] = useState(true)
-  const [tiersError, setTiersError] = useState<string | null>(null)
-  const [tiersReload, setTiersReload] = useState(0)
+  const [assignPlans, setAssignPlans] = useState<Plan[]>([])
+  const [plansLoading, setPlansLoading] = useState(true)
+  const [plansError, setPlansError] = useState<string | null>(null)
+  const [plansReload, setPlansReload] = useState(0)
 
   useEffect(() => {
     let cancelled = false
-    setTiersLoading(true)
-    setTiersError(null)
-    adminService.getMembershipTiers()
-      .then(tiers => {
-        if (!cancelled) setMembershipTiers(tiers.filter(tier => tier.is_active !== false))
+    setPlansLoading(true)
+    setPlansError(null)
+    plansService.list(templateType)
+      .then(list => {
+        if (!cancelled) setAssignPlans(list.filter(plan => plan.status === 'active'))
       })
       .catch((err: unknown) => {
-        if (!cancelled) setTiersError(describeTierLoadError(err))
+        if (!cancelled) setPlansError(describePlanLoadError(err))
       })
-      .finally(() => { if (!cancelled) setTiersLoading(false) })
+      .finally(() => { if (!cancelled) setPlansLoading(false) })
     return () => { cancelled = true }
-  }, [tiersReload])
+  }, [templateType, plansReload])
 
-  const membershipGroups = (() => {
-    const groups = new Map<string, MembershipTierConfig[]>()
-    for (const tier of membershipTiers) {
-      const key = tierGroupKey(tier)
-      groups.set(key, [...(groups.get(key) ?? []), tier])
-    }
-    return [...groups.entries()]
-      .map(([key, tiers]) => ({
-        key,
-        label: tierGroupLabel(key),
-        variants: [...tiers].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)),
-      }))
-      .sort((a, b) => (a.variants[0]?.sort_order ?? 0) - (b.variants[0]?.sort_order ?? 0))
-  })()
+  /* Plans are the commercial catalog — the Assignment step gates templates by
+     the plan (and variant) a member actually purchased. Standard stores the
+     bare plan name; Pro/Pro+ store "<Plan> Pro" / "<Plan> Pro+", matching the
+     names resolveEffectiveLevel produces on the API. */
+  const planGroups = assignPlans
+    .map(plan => ({
+      key: plan.name,
+      label: plan.name,
+      variants: (plan.variants ?? [])
+        .filter(variant => variant.isActive !== false)
+        .map(variant => ({
+          id: `${plan.id}:${variant.key}`,
+          sort: variant.key === 'standard' ? 0 : variant.key === 'pro' ? 1 : 2,
+          name: variant.key === 'standard' ? plan.name : `${plan.name} ${variant.name}`,
+          label: variant.name,
+        }))
+        .sort((a, b) => a.sort - b.sort),
+    }))
+    .filter(group => group.variants.length > 0)
 
   const toggleMembership = (m: string) => {
     setAssignMemberships(prev => prev.includes(m) ? prev.filter(x => x !== m) : [...prev, m])
@@ -2487,6 +2476,13 @@ export default function TemplateBuilderPage() {
       }
     }
   }, [])
+
+  /* Keep the builder audience in sync when the URL carries an explicit
+     ?type= (picked on the entry screen or linked from a templates list). */
+  useEffect(() => {
+    const t = searchParams.get('type')
+    if (t === 'business' || t === 'consumer') setTemplateType(t)
+  }, [searchParams])
 
   const updateSection = (uid: string, patch: Partial<SectionState>) => {
     setSections(prev => prev.map(s => (s.uid === uid ? { ...s, ...patch } : s)))
@@ -2952,6 +2948,52 @@ export default function TemplateBuilderPage() {
     return tests
   })()
   const failedTests = quickTests.filter(t => !t.pass).length
+
+  /* Entry screen — when the builder is opened without an audience (?type=),
+     an existing template (?id= / ?duplicate=), or a draft restored from the
+     QR Customizer, ask whether this is a Business or Consumer VCard first. */
+  const typeParam = searchParams.get('type')
+  const needsTypePick =
+    typeParam !== 'business' &&
+    typeParam !== 'consumer' &&
+    !searchParams.get('id') &&
+    !searchParams.get('duplicate') &&
+    !loadBuilderDraft()
+
+  if (needsTypePick) {
+    return (
+      <div className="min-h-[70vh] flex items-center justify-center">
+        <Helmet><title>Choose VCard Type - VCard Management - MCOM VCard</title></Helmet>
+        <div className="w-full max-w-xl">
+          <div className="text-center mb-6">
+            <h1 className="text-lg font-bold text-gray-900 dark:text-white">What are you building?</h1>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Choose who this VCard template is for.</p>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-4">
+            {TEMPLATE_TYPES.map(t => (
+              <button
+                key={t.id}
+                onClick={() => navigate(`/admin/vcard-management/template-builder?type=${t.id}`)}
+                className="text-left rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-5 hover:border-orange-400 hover:shadow-md transition-all group"
+              >
+                <div className="w-10 h-10 rounded-lg bg-orange-500/10 text-orange-600 dark:text-orange-400 flex items-center justify-center mb-3 group-hover:bg-orange-500 group-hover:text-white transition-colors">
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={t.id === 'business' ? 'M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4' : 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z'} />
+                  </svg>
+                </div>
+                <div className="text-sm font-semibold text-gray-900 dark:text-white">{t.label}</div>
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                  {t.id === 'business'
+                    ? 'For companies, stores and professionals sharing a business profile.'
+                    : 'For individual members sharing their personal VCard.'}
+                </p>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <PlaceholderVisibilityProvider>
@@ -3913,41 +3955,41 @@ export default function TemplateBuilderPage() {
               <div className="flex items-center justify-between gap-2 mb-3">
                 <div>
                   <h4 className="text-xs font-semibold text-gray-800 dark:text-white">
-                    {templateType === 'consumer' ? 'Attach to Consumer Levels' : 'Attach to Business Memberships'}
+                    {templateType === 'consumer' ? 'Attach to Consumer Plans' : 'Attach to Business Plans'}
                   </h4>
                   <p className="text-xs text-gray-400">
                     {templateType === 'consumer'
-                      ? 'Choose which consumer levels can receive this template. Leave all cleared to allow every level.'
-                      : 'Choose which business memberships can claim this template. Leave all cleared to allow every level.'}
+                      ? 'Choose which consumer plans can receive this template. Leave all cleared to allow every plan.'
+                      : 'Choose which business plans can claim this template. Leave all cleared to allow every plan.'}
                   </p>
                 </div>
                 <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600">
-                  {assignMemberships.length === 0 ? 'All levels' : `${assignMemberships.length} selected`}
+                  {assignMemberships.length === 0 ? 'All plans' : `${assignMemberships.length} selected`}
                 </span>
               </div>
 
               {assignMemberships.length === 0 && (
                 <div className="mb-3 rounded-lg border border-emerald-100 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 px-3 py-2">
-                  <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300">No restriction — every membership level can use this template.</p>
+                  <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300">No restriction — every plan can use this template.</p>
                 </div>
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {tiersLoading ? (
-                  <p className="text-xs text-gray-400">Loading membership levels…</p>
-                ) : tiersError ? (
+                {plansLoading ? (
+                  <p className="text-xs text-gray-400">Loading plans…</p>
+                ) : plansError ? (
                   <div className="sm:col-span-2 rounded-lg border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-3 py-2.5">
-                    <p className="text-xs font-medium text-red-700 dark:text-red-300">{tiersError}</p>
+                    <p className="text-xs font-medium text-red-700 dark:text-red-300">{plansError}</p>
                     <button
-                      onClick={() => setTiersReload(n => n + 1)}
+                      onClick={() => setPlansReload(n => n + 1)}
                       className="mt-2 px-3 py-1 rounded-lg bg-red-500 text-white text-xs font-semibold hover:bg-red-600"
                     >
                       Retry
                     </button>
                   </div>
-                ) : membershipGroups.length === 0 ? (
-                  <p className="text-xs text-gray-400">No active membership levels found. Create them under Membership settings first.</p>
-                ) : membershipGroups.map((group, groupIndex) => {
+                ) : planGroups.length === 0 ? (
+                  <p className="text-xs text-gray-400">No active {templateType === 'consumer' ? 'consumer' : 'business'} plans found. Create them under Plans &amp; Variants first.</p>
+                ) : planGroups.map((group, groupIndex) => {
                   const accent = TIER_ACCENTS[groupIndex % TIER_ACCENTS.length]
                   const names = group.variants.map(variant => variant.name)
                   const onCount = names.filter(name => assignMemberships.includes(name)).length
@@ -3981,7 +4023,7 @@ export default function TemplateBuilderPage() {
                           return (
                             <button key={variant.id} onClick={() => toggleMembership(variant.name)}
                               className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${on ? 'bg-orange-500 text-white border-orange-500' : `${accent.chip} border-transparent hover:border-orange-300`}`}>
-                              {variant.name}
+                              {variant.label}
                             </button>
                           )
                         })}
@@ -3997,7 +4039,7 @@ export default function TemplateBuilderPage() {
                   onClick={() => setAssignMemberships([])}
                   className="mt-3 text-xs font-semibold text-gray-500 dark:text-gray-400 hover:text-orange-600 underline underline-offset-2"
                 >
-                  Clear selection — allow all levels
+                  Clear selection — allow all plans
                 </button>
               )}
             </div>
@@ -4007,8 +4049,8 @@ export default function TemplateBuilderPage() {
             <div className="space-y-2 text-xs">
               <div className="flex justify-between gap-3 py-1 border-b border-gray-50 dark:border-gray-700"><span className="text-gray-400">Template audience</span><span className="font-medium text-gray-700 dark:text-gray-200 capitalize">{templateType}</span></div>
               <div className="flex justify-between gap-3 py-1 border-b border-gray-50 dark:border-gray-700">
-                <span className="text-gray-400">Allowed levels</span>
-                <span className="font-medium text-gray-700 dark:text-gray-200 text-right">{assignMemberships.length ? assignMemberships.join(', ') : 'All levels'}</span>
+                <span className="text-gray-400">Allowed plans</span>
+                <span className="font-medium text-gray-700 dark:text-gray-200 text-right">{assignMemberships.length ? assignMemberships.join(', ') : 'All plans'}</span>
               </div>
               <div className="flex justify-between gap-3 py-1"><span className="text-gray-400">Applies</span><span className="font-medium text-gray-700 dark:text-gray-200 text-right">When published and claimed</span></div>
             </div>
@@ -4098,7 +4140,7 @@ function PreviewCustomBlocks({ blocks, fontSize, variant = 'inline' }: { blocks:
             )
           case 'link':
             return (
-              <p key={block.id} style={{ fontSize: ts(8) }} className="font-medium text-orange-500 underline underline-offset-2 flex items-center gap-1">
+              <p key={block.id} style={{ fontSize: ts(8) }} className="font-medium text-[var(--vc-accent)] underline underline-offset-2 flex items-center gap-1">
                 <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" /></svg>
                 {v.label || 'Link'}
               </p>
@@ -4107,7 +4149,7 @@ function PreviewCustomBlocks({ blocks, fontSize, variant = 'inline' }: { blocks:
             const solid = v.style === 'Solid' || !v.style
             return (
               <div key={block.id} className={`${v.align === 'Center' ? 'flex justify-center' : v.align === 'Right' ? 'flex justify-end' : ''}`}>
-                <div style={{ fontSize: ts(8) }} className={`${v.full === 'true' ? 'w-full' : ''} h-6 rounded-md flex items-center justify-center font-semibold ${solid ? 'bg-orange-500 text-white' : v.style === 'Ghost' ? 'text-orange-500' : 'border border-orange-400 text-orange-500'}`}>
+                <div style={{ fontSize: ts(8) }} className={`${v.full === 'true' ? 'w-full' : ''} h-6 rounded-md flex items-center justify-center font-semibold ${solid ? 'bg-[var(--vc-accent)] text-white' : v.style === 'Ghost' ? 'text-[var(--vc-accent)]' : 'border border-[var(--vc-accent-line)] text-[var(--vc-accent)]'}`}>
                   {v.label || 'Button'}
                 </div>
               </div>
@@ -4124,13 +4166,13 @@ function PreviewCustomBlocks({ blocks, fontSize, variant = 'inline' }: { blocks:
                   <div className="space-y-0.5">
                     {block.options.map((opt, i) => (
                       <div key={i} className="flex items-center gap-1">
-                        <span className="w-2 h-2 rounded-full border border-orange-300 dark:border-orange-500/40" />
+                        <span className="w-2 h-2 rounded-full border border-[var(--vc-accent-line)]" />
                         <span style={{ fontSize: ts(7) }} className="text-gray-500 dark:text-gray-400">{opt}</span>
                       </div>
                     ))}
                   </div>
                 ) : v.answerType === 'Rating' ? (
-                  <div style={{ fontSize: ts(8) }} className="flex gap-0.5 text-orange-400">★★★★★</div>
+                  <div style={{ fontSize: ts(8) }} className="flex gap-0.5 text-[var(--vc-accent)]">★★★★★</div>
                 ) : (
                   <div className="h-4 rounded border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-800" />
                 )}
@@ -4140,7 +4182,7 @@ function PreviewCustomBlocks({ blocks, fontSize, variant = 'inline' }: { blocks:
           case 'upload':
             return (
               <div key={block.id} className="border border-dashed border-gray-300 dark:border-gray-600 rounded-md px-2 py-1.5 flex items-center gap-1.5">
-                <svg className="w-3 h-3 text-orange-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                <svg className="w-3 h-3 text-[var(--vc-accent)] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
                 <span style={{ fontSize: ts(7) }} className="text-gray-500 dark:text-gray-400 flex-1 truncate">{v.label || 'Upload a file'}</span>
                 <span style={{ fontSize: ts(7) }} className="text-gray-400 shrink-0">{block.formats.join(', ')}</span>
               </div>
@@ -4256,6 +4298,13 @@ export function VCardPhoneContent({ sections, centres, interactive, selected, on
   const banner = sections.find(s => s.schemaId === 'banner' && s.enabled)
   const profile = sections.find(s => s.schemaId === 'profile' && s.enabled)
   const countdown = sections.find(s => s.schemaId === 'countdown' && s.enabled)
+  /* The whole phone preview takes its accent from the season driving the
+     countdown — the same pick SeasonCountdown makes. Falls back to the
+     brand orange when no active season is selected. */
+  const accentSeason = chosenActiveSeason(
+    sections.find(s => s.schemaId === 'countdown')?.values.seasonIds ?? ''
+  )
+  const accent = accentSeason?.color || '#F97316'
   const profileScale = (profile?.fontSize ?? 100) / 100
   const profileTs = (px: number) => `${Math.max(12, Math.round(px * profileScale))}px`
   const profileName = fillPlaceholders(profile?.values.name)
@@ -4321,7 +4370,14 @@ export function VCardPhoneContent({ sections, centres, interactive, selected, on
   const tabs = CENTRE_TABS.filter(t => centreHasContent(t.id))
 
   return (
-    <div className="relative">
+    <div
+      className="relative"
+      style={{
+        '--vc-accent': accent,
+        '--vc-accent-soft': `color-mix(in srgb, ${accent} 14%, transparent)`,
+        '--vc-accent-line': `color-mix(in srgb, ${accent} 45%, transparent)`,
+      } as React.CSSProperties}
+    >
       {tabs.length > 0 && (
         <div className="sticky top-0 z-30 bg-white/95 dark:bg-gray-900/95 backdrop-blur border-b border-gray-100 dark:border-gray-700 px-3 py-2">
           <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
@@ -4371,7 +4427,7 @@ export function VCardPhoneContent({ sections, centres, interactive, selected, on
               <PreviewCustomBlocks blocks={bannerBeforeBlocks} fontSize={banner.fontSize} variant="standalone" />
             </div>
           )}
-          <div className="relative h-24 overflow-hidden bg-gradient-to-br from-orange-400 via-amber-500 to-orange-600">
+          <div className="relative h-24 overflow-hidden" style={{ background: 'linear-gradient(135deg, color-mix(in srgb, var(--vc-accent) 55%, white), var(--vc-accent))' }}>
             {banner.values.image ? (
               <img src={banner.values.image} alt="" className="w-full h-full object-cover" onError={e => { e.currentTarget.style.display = 'none' }} />
             ) : (
@@ -4420,7 +4476,7 @@ export function VCardPhoneContent({ sections, centres, interactive, selected, on
               const key = token.slice(6)
               if (key === 'avatar') {
                 return (
-                  <div key={token} className="mx-auto w-16 h-16 rounded-full border-4 border-white dark:border-gray-900 bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center overflow-hidden shadow-md">
+                  <div key={token} className="mx-auto w-16 h-16 rounded-full border-4 border-white dark:border-gray-900 flex items-center justify-center overflow-hidden shadow-md" style={{ background: 'linear-gradient(135deg, color-mix(in srgb, var(--vc-accent) 35%, white), var(--vc-accent))' }}>
                     {profile.values.avatar ? (
                       <img src={profile.values.avatar} alt="" className="w-full h-full object-cover" onError={e => { e.currentTarget.style.display = 'none' }} />
                     ) : (
@@ -4433,7 +4489,7 @@ export function VCardPhoneContent({ sections, centres, interactive, selected, on
                 return <h3 key={token} style={{ fontSize: profileTs(14) }} className="mt-2 font-bold text-gray-900 dark:text-white truncate">{profileName || 'Business Name'}</h3>
               }
               if (key === 'designation') {
-                return <p key={token} style={{ fontSize: profileTs(10) }} className="text-orange-500 font-medium">{profileDesignation || 'Designation'}</p>
+                return <p key={token} style={{ fontSize: profileTs(10) }} className="text-[var(--vc-accent)] font-medium">{profileDesignation || 'Designation'}</p>
               }
               if (key === 'description') {
                 return profileDescription
@@ -4633,14 +4689,14 @@ function PreviewCentreContent({ centre }: { centre: CentreConfig }) {
                 <div className="flex items-center justify-between gap-1">
                   <p style={{ fontSize: ts(8) }} className="font-semibold text-gray-600 dark:text-gray-300 truncate">{item.title || (centre.id === 'redeem' ? 'Reward' : 'Product')}</p>
                   {(item.price || item.value) && (
-                    <span style={{ fontSize: ts(8) }} className="font-bold text-orange-500 shrink-0">{(item.value ?? item.price)}</span>
+                    <span style={{ fontSize: ts(8) }} className="font-bold text-[var(--vc-accent)] shrink-0">{(item.value ?? item.price)}</span>
                   )}
                 </div>
                 {item.description && <p style={{ fontSize: ts(7) }} className="text-gray-400 truncate">{item.description}</p>}
               </div>
               {item.linkUrl && (() => {
                 const safeHref = safeExternalHref(item.linkUrl)
-                const cls = `shrink-0 h-5 px-2 rounded-md flex items-center font-semibold ${centre.id === 'redeem' ? 'bg-orange-500 text-white' : 'border border-orange-300 dark:border-orange-500/40 text-orange-500'}`
+                const cls = `shrink-0 h-5 px-2 rounded-md flex items-center font-semibold ${centre.id === 'redeem' ? 'bg-[var(--vc-accent)] text-white' : 'border border-[var(--vc-accent-line)] text-[var(--vc-accent)]'}`
                 const label = item.linkLabel || (centre.id === 'redeem' ? 'Redeem' : 'Exchange')
                 return safeHref ? (
                   <a href={safeHref} target="_blank" rel="noopener noreferrer" style={{ fontSize: ts(7) }} className={cls}>
@@ -4664,7 +4720,7 @@ function PreviewCentreContent({ centre }: { centre: CentreConfig }) {
       <div className={baseCard}>
         <p style={{ fontSize: ts(10) }} className="font-bold text-gray-700 dark:text-gray-200 mb-1">{centre.contentTitle || 'Live content'}</p>
         <p style={{ fontSize: ts(8) }} className="text-gray-400 truncate">Pulling live {centre.id === 'redeem' ? 'rewards' : 'products'} from webhook…</p>
-        {centre.webhookUrl && <p style={{ fontSize: ts(7) }} className="mt-1 text-orange-500 truncate">{centre.webhookUrl}</p>}
+        {centre.webhookUrl && <p style={{ fontSize: ts(7) }} className="mt-1 text-[var(--vc-accent)] truncate">{centre.webhookUrl}</p>}
       </div>
     )
   }
@@ -4677,7 +4733,7 @@ function PreviewCentreContent({ centre }: { centre: CentreConfig }) {
         {centre.description && <p style={{ fontSize: ts(8) }} className="text-gray-500 dark:text-gray-400 leading-relaxed">{centre.description}</p>}
         {centre.linkUrl && (() => {
           const safeHref = safeExternalHref(centre.linkUrl)
-          const cls = `mt-1.5 h-6 px-3 rounded-md flex items-center justify-center font-semibold ${centre.id === 'redeem' ? 'bg-orange-500 text-white' : 'border border-orange-300 dark:border-orange-500/40 text-orange-500'}`
+          const cls = `mt-1.5 h-6 px-3 rounded-md flex items-center justify-center font-semibold ${centre.id === 'redeem' ? 'bg-[var(--vc-accent)] text-white' : 'border border-[var(--vc-accent-line)] text-[var(--vc-accent)]'}`
           const label = centre.linkLabel || 'Learn more'
           return safeHref ? (
             <a href={safeHref} target="_blank" rel="noopener noreferrer" style={{ fontSize: ts(8) }} className={cls}>
@@ -4696,7 +4752,7 @@ function PreviewCentreContent({ centre }: { centre: CentreConfig }) {
   if (centre.contentMode === 'integration') {
     return (
       <div className={`${baseCard} flex items-center gap-2`}>
-        <svg className="w-3.5 h-3.5 text-orange-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
+        <svg className="w-3.5 h-3.5 text-[var(--vc-accent)] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
         <div className="flex-1 min-w-0">
           <p style={{ fontSize: ts(8) }} className="font-semibold text-gray-600 dark:text-gray-300">
             {centre.integrationEnabled ? `Connected to ${centre.integrationPlatform || 'platform'}` : centre.integrationPlatform ? `Coming soon on ${centre.integrationPlatform}` : 'Coming soon'}
@@ -4752,7 +4808,7 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
             {links.map((link, i) => {
               const icon = SOCIAL_ICONS[link.platform]
               return (
-                <span key={i} title={link.platform || 'Social link'} className="w-6 h-6 rounded-full bg-orange-500 text-white flex items-center justify-center shrink-0">
+                <span key={i} title={link.platform || 'Social link'} className="w-6 h-6 rounded-full bg-[var(--vc-accent)] text-white flex items-center justify-center shrink-0">
                   {icon ? (
                     <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 24 24"><path d={icon} /></svg>
                   ) : (
@@ -4791,7 +4847,7 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
             onClick={onBookAppointment ? (event) => { event.stopPropagation(); onBookAppointment() } : undefined}
             disabled={!onBookAppointment}
             style={{ fontSize: ts(8) }}
-            className="w-full h-6 rounded-md bg-orange-500 text-white flex items-center justify-center font-semibold disabled:cursor-default"
+            className="w-full h-6 rounded-md bg-[var(--vc-accent)] text-white flex items-center justify-center font-semibold disabled:cursor-default"
           >
             {section.values.button || 'Request Appointment'}
           </button>
@@ -4801,7 +4857,7 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
       return (
         <div className={baseCard}>
           <p style={{ fontSize: ts(10) }} className="font-bold text-gray-700 dark:text-gray-200 mb-1">{title}</p>
-          <div style={{ fontSize: ts(8) }} className="w-full h-6 rounded-md bg-orange-500 text-white flex items-center justify-center font-semibold">
+          <div style={{ fontSize: ts(8) }} className="w-full h-6 rounded-md bg-[var(--vc-accent)] text-white flex items-center justify-center font-semibold">
             {section.values.button || 'Get Started'}
           </div>
         </div>
@@ -4814,7 +4870,7 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
         <div className={baseCard}>
           <div className="flex items-center justify-between mb-1.5">
             <p style={{ fontSize: ts(10) }} className="font-bold text-gray-700 dark:text-gray-200">{section.name}</p>
-            <span style={{ fontSize: ts(7) }} className="px-1.5 py-0.5 rounded-full bg-orange-50 dark:bg-orange-500/10 text-orange-600 font-semibold">
+            <span style={{ fontSize: ts(7) }} className="px-1.5 py-0.5 rounded-full bg-[var(--vc-accent-soft)] text-[var(--vc-accent)] font-semibold">
               {mode === 'Generate by System' ? 'Auto' : mode === 'Upload from File' ? 'Uploaded' : 'User adds'}
             </span>
           </div>
@@ -4885,7 +4941,7 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-1">
                     <p style={{ fontSize: ts(8) }} className="font-semibold text-gray-600 dark:text-gray-300 truncate">{item.title || 'Product'}</p>
-                    {item.price && <span style={{ fontSize: ts(8) }} className="font-bold text-orange-500 shrink-0">{item.price}</span>}
+                    {item.price && <span style={{ fontSize: ts(8) }} className="font-bold text-[var(--vc-accent)] shrink-0">{item.price}</span>}
                   </div>
                   {item.description && <p style={{ fontSize: ts(7) }} className="text-gray-400 truncate">{item.description}</p>}
                   {section.blocks.some(b => (b.attachTo ?? 0) === i) && (
@@ -4908,7 +4964,7 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
             <div key={i} className="mb-1.5 last:mb-0">
               <p style={{ fontSize: ts(8) }} className="italic text-gray-500 dark:text-gray-400 line-clamp-2">"{item.quote || 'Great experience!'}"</p>
               <div className="mt-1 flex items-center gap-1">
-                <div className="w-4 h-4 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center overflow-hidden">
+                <div className="w-4 h-4 rounded-full flex items-center justify-center overflow-hidden" style={{ background: 'linear-gradient(135deg, color-mix(in srgb, var(--vc-accent) 35%, white), var(--vc-accent))' }}>
                   {item.avatar ? (
                     <img src={item.avatar} alt="" className="w-full h-full object-cover" onError={e => { e.currentTarget.style.display = 'none' }} />
                   ) : (
@@ -4978,10 +5034,10 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
     case 'share':
       return (
         <div className="flex gap-2">
-          <div style={{ fontSize: ts(8) }} className="flex-1 h-7 rounded-md bg-orange-500 text-white flex items-center justify-center font-semibold">
+          <div style={{ fontSize: ts(8) }} className="flex-1 h-7 rounded-md bg-[var(--vc-accent)] text-white flex items-center justify-center font-semibold">
             {section.values.downloadLabel || 'Download Vcard'}
           </div>
-          <div style={{ fontSize: ts(8) }} className="flex-1 h-7 rounded-md border border-orange-300 dark:border-orange-500/40 text-orange-500 flex items-center justify-center font-semibold">
+          <div style={{ fontSize: ts(8) }} className="flex-1 h-7 rounded-md border border-[var(--vc-accent-line)] text-[var(--vc-accent)] flex items-center justify-center font-semibold">
             {section.values.shareLabel || 'Share'}
           </div>
         </div>
@@ -4998,13 +5054,13 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-1">
                     <p style={{ fontSize: ts(8) }} className="font-semibold text-gray-600 dark:text-gray-300 truncate">{item.title || 'Product'}</p>
-                    {item.price && <span style={{ fontSize: ts(8) }} className="font-bold text-orange-500 shrink-0">{item.price}</span>}
+                    {item.price && <span style={{ fontSize: ts(8) }} className="font-bold text-[var(--vc-accent)] shrink-0">{item.price}</span>}
                   </div>
                   {item.description && <p style={{ fontSize: ts(7) }} className="text-gray-400 truncate">{item.description}</p>}
                 </div>
                 {item.linkUrl && (() => {
                   const safeHref = safeExternalHref(item.linkUrl)
-                  const cls = 'shrink-0 h-5 px-2 rounded-md flex items-center font-semibold border border-orange-300 dark:border-orange-500/40 text-orange-500'
+                  const cls = 'shrink-0 h-5 px-2 rounded-md flex items-center font-semibold border border-[var(--vc-accent-line)] text-[var(--vc-accent)]'
                   const label = item.linkLabel || 'Exchange'
                   return safeHref ? (
                     <a href={safeHref} target="_blank" rel="noopener noreferrer" style={{ fontSize: ts(7) }} className={cls}>
@@ -5034,13 +5090,13 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-1">
                     <p style={{ fontSize: ts(8) }} className="font-semibold text-gray-600 dark:text-gray-300 truncate">{item.title || 'Reward'}</p>
-                    {item.value && <span style={{ fontSize: ts(8) }} className="font-bold text-orange-500 shrink-0">{item.value}</span>}
+                    {item.value && <span style={{ fontSize: ts(8) }} className="font-bold text-[var(--vc-accent)] shrink-0">{item.value}</span>}
                   </div>
                   {item.description && <p style={{ fontSize: ts(7) }} className="text-gray-400 truncate">{item.description}</p>}
                 </div>
                 {item.linkUrl && (() => {
                   const safeHref = safeExternalHref(item.linkUrl)
-                  const cls = 'shrink-0 h-5 px-2 rounded-md flex items-center font-semibold bg-orange-500 text-white'
+                  const cls = 'shrink-0 h-5 px-2 rounded-md flex items-center font-semibold bg-[var(--vc-accent)] text-white'
                   const label = item.linkLabel || 'Redeem'
                   return safeHref ? (
                     <a href={safeHref} target="_blank" rel="noopener noreferrer" style={{ fontSize: ts(7) }} className={cls}>
@@ -5064,7 +5120,7 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
         <div className={baseCard}>
           <p style={{ fontSize: ts(10) }} className="font-bold text-gray-700 dark:text-gray-200 mb-1">{section.values.label || 'Build Group'}</p>
           {section.values.description && <p style={{ fontSize: ts(8) }} className="text-gray-400 mb-1.5">{section.values.description}</p>}
-          <div style={{ fontSize: ts(8) }} className="h-7 rounded-md border border-orange-300 dark:border-orange-500/40 text-orange-500 flex items-center justify-center font-semibold">
+          <div style={{ fontSize: ts(8) }} className="h-7 rounded-md border border-[var(--vc-accent-line)] text-[var(--vc-accent)] flex items-center justify-center font-semibold">
             {section.values.button || 'Join Group'}
           </div>
         </div>
@@ -5074,14 +5130,14 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
       return (
         <div className={baseCard}>
           <div className="flex items-center gap-2 mb-1.5">
-            <svg className="w-3.5 h-3.5 text-orange-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
+            <svg className="w-3.5 h-3.5 text-[var(--vc-accent)] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
             <p style={{ fontSize: ts(10) }} className="font-bold text-gray-700 dark:text-gray-200">{section.values.lockedMessage || 'Password protected'}</p>
           </div>
           <div style={{ fontSize: ts(8) }} className="flex items-center gap-1.5">
             <span className="flex-1 h-7 rounded-md border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-900 flex items-center px-2 text-gray-400">
               {section.values.password ? '•'.repeat(Math.max(4, section.values.password.length)) : '••••'}
             </span>
-            <span className="h-7 px-2 rounded-md bg-orange-500 text-white flex items-center font-semibold">Unlock</span>
+            <span className="h-7 px-2 rounded-md bg-[var(--vc-accent)] text-white flex items-center font-semibold">Unlock</span>
           </div>
           {section.values.hint && <p style={{ fontSize: ts(7) }} className="mt-1 text-gray-400">{section.values.hint}</p>}
         </div>
@@ -5089,7 +5145,7 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
     case 'map':
       return (
         <div className="h-16 rounded-lg bg-gradient-to-br from-gray-200 to-gray-300 dark:from-gray-700 dark:to-gray-800 flex flex-col items-center justify-center">
-          <svg className="w-4 h-4 text-orange-500 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0zM15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+          <svg className="w-4 h-4 text-[var(--vc-accent)] mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0zM15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
           <p style={{ fontSize: ts(7) }} className="text-gray-500 dark:text-gray-400 truncate px-2 max-w-full">{section.values.address || 'Business address'}</p>
         </div>
       )
@@ -5098,7 +5154,7 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
         <div className={baseCard}>
           <SeasonCountdown
             seasonIds={section.values.seasonIds ?? ''}
-            label={section.values.label || 'Season starts in'}
+            label={section.values.label || 'Season ends in'}
             size="sm"
             showIdle
           />
@@ -5114,7 +5170,7 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
     case 'website':
       return (
         <div className={baseCard}>
-          <div style={{ fontSize: ts(8) }} className="flex items-center gap-1.5 text-orange-500 font-semibold">
+          <div style={{ fontSize: ts(8) }} className="flex items-center gap-1.5 text-[var(--vc-accent)] font-semibold">
             <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
             {section.values.label || 'Visit our website'}
           </div>
@@ -5127,7 +5183,7 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
       return (
         <div className={baseCard}>
           <div className="flex items-center gap-2 mb-1">
-            <span style={{ fontSize: ts(8) }} className={`w-6 h-6 rounded-md flex items-center justify-center text-white font-bold ${isLive ? 'bg-red-500' : 'bg-orange-500'}`}>▶</span>
+            <span style={{ fontSize: ts(8) }} className={`w-6 h-6 rounded-md flex items-center justify-center text-white font-bold ${isLive ? 'bg-red-500' : 'bg-[var(--vc-accent)]'}`}>▶</span>
             <p style={{ fontSize: ts(10) }} className="font-bold text-gray-700 dark:text-gray-200 truncate">{section.values.title || (isLive ? 'Live Stream' : 'Video')}</p>
             {isLive && <span style={{ fontSize: ts(7) }} className="ml-auto px-1.5 py-0.5 rounded-full bg-red-50 dark:bg-red-500/10 text-red-500 font-semibold shrink-0">LIVE</span>}
           </div>
@@ -5163,14 +5219,14 @@ function renderSectionBody(def: SectionDef, section: SectionState, title: string
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-1">
                     <p style={{ fontSize: ts(8) }} className="font-semibold text-gray-600 dark:text-gray-300 truncate">{item.title || 'Item'}</p>
-                    {item.value && <span style={{ fontSize: ts(8) }} className="font-bold text-orange-500 shrink-0">{item.value}</span>}
+                    {item.value && <span style={{ fontSize: ts(8) }} className="font-bold text-[var(--vc-accent)] shrink-0">{item.value}</span>}
                   </div>
                   {item.description && <p style={{ fontSize: ts(7) }} className="text-gray-400 truncate">{item.description}</p>}
                   {section.blocks.some(b => (b.attachTo ?? 0) === i) && (
                     <PreviewCustomBlocks blocks={section.blocks.filter(b => (b.attachTo ?? 0) === i)} fontSize={section.fontSize} />
                   )}
                 </div>
-                {item.code && <span style={{ fontSize: ts(7) }} className="shrink-0 px-1.5 py-0.5 rounded bg-orange-50 dark:bg-orange-500/10 text-orange-500 font-mono font-semibold">{item.code}</span>}
+                {item.code && <span style={{ fontSize: ts(7) }} className="shrink-0 px-1.5 py-0.5 rounded bg-[var(--vc-accent-soft)] text-[var(--vc-accent)] font-mono font-semibold">{item.code}</span>}
               </div>
             ))}
             {list.length === 0 && <p style={{ fontSize: ts(8) }} className="text-gray-400">No items added</p>}

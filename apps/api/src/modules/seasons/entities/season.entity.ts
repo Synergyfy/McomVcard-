@@ -17,6 +17,9 @@ export class Season {
   @Column({ default: 'active' })
   status!: string
 
+  @Column({ default: '#F97316' })
+  color!: string
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date
 

@@ -1,5 +1,8 @@
-import type { Repository } from 'typeorm'
+import type { EntityManager, Repository } from 'typeorm'
 import { MembershipTier } from '../entities/membership-tier.entity'
+import { Membership } from '../entities/membership.entity'
+import { SubscribedPlan } from '../../subscriptions/entities/subscribed-plan.entity'
+import { User } from '../../users/entities/user.entity'
 
 export type TierVariant = 'standard' | 'pro' | 'pro_plus'
 
@@ -88,6 +91,67 @@ export async function findTierByIdentity(
   if (combined) {
     return repo.findOne({ where: { name: combined } as never })
   }
+  return null
+}
+
+export type EffectiveLevelSource = 'plan' | 'membership' | 'central'
+
+export interface EffectiveLevel {
+  /** Display name used for template-assignment matching, e.g. "Gold Pro". */
+  name: string
+  source: EffectiveLevelSource
+  /** Present only when source is 'membership'. */
+  tier?: MembershipTier
+}
+
+/**
+ * Resolve a user's effective membership level name for template assignment.
+ * Mirrors the capabilities service priority: an active plan subscription
+ * wins, then a legacy membership tier, then the Central Hub level mirrored
+ * onto the user record. Plan subscriptions produce "<Plan name>" for the
+ * Standard variant and "<Plan name> Pro"/"<Plan name> Pro+" for the others,
+ * matching the names the template builder stores in requiredTierNames.
+ */
+export async function resolveEffectiveLevel(
+  manager: EntityManager,
+  userId: string,
+  audience?: 'business' | 'consumer' | null,
+): Promise<EffectiveLevel | null> {
+  const subscriptions = await manager.getRepository(SubscribedPlan).find({
+    where: { userId, status: 'active' },
+    relations: { plan: true },
+    order: { expiresAt: 'DESC', startedAt: 'DESC' },
+  })
+  const now = Date.now()
+  const active = subscriptions.filter(
+    (sub) => !sub.expiresAt || new Date(sub.expiresAt).getTime() > now,
+  )
+  const subscription =
+    (audience ? active.find((sub) => sub.plan?.audience === audience) : undefined) ??
+    active[0]
+  const planName = subscription?.plan?.name?.trim()
+  if (planName) {
+    const variant = normalizeVariant(subscription?.variant)
+    const suffix = variant === 'pro_plus' ? ' Pro+' : variant === 'pro' ? ' Pro' : ''
+    return { name: `${planName}${suffix}`, source: 'plan' }
+  }
+
+  const membership = await manager.getRepository(Membership).findOne({
+    where: { userId, status: 'active' },
+    relations: { tier: true },
+    order: { startedAt: 'DESC' },
+  })
+  if (membership?.tier && isMembershipActive(membership)) {
+    return { name: membership.tier.name.trim(), source: 'membership', tier: membership.tier }
+  }
+
+  const user = await manager.getRepository(User).findOne({
+    where: { id: userId },
+    select: ['id', 'mcomMembershipTier', 'mcomMembershipLevel'],
+  })
+  const central = (user?.mcomMembershipTier || user?.mcomMembershipLevel || '').trim()
+  if (central) return { name: central, source: 'central' }
+
   return null
 }
 
