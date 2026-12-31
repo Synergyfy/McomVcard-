@@ -1,27 +1,48 @@
-# Logs
-logs
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
+# Dependencies
+node_modules/
+package-lock.json
+.pnpm-store/
 
-node_modules
-dist
-dist-ssr
-*.local
+# Environment variables
+.env
+.env.*
+!.env.example
 
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
-.idea
-.DS_Store
+# PostgreSQL data (local development only)
+data/
+
+# Build artifacts
+dist/
+*.tsbuildinfo
+coverage/
+.turbo/
+.vercel/
+.eslintcache
+test-results/
+playwright-report/
+
+# Runtime uploads (keep the folder with a .gitkeep if needed)
+apps/api/uploads/*
+!apps/api/uploads/.gitkeep
+
+# IDE
+.vscode/
+.idea/
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Runtime logs
+*.log
+
+AGENTS.md
+MASTER_INSTRUCTIONS.md
 branch_structure.json
 temp_auto_push.bat
 temp_interactive_push.bat

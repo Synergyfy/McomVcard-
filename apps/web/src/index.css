@@ -1,0 +1,725 @@
+@import "tailwindcss";
+@variant dark (&:is(.dark *));
+
+/* ================================================================ */
+/*  MCOMVCard Business Operations Dashboard — design tokens          */
+/*  Mobile-first. Desktop is an expanded version of mobile.          */
+/* ================================================================ */
+@theme {
+  --color-accent-50: #fff7ed;
+  --color-accent-100: #ffedd5;
+  --color-accent-200: #fed7aa;
+  --color-accent-300: #fdba74;
+  --color-accent-400: #fb923c;
+  --color-accent-500: #ff5c00;
+  --color-accent-600: #ea580c;
+  --color-accent-700: #c2410c;
+  --color-accent-800: #9a3412;
+  --color-accent-900: #7c2d12;
+}
+
+@layer base {
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  /* Buttons use the browser's default arrow cursor, which makes enabled
+     controls feel inert. Show the hand cursor on interactive controls and
+     leave disabled buttons alone. */
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+}
+
+/* Hide scrollbars on horizontal tab scrollers while keeping scroll */
+@utility scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Gentle face-change animation for card previews. Only the active face is
+   rendered, avoiding mirrored back-face issues with 3D backface-visibility. */
+@keyframes card-face-in {
+  from {
+    opacity: 0;
+    transform: rotateY(-12deg) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: rotateY(0deg) scale(1);
+  }
+}
+
+.animate-card-face-in {
+  animation: card-face-in 0.28s ease-out;
+  transform-origin: center;
+}
+
+/* ================================================================ */
+/*  WCAG AA contrast corrections                                     */
+/*  Tailwind's 300/400/500 shades fall below 4.5:1 on white/light    */
+/*  surfaces. Keep the brand hue but darken the text and button      */
+/*  backgrounds when the light theme is active.                      */
+/* ================================================================ */
+:root:not(.dark) .text-gray-400 {
+  color: #4b5563; /* gray-600: >= 4.5:1 on white, gray-50, and gray-100 */
+}
+
+/* Dark surfaces inside light mode keep lighter muted text. */
+:root:not(.dark) .site-footer .text-gray-400,
+:root:not(.dark) .site-footer .text-gray-500,
+:root:not(.dark) .bg-gray-900 .text-gray-400,
+:root:not(.dark) .bg-gray-950 .text-gray-400,
+:root:not(.dark) .bg-slate-900 .text-gray-400 {
+  color: #d1d5db; /* gray-300 */
+}
+
+:root:not(.dark) .text-orange-500,
+:root:not(.dark) .text-orange-600,
+:root:not(.dark) .text-accent-500,
+:root:not(.dark) .text-accent-600 {
+  color: #c2410c; /* orange-700 */
+}
+
+:root:not(.dark) .text-red-400,
+:root:not(.dark) .text-red-500 {
+  color: #b91c1c; /* red-700 */
+}
+
+:root:not(.dark) .text-amber-500,
+:root:not(.dark) .text-amber-600 {
+  color: #92400e; /* amber-800 */
+}
+
+:root:not(.dark) .text-yellow-500,
+:root:not(.dark) .text-yellow-600 {
+  color: #854d0e; /* yellow-800 */
+}
+
+:root:not(.dark) .text-green-500,
+:root:not(.dark) .text-green-600 {
+  color: #15803d; /* green-700 */
+}
+
+:root:not(.dark) .text-emerald-500,
+:root:not(.dark) .text-emerald-600 {
+  color: #047857; /* emerald-700 */
+}
+
+:root:not(.dark) .bg-red-500 {
+  background-color: #dc2626; /* red-600, white text passes */
+}
+
+:root:not(.dark) .bg-orange-500,
+:root:not(.dark) .bg-accent-500 {
+  background-color: #c2410c; /* orange-700, white text passes */
+}
+
+:root:not(.dark) .bg-orange-600,
+:root:not(.dark) .bg-accent-600 {
+  background-color: #9a3412; /* orange-800 */
+}
+
+:root.dark .text-gray-500 {
+  color: #9ca3af; /* gray-400 on dark surfaces */
+}
+
+/* Safe-area bottom padding for iOS home indicator (bottom nav) */
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Touch-friendly minimum tap target */
+@utility tap-target {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+/* Skeleton shimmer for loading states */
+@keyframes shimmer {
+  0% {
+    background-position: -400px 0;
+  }
+
+  100% {
+    background-position: 400px 0;
+  }
+}
+
+.animate-shimmer {
+  animation: shimmer 1.4s ease-in-out infinite;
+  background: linear-gradient(90deg, rgba(148, 163, 184, 0.08) 25%, rgba(148, 163, 184, 0.18) 50%, rgba(148, 163, 184, 0.08) 75%);
+  background-size: 800px 100%;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.3s ease-out forwards;
+}
+
+/* Card shine sweep that travels across the VCard */
+@keyframes shine {
+  0% {
+    transform: translateX(-160%) rotate(12deg);
+  }
+
+  100% {
+    transform: translateX(160%) rotate(12deg);
+  }
+}
+
+.animate-shine {
+  animation: shine 3.5s ease-in-out infinite;
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(30px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fadeInLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-30px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes fadeInRight {
+  from {
+    opacity: 0;
+    transform: translateX(30px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes float {
+
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-15px);
+  }
+}
+
+@keyframes floatSlow {
+
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+
+  50% {
+    transform: translateY(-10px) rotate(3deg);
+  }
+}
+
+@keyframes zoomPulse {
+
+  0%,
+  100% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.04);
+  }
+}
+
+@keyframes pulse {
+
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@keyframes scaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes spinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+
+  75%,
+  100% {
+    transform: scale(2);
+    opacity: 0;
+  }
+}
+
+.animate-fadeInUp {
+  animation: fadeInUp 0.6s ease-out forwards;
+}
+
+.animate-fadeInLeft {
+  animation: fadeInLeft 0.6s ease-out forwards;
+}
+
+.animate-fadeInRight {
+  animation: fadeInRight 0.6s ease-out forwards;
+}
+
+.animate-float {
+  animation: float 3s ease-in-out infinite;
+}
+
+.animate-floatSlow {
+  animation: floatSlow 4s ease-in-out infinite;
+}
+
+.animate-zoomPulse {
+  animation: zoomPulse 3.5s ease-in-out infinite;
+}
+
+.animate-pulse {
+  animation: pulse 2s ease-in-out infinite;
+}
+
+.animate-scaleIn {
+  animation: scaleIn 0.5s ease-out forwards;
+}
+
+.animate-slideDown {
+  animation: slideDown 0.3s ease-out forwards;
+}
+
+.animate-spin-slow {
+  animation: spinSlow 8s linear infinite;
+}
+
+.animate-ping {
+  animation: ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@utility delay-* {
+  animation-delay: --value(integer);
+}
+
+/* Auto-scrolling phone preview — the inner card scrolls from the top
+   through every section, holds at the last section, then jumps back to
+   the top for the next loop. Offset/duration are set inline by the
+   component; the offset is the scroll distance (content − viewport), so
+   the last section is fully visible when the card stops. */
+@keyframes vcard-scroll {
+  0% {
+    transform: translateY(0);
+  }
+
+  85% {
+    transform: translateY(var(--scroll-offset, -400px));
+  }
+
+  100% {
+    transform: translateY(var(--scroll-offset, -400px));
+  }
+}
+
+.animate-vcard-scroll {
+  animation: vcard-scroll var(--scroll-duration, 14s) linear infinite;
+}
+
+.paused .animate-vcard-scroll {
+  animation-play-state: paused;
+}
+
+/* ================================================================ */
+/*  Admin dashboard font-size adjustments                           */
+/*  Keep admin utility text slightly larger than the default scale, */
+/*  while reducing its previous size bump in line with app typography.*/
+/* ================================================================ */
+.admin-app .text-\[6px\] {
+  font-size: 8.1px;
+}
+
+.admin-app {
+  --text-xs: 0.675rem;
+  --text-sm: 0.7875rem;
+  --text-base: 0.9rem;
+  --text-lg: 1.0125rem;
+  --text-xl: 1.125rem;
+  --text-2xl: 1.35rem;
+  --text-3xl: 1.6875rem;
+  --text-4xl: 2.025rem;
+  --text-5xl: 2.7rem;
+  --text-6xl: 3.375rem;
+  --text-7xl: 4.05rem;
+  --text-8xl: 5.4rem;
+  --text-9xl: 7.2rem;
+}
+
+.admin-app .text-\[7px\] {
+  font-size: 9px;
+}
+
+.admin-app .text-\[8px\] {
+  font-size: 10.8px;
+}
+
+.admin-app .text-\[9px\] {
+  font-size: 10.8px;
+}
+
+.admin-app .text-\[10px\] {
+  font-size: 11.7px;
+}
+
+.admin-app .text-\[11px\] {
+  font-size: 12.6px;
+}
+
+.admin-app .text-\[12px\] {
+  font-size: 12.6px;
+}
+
+.admin-app .text-xs {
+  font-size: 12.6px;
+}
+
+.admin-app .text-sm {
+  font-size: 14.4px;
+}
+
+.admin-app .text-base {
+  font-size: 15.3px;
+}
+
+.admin-app .text-lg {
+  font-size: 17.1px;
+}
+
+.admin-app .text-xl {
+  font-size: 18.9px;
+}
+/* ================================================================ */
+/*  Printable cards                                                 */
+/*  #print-root is created outside #app by PrintArea.               */
+/* ================================================================ */
+#print-root {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: auto;
+    margin: 8mm;
+  }
+
+  body {
+    background: #fff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  #app {
+    display: none !important;
+  }
+
+  #print-root {
+    display: block !important;
+    color: #111827;
+  }
+
+  .vcard-print-sheet {
+    max-width: 100%;
+  }
+
+  .vcard-print-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    border-bottom: 1px solid #e5e7eb;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+  }
+
+  .vcard-print-header h1 {
+    font-size: 18px;
+    font-weight: 800;
+    margin: 0;
+  }
+
+  .vcard-print-header p {
+    margin: 2px 0 0;
+    font-size: 11px;
+    color: #6b7280;
+  }
+
+  .vcard-print-qr {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    font-size: 8px;
+    color: #6b7280;
+  }
+
+  .vcard-print-body .sticky {
+    position: static !important;
+  }
+
+  /* Keep each section (and the header) on one page where it fits, so a long
+     VCard paginates between sections instead of cutting one in half. */
+  .vcard-print-header,
+  .vcard-print-body > * {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .vcard-print-body [class*="overflow"] {
+    overflow: visible !important;
+  }
+
+  .vcard-print-body [class*="h-["] {
+    height: auto !important;
+  }
+
+  .vcard-print-footer {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 14px;
+    padding-top: 10px;
+    border-top: 1px solid #e5e7eb;
+    break-inside: avoid;
+  }
+
+  .vcard-print-footer strong {
+    font-size: 10px;
+  }
+
+  .vcard-print-footer p {
+    margin: 1px 0 0;
+    font-size: 7px;
+    color: #6b7280;
+    word-break: break-all;
+  }
+
+  .card-print-sheet {
+    display: block;
+  }
+
+  .card-print-page {
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .card-print-page:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+
+  .card-print-face {
+    width: 85mm;
+    height: 55mm;
+    overflow: hidden;
+    border-radius: 3mm;
+    break-inside: avoid;
+  }
+
+  .card-print-caption {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 85mm;
+    margin-top: 4mm;
+    padding-top: 3mm;
+    border-top: 1px solid #e5e7eb;
+  }
+
+  .card-print-caption strong {
+    display: block;
+    font-size: 10px;
+  }
+
+  .card-print-caption span {
+    display: block;
+    font-size: 8px;
+    color: #6b7280;
+  }
+
+  .card-print-caption p {
+    margin: 1px 0 0;
+    font-size: 6px;
+    color: #9ca3af;
+    word-break: break-all;
+  }
+}
+
+/* ================================================================ */
+/*  Dashboard navigation access (shared admin-preview + user UX)     */
+/* ================================================================ */
+@keyframes access-denied-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-access-denied-in {
+  animation: access-denied-in 0.24s ease-out both;
+}
+
+.dashboard-nav-link {
+  color: #4b5563;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.dark .dashboard-nav-link {
+  color: #9ca3af;
+}
+
+.dashboard-nav-link:hover {
+  background-color: #f3f4f6;
+  color: #111827;
+}
+
+.dark .dashboard-nav-link:hover {
+  background-color: #1f2937;
+  color: #f3f4f6;
+}
+
+.dashboard-nav-link--active {
+  background: linear-gradient(90deg, rgba(249, 115, 22, 0.12), rgba(234, 88, 12, 0.04));
+  color: #ea580c;
+}
+
+.dark .dashboard-nav-link--active {
+  background: linear-gradient(90deg, rgba(249, 115, 22, 0.2), rgba(234, 88, 12, 0.1));
+  color: #fb923c;
+}
+
+/* Disabled entries stay visible and clickable; subtle visual cue only. */
+.dashboard-nav-link--disabled {
+  opacity: 0.72;
+}
+
+.dashboard-nav-link--disabled:not(.dashboard-nav-link--active) {
+  color: #6b7280;
+}
+
+.dark .dashboard-nav-link--disabled:not(.dashboard-nav-link--active) {
+  color: #9ca3af;
+}
+
+.dashboard-bottom-nav {
+  display: grid;
+  align-items: center;
+  height: 4rem;
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: 0 0.5rem;
+}
+
+.dashboard-bottom-link {
+  display: flex;
+  min-height: 44px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  color: #6b7280;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.dark .dashboard-bottom-link {
+  color: #9ca3af;
+}
+
+.dashboard-bottom-link--active {
+  color: #f97316;
+}
+
+.dashboard-bottom-link--disabled {
+  opacity: 0.72;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-access-denied-in,
+  .motion-safe\:animate-access-denied-in {
+    animation: none !important;
+  }
+  .dashboard-nav-link,
+  .dashboard-bottom-link {
+    transition: none !important;
+  }
+}
