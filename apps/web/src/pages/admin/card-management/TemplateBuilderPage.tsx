@@ -688,7 +688,6 @@ export const SECTIONS: SectionDef[] = [
           { key: 'title', label: 'Title', type: 'text', placeholder: 'Free pastry with coffee' },
           { key: 'description', label: 'Description', type: 'textarea', placeholder: 'Short description…', optional: true },
           { key: 'value', label: 'Value', type: 'text', placeholder: '10% off', optional: true },
-          { key: 'membership', label: 'Membership level', type: 'select', options: ['Any', 'Bronze', 'Silver', 'Gold', 'Platinum'], optional: true },
         ],
       },
     ],
@@ -708,7 +707,6 @@ export const SECTIONS: SectionDef[] = [
           { key: 'title', label: 'Title', type: 'text', placeholder: 'Loyalty Points' },
           { key: 'description', label: 'Description', type: 'textarea', placeholder: 'Earn 1 point per £1…', optional: true },
           { key: 'value', label: 'Value', type: 'text', placeholder: '1 pt / £1', optional: true },
-          { key: 'membership', label: 'Membership level', type: 'select', options: ['Any', 'Bronze', 'Silver', 'Gold', 'Platinum'], optional: true },
         ],
       },
     ],
@@ -729,7 +727,6 @@ export const SECTIONS: SectionDef[] = [
           { key: 'title', label: 'Title', type: 'text', placeholder: 'Birthday Coupon' },
           { key: 'value', label: 'Value', type: 'text', placeholder: '15% off', optional: true },
           { key: 'expiry', label: 'Expiry', type: 'text', placeholder: '30 days', optional: true },
-          { key: 'membership', label: 'Membership level', type: 'select', options: ['Any', 'Bronze', 'Silver', 'Gold', 'Platinum'], optional: true },
         ],
       },
     ],
@@ -749,7 +746,6 @@ export const SECTIONS: SectionDef[] = [
           { key: 'title', label: 'Title', type: 'text', placeholder: 'Summer Campaign' },
           { key: 'description', label: 'Description', type: 'textarea', placeholder: 'Seasonal reward…', optional: true },
           { key: 'value', label: 'Value', type: 'text', placeholder: 'Double points', optional: true },
-          { key: 'membership', label: 'Membership level', type: 'select', options: ['Any', 'Bronze', 'Silver', 'Gold', 'Platinum'], optional: true },
         ],
       },
     ],
@@ -2279,6 +2275,17 @@ function tierGroupKey(tier: MembershipTierConfig): string {
   return (tier.group_key || tier.slug?.split('-')[0] || tier.name).trim().toLowerCase()
 }
 
+function describeTierLoadError(err: unknown): string {
+  const status = (err as { response?: { status?: number } } | null)?.response?.status
+  if (!status) {
+    return 'Could not reach the server. Check that the API is running and that VITE_API_URL points at it.'
+  }
+  if (status === 401) return 'Your session has expired. Sign in again, then retry.'
+  if (status === 403) return 'You do not have permission to view membership levels — an admin role is required.'
+  if (status === 404) return 'Membership tiers endpoint not found — the API may be running an older build that does not include it.'
+  return `Failed to load membership levels (HTTP ${status}). Try again, or check the API logs.`
+}
+
 export default function TemplateBuilderPage() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
@@ -2352,17 +2359,23 @@ export default function TemplateBuilderPage() {
   const [openTierGroup, setOpenTierGroup] = useState<string | null>(null)
   const [membershipTiers, setMembershipTiers] = useState<MembershipTierConfig[]>([])
   const [tiersLoading, setTiersLoading] = useState(true)
+  const [tiersError, setTiersError] = useState<string | null>(null)
+  const [tiersReload, setTiersReload] = useState(0)
 
   useEffect(() => {
     let cancelled = false
+    setTiersLoading(true)
+    setTiersError(null)
     adminService.getMembershipTiers()
       .then(tiers => {
         if (!cancelled) setMembershipTiers(tiers.filter(tier => tier.is_active !== false))
       })
-      .catch(() => { /* the assignment panel shows an empty state */ })
+      .catch((err: unknown) => {
+        if (!cancelled) setTiersError(describeTierLoadError(err))
+      })
       .finally(() => { if (!cancelled) setTiersLoading(false) })
     return () => { cancelled = true }
-  }, [])
+  }, [tiersReload])
 
   const membershipGroups = (() => {
     const groups = new Map<string, MembershipTierConfig[]>()
@@ -3922,6 +3935,16 @@ export default function TemplateBuilderPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {tiersLoading ? (
                   <p className="text-xs text-gray-400">Loading membership levels…</p>
+                ) : tiersError ? (
+                  <div className="sm:col-span-2 rounded-lg border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-3 py-2.5">
+                    <p className="text-xs font-medium text-red-700 dark:text-red-300">{tiersError}</p>
+                    <button
+                      onClick={() => setTiersReload(n => n + 1)}
+                      className="mt-2 px-3 py-1 rounded-lg bg-red-500 text-white text-xs font-semibold hover:bg-red-600"
+                    >
+                      Retry
+                    </button>
+                  </div>
                 ) : membershipGroups.length === 0 ? (
                   <p className="text-xs text-gray-400">No active membership levels found. Create them under Membership settings first.</p>
                 ) : membershipGroups.map((group, groupIndex) => {
