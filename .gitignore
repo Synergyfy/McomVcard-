@@ -28,6 +28,11 @@ apps/api/uploads/*
 # IDE
 .vscode/
 .idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
 
 # OS files
 .DS_Store
@@ -38,3 +43,6 @@ Thumbs.db
 
 AGENTS.md
 MASTER_INSTRUCTIONS.md
+branch_structure.json
+temp_auto_push.bat
+temp_interactive_push.bat
