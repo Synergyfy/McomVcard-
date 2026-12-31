@@ -166,7 +166,11 @@ export class McomController {
       })
 
     // Rebuild the post-login destination from the invite context (if any).
-    let returnTo = '/b/dashboard'
+    // The default dashboard follows the account's Central role — customers
+    // land on /c/dashboard, everyone else on the business dashboard — so a
+    // customer login never bounces off the business-only guard.
+    const identity = String(result.user.role || result.user.profile_type || '').toUpperCase()
+    let returnTo = identity === 'CUSTOMER' ? '/c/dashboard' : '/b/dashboard'
     if (returnRaw) {
       try {
         const { card, business, redirect } = JSON.parse(returnRaw) as {

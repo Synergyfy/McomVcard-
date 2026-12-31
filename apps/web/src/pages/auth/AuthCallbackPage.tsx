@@ -43,7 +43,19 @@ export default function AuthCallbackPage() {
 
         if (returnTo) {
           const safeReturnTo = /^\/(?![/\\])/.test(returnTo) ? returnTo : '/'
-          navigate(safeReturnTo, { replace: true })
+          /* Never send an account to the other audience's dashboard — e.g. a
+             customer whose stored redirect points at /b/* lands on /c/* instead
+             of hitting the business guard's unavailable screen. */
+          const identity = String(user.role || user.profile_type || '').toUpperCase()
+          const isCustomer = identity === 'CUSTOMER'
+          const isBusinessSide = identity === 'BUSINESS' || identity === 'BUSINESS_OWNER' || identity === 'STAFF'
+          const target =
+            isCustomer && safeReturnTo.startsWith('/b/')
+              ? '/c/dashboard'
+              : isBusinessSide && safeReturnTo.startsWith('/c/')
+                ? '/b/dashboard'
+                : safeReturnTo
+          navigate(target, { replace: true })
           return
         }
 
